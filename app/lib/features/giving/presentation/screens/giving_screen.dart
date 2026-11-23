@@ -61,8 +61,10 @@ class GivingScreen extends ConsumerWidget {
     const giving = kBuiltInGiving;
     final rows = givingBankRows(giving);
     final note = giving.note;
-    final recipient =
-        ref.watch(currentBranchProvider).valueOrNull ?? kChurchWideRecipient;
+    final branch = ref.watch(currentBranchProvider).valueOrNull;
+    final recipient = branch == null
+        ? kChurchWideRecipient
+        : kharisBranchName(branch);
 
     return Scaffold(
       body: SafeArea(

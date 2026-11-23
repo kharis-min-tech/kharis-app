@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -198,7 +199,8 @@ class _Skeleton extends StatelessWidget {
   }
 }
 
-/// Wraps [children] as gutter-padded box slivers stacked with section gaps.
+/// Stacks [children] as box slivers with section gaps, each inside the
+/// screen gutters except a [_FullBleed] one, which runs edge to edge.
 class _Sections extends StatelessWidget {
   const _Sections(this.children);
 
@@ -206,18 +208,32 @@ class _Sections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
-      sliver: SliverList.list(
-        children: [
-          for (final (i, child) in children.indexed) ...[
-            if (i > 0) const SizedBox(height: KSpace.section),
-            child,
-          ],
+    return SliverList.list(
+      children: [
+        for (final (i, child) in children.indexed) ...[
+          if (i > 0) const SizedBox(height: KSpace.section),
+          if (child is _FullBleed)
+            child
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
+              child: child,
+            ),
         ],
-      ),
+      ],
     );
   }
+}
+
+/// A section of [_Sections] that is not inset by the gutters, so a carousel
+/// can scroll under the screen edges.
+class _FullBleed extends StatelessWidget {
+  const _FullBleed({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 class _ForYou extends ConsumerWidget {
@@ -259,30 +275,84 @@ class _ForYou extends ConsumerWidget {
       if (featured != null) _Hero(featured.sermon, part: featured.part),
       const HomeContinueListening(),
       if (lastPlayed != null && recommended.isNotEmpty)
-        Column(
+        _FullBleed(
           key: const Key('messages-recommended'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const KSectionHeader(title: 'Recommended for you'),
-            Text(
-              'Because you listened to ${lastPlayed.title}',
-              style: KharisText.meta.copyWith(color: context.k.muted),
-            ),
-            const SizedBox(height: KSpace.lg),
-            KListGroup(
-              children: [
-                for (final s in recommended)
-                  MessageRow(
-                    key: ValueKey(s.id),
-                    sermon: s,
-                    queue: recommended,
-                  ),
-              ],
-            ),
-          ],
+          child: _Recommended(lastPlayed: lastPlayed, sermons: recommended),
         ),
       const _Collections(),
     ]);
+  }
+}
+
+/// Width of a "Recommended for you" tile; the next one peeks in.
+const double _recommendedTileWidth = 232;
+
+/// "Recommended for you": messages like [lastPlayed] as a carousel of
+/// 16:9 tiles with their length, each playing with the rest queued.
+class _Recommended extends ConsumerWidget {
+  const _Recommended({required this.lastPlayed, required this.sermons});
+
+  final Sermon lastPlayed;
+  final List<Sermon> sermons;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const KSectionHeader(title: 'Recommended for you'),
+              Text(
+                'Because you listened to ${lastPlayed.title}',
+                style: KharisText.meta.copyWith(color: context.k.muted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: KSpace.xl),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, s) in sermons.indexed) ...[
+                if (i > 0) const SizedBox(width: KSpace.xl),
+                SizedBox(
+                  width: _recommendedTileWidth,
+                  child: KMediaTile(
+                    key: ValueKey(s.id),
+                    title: s.title,
+                    meta: s.speaker.trim().isEmpty ? null : s.speaker.trim(),
+                    image: _tileArtwork(s),
+                    duration: messageLength(s.duration),
+                    aspect: KMediaAspect.video,
+                    onTap: () => unawaited(
+                      startPlayback(context, ref, s, queue: sermons),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The artwork decoded at tile width, keeping its shape.
+  static ImageProvider? _tileArtwork(Sermon sermon) {
+    final url = sermon.artworkUrl?.trim();
+    if (url == null || url.isEmpty) return null;
+    return ResizeImage(
+      CachedNetworkImageProvider(url),
+      width: 3 * _recommendedTileWidth.round(),
+      policy: ResizeImagePolicy.fit,
+    );
   }
 }
 
@@ -372,6 +442,10 @@ class _Collections extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final playlists = ref.watch(playlistsProvider).valueOrNull;
     if (playlists == null) return const SizedBox.shrink();
+    // Hearted messages sit at the top of the collections; More no longer
+    // has a Favourites tile.
+    final favourites =
+        ref.watch(favoritesProvider).valueOrNull?.sermonIds.length ?? 0;
 
     return Column(
       key: const Key('messages-collections'),
@@ -382,7 +456,7 @@ class _Collections extends ConsumerWidget {
           actionLabel: '+ New',
           onAction: () => unawaited(_create(context, ref)),
         ),
-        if (playlists.isEmpty)
+        if (playlists.isEmpty && favourites == 0)
           Text(
             'Group messages you want to come back to.',
             style: KharisText.meta.copyWith(color: context.k.muted),
@@ -390,6 +464,15 @@ class _Collections extends ConsumerWidget {
         else
           KListGroup(
             children: [
+              if (favourites > 0)
+                KListRow(
+                  key: const ValueKey('collection-favourites'),
+                  title: 'Favourites',
+                  meta: favourites == 1 ? '1 message' : '$favourites messages',
+                  leading: const KIconTile(KIcons.heart),
+                  showChevron: true,
+                  onTap: () => context.push('/favorites'),
+                ),
               for (final p in playlists)
                 KListRow(
                   key: ValueKey('collection-${p.id}'),

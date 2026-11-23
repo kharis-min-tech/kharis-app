@@ -42,6 +42,7 @@ abstract final class KIcons {
   static const String heart = '$_dir/heart.svg';
   static const String pen = '$_dir/pen.svg';
   static const String note = '$_dir/note.svg';
+  static const String user = '$_dir/user.svg';
   static const String users = '$_dir/users.svg';
   static const String lock = '$_dir/lock.svg';
   static const String gift = '$_dir/gift.svg';

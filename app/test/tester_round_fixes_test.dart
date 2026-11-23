@@ -292,7 +292,7 @@ void main() {
   });
 
   testWidgets(
-    'KA-003 / KA-012: More shows My notes, Collections and Help & feedback, '
+    'KA-003 / KA-012: More shows My notes, Bible plans and Help & feedback, '
     'and Help & feedback opens the feedback sheet',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -315,7 +315,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final label in ['My notes', 'Collections', 'Help & feedback']) {
+      for (final label in ['My notes', 'Bible plans', 'Help & feedback']) {
         expect(find.text(label), findsOneWidget, reason: 'More shows "$label"');
       }
 

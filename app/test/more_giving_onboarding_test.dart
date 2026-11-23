@@ -202,13 +202,13 @@ void main() {
         expect(find.textContaining(extra), findsNothing);
       }
       expect(find.text('Give'), findsOneWidget);
-      expect(find.text('To London. Thank you for giving.'), findsOneWidget);
+      expect(find.text('To Kharis London. Thank you for giving.'), findsOneWidget);
       // One primary button, 56 tall.
       final primary = find.byWidgetPredicate(
         (w) => w is KButton && w.variant == KButtonVariant.primary,
       );
       expect(primary, findsOneWidget);
-      expect(find.widgetWithText(KButton, 'Give to London'), findsOneWidget);
+      expect(find.widgetWithText(KButton, 'Give to Kharis London'), findsOneWidget);
       expect(tester.getSize(primary).height, KSize.cta);
     });
 
@@ -266,7 +266,7 @@ void main() {
       expect(find.text('GIVING TO'), findsNothing);
       expect(find.text('Change'), findsNothing);
 
-      await tester.tap(find.text('Give to London'));
+      await tester.tap(find.text('Give to Kharis London'));
       await tester.pumpAndSettle();
       expect(_launched, ['https://kharis.org/giving/']);
       // Safari View Controller / Custom Tabs: the page stays in the app.
@@ -311,7 +311,7 @@ void main() {
       expect(find.text('To Kharis Church'), findsOneWidget);
       expect(find.text('Kharis Ministries'), findsOneWidget);
       expect(find.text('Kharis London'), findsNothing);
-      expect(find.text('Give to London'), findsOneWidget);
+      expect(find.text('Give to Kharis London'), findsOneWidget);
     });
   });
 

@@ -11,7 +11,7 @@ import 'package:kharis_app/theme/kharis_theme.dart';
 import 'package:kharis_app/core/services/notification_service.dart';
 import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
 import 'package:kharis_app/features/settings/data/account_deletion.dart';
-import 'package:kharis_app/features/settings/presentation/screens/settings_screen.dart';
+import 'package:kharis_app/features/settings/presentation/screens/edit_profile_screen.dart';
 import 'package:kharis_app/features/settings/presentation/widgets/delete_account_flow.dart';
 import 'package:kharis_app/shared/models/user.dart';
 import 'package:kharis_app/shared/providers/admin_provider.dart';
@@ -139,7 +139,10 @@ Future<void> _pumpMore(
   final router = GoRouter(
     initialLocation: '/more',
     routes: [
-      GoRoute(path: '/more', builder: (_, _) => const SettingsScreen()),
+      GoRoute(
+        path: '/more',
+        builder: (_, _) => const EditProfileScreen(),
+      ),
       GoRoute(
         path: '/',
         builder: (_, _) => const Scaffold(body: Text('route:/')),
@@ -197,12 +200,14 @@ void main() {
   });
 
   group('Delete account visibility', () {
-    testWidgets('a signed-in member sees it below Sign out', (tester) async {
+    testWidgets('a signed-in member sees it on Edit profile, below Save', (
+      tester,
+    ) async {
       await _pumpMore(tester, user: _member);
       expect(find.text('Delete account'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Delete account')).dy,
-        greaterThan(tester.getTopLeft(find.text('Sign out')).dy),
+        greaterThan(tester.getTopLeft(find.text('Save changes')).dy),
       );
     });
 

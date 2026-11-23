@@ -51,6 +51,13 @@ final currentCampusProvider = Provider<Branch?>((ref) {
 /// The branch Home shows while the member has not chosen one.
 const String kDefaultHomeBranch = 'London';
 
+/// A branch as members see it named: "Kharis London" for "London". A name
+/// that already starts with "Kharis" is kept as it is.
+String kharisBranchName(String branch) {
+  final name = branch.trim();
+  return name.toLowerCase().startsWith('kharis') ? name : 'Kharis $name';
+}
+
 /// Name of the branch whose content Home (and the bell) shows: the chosen
 /// branch; while none is chosen, the nearest branch when location is
 /// already allowed (never prompts), else [kDefaultHomeBranch]. Loading

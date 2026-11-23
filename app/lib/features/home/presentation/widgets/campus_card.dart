@@ -203,7 +203,7 @@ class CampusCard extends ConsumerWidget {
               const KOverline('Your branch'),
               const SizedBox(height: KSpace.sm),
               Text(
-                branch.name,
+                kharisBranchName(branch.name),
                 style: KharisText.title.copyWith(color: k.text),
               ),
               if (address != null) ...[
@@ -231,7 +231,10 @@ class CampusCard extends ConsumerWidget {
           if (showHeader) ...[
             const KOverline('Your branch'),
             const SizedBox(height: KSpace.sm),
-            Text(branch.name, style: KharisText.title.copyWith(color: k.text)),
+            Text(
+              kharisBranchName(branch.name),
+              style: KharisText.title.copyWith(color: k.text),
+            ),
             const SizedBox(height: KSpace.md),
           ],
           // One block per venue: its name, the services that meet there (in
