@@ -8,23 +8,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kharis_app/features/connect/data/connect_repository.dart';
 import 'package:kharis_app/features/connect/presentation/screens/new_here_screen.dart';
 import 'package:kharis_app/features/connect/presentation/screens/testimony_screen.dart';
+import 'package:kharis_app/features/giving/data/giving_pages.dart';
 import 'package:kharis_app/features/giving/presentation/screens/giving_screen.dart';
 import 'package:kharis_app/features/home/presentation/screens/home_screen.dart';
 import 'package:kharis_app/shared/providers/campus_config_provider.dart';
 import 'package:kharis_app/shared/widgets/branch_picker_sheet.dart';
+import 'package:kharis_app/ui/components/components.dart' show kMoney;
 
 import '../support/actions.dart';
 import '../support/channels.dart';
 import '../support/harness.dart';
 import '../support/live_data.dart';
 
-/// (h) Give, from Home's Give card: no branch picker, the button names the
-/// member's branch ("Give to" the branch) and hands kharis.org to the in-app
-/// browser; Copy bank details fills the clipboard.
+/// (h) Give, from Home's Give card: no branch picker. A branch with a
+/// Tithe.ly form on kharis.org/giving gets the fund/amount form and opens its
+/// own form, pre-filled, in the in-app browser; any other branch gets one
+/// "Give to" button for its page (or the kharis.org branch list). Copy bank
+/// details fills the clipboard.
 Future<void> givingJourney(Journey j) async {
   final t = j.tester;
   final branches = await studioBranches();
-  final branch = pick(seeded(effectiveSeed, 'giving'), branches).name;
+  final studio = pick(seeded(effectiveSeed, 'giving'), branches);
+  final branch = studio.name;
+  final page = givingPageFor(
+    slug: '${studio.row['slug'] ?? ''}',
+    name: branch,
+    studioLink: studio.row['giving_link'] as String?,
+    generalPage: kGivingUrl,
+  );
+  final prefilled = page != null && page.canPrefill;
   await j.launch(branch: branch);
   await pumpUntilFound(t, find.byType(HomeScreen));
   final card = find.byKey(const Key('home-give-button'));
@@ -58,19 +70,29 @@ Future<void> givingJourney(Journey j) async {
     of: giving,
     matching: find.byKey(const Key('give-button')),
   );
+  final label = prefilled
+      ? 'Give ${kMoney(kGiveDefaultAmount)} now'
+      : 'Give to $branch';
   j.check(
-    find
-        .descendant(of: give, matching: find.text('Give to $branch'))
-        .evaluate()
-        .isNotEmpty,
-    'the button reads "Give to $branch"',
+    find.descendant(of: give, matching: find.text(label)).evaluate().isNotEmpty,
+    'the button reads "$label"',
   );
+  if (prefilled) {
+    j.check(
+      find
+          .descendant(
+            of: giving,
+            matching: find.byKey(const Key('give-fund-tithe')),
+          )
+          .evaluate()
+          .isNotEmpty,
+      'Give offers the funds of the ${page.label} form',
+    );
+  }
+  final note = prefilled ? kGiveEncryptedNote : kGiveSecureNote;
   j.check(
-    find
-        .descendant(of: giving, matching: find.text(kGiveSecureNote))
-        .evaluate()
-        .isNotEmpty,
-    'Give says the gift is made securely on kharis.org',
+    find.descendant(of: giving, matching: find.text(note)).evaluate().isNotEmpty,
+    'Give says "$note"',
   );
   await scrollUntilFound(t, give, scrollable: scroll);
   await t.tap(give, warnIfMissed: false);
@@ -79,11 +101,18 @@ Future<void> givingJourney(Journey j) async {
     () => launches.isNotEmpty,
     timeout: const Duration(seconds: 5),
   );
+  final expected = prefilled
+      ? page.giveUri(
+          fund: GivingFund.tithe,
+          amountPence: kGiveDefaultAmount,
+          frequency: GivingFrequency.oneOff,
+        )
+      : (page?.giveUri() ?? Uri.parse(kGivingUrl));
   j.check(
     launches.length == 1 &&
-        launches.single.url == kGivingUrl &&
+        Uri.parse(launches.single.url) == expected &&
         !launches.single.external,
-    'Give securely opens $kGivingUrl inside the app (got $launches)',
+    'Give opens $expected inside the app (got $launches)',
   );
 
   final copy = find.descendant(

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:kharis_app/features/giving/data/giving_pages.dart';
 import 'package:kharis_app/shared/models/campus_config.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/campus_config_provider.dart';
@@ -28,41 +29,129 @@ String givingClipboardText(GivingDetails giving) =>
 String _rowsText(List<(String, String)> rows) =>
     rows.map((r) => '${r.$1}: ${r.$2}').join('\n');
 
+// Every amount on Give is an int of pence (150 is £1.50): exact, with no
+// floating-point rounding, and what Tithe.ly's link takes.
+
+/// Quick amounts under the figure: £10, £25, £50, £100.
+const List<int> kGiveQuickAmounts = [1000, 2500, 5000, 10000];
+
+/// The amount Give opens on: £50.
+const int kGiveDefaultAmount = 5000;
+
+/// The smallest gift the app fills in: £1.
+const int kGiveMinAmount = 100;
+
+/// The largest gift the app fills in: £100,000. More is typed on the form.
+const int kGiveMaxAmount = 10000000;
+
+/// [text] typed as pounds ("120", "1.5", "1.50", "£1,250") in pence, or null
+/// when it is not an amount of money.
+int? parsePence(String text) {
+  final m = RegExp(
+    r'^\s*£?\s*(\d+)(?:\.(\d{0,2}))?\s*$',
+  ).firstMatch(text.replaceAll(',', ''));
+  if (m == null) return null;
+  final pounds = int.parse(m.group(1)!);
+  final pence = (m.group(2) ?? '').padRight(2, '0');
+  return pounds * 100 + int.parse(pence);
+}
+
+/// Under the Give button when the gift is made on the branch's Tithe.ly form.
+const String kGiveEncryptedNote =
+    'Encrypted payment. Your receipt goes to your email.';
+
+/// Under the Give button when the gift is made on kharis.org.
+const String kGiveSecureNote =
+    'You give securely on kharis.org, inside the app.';
+
+/// What Kharis receives from [pence]: with Gift Aid, 25p more per £1,
+/// rounded down to the penny so it never promises more than is claimed.
+/// "£62.50" for £50, "£1.87" for £1.50.
+String giveTotalLabel(int pence, {required bool giftAid}) =>
+    kMoney(giftAid ? pence + pence ~/ 4 : pence);
+
+/// What the member still chooses on the Tithe.ly form, which no link can
+/// fill in: a repeating gift's frequency, and Gift Aid. Null when nothing.
+String? giveNextPageHint(GivingFrequency frequency, {required bool giftAid}) {
+  final repeat = frequency == GivingFrequency.oneOff ? null : frequency.label;
+  return switch ((repeat, giftAid)) {
+    (null, false) => null,
+    (null, true) => 'On the next page, choose Yes to Claim Gift Aid.',
+    (final r?, false) => 'On the next page, choose $r.',
+    (final r?, true) =>
+      'On the next page, choose $r, and Yes to Claim Gift Aid.',
+  };
+}
+
 /// Give (`/give`).
 ///
-/// One column: the title, who the gift is for, 2 Corinthians 9:7, and one
-/// primary button that opens the church giving page ([kGivingUrl]) in the
-/// in-app browser. The church-wide bank-transfer details ([kBuiltInGiving])
-/// sit below as a secondary card.
-class GivingScreen extends ConsumerWidget {
+/// For a branch that gives through Tithe.ly (almost every branch on
+/// kharis.org/giving): the fund, the amount, how often, and Gift Aid, then
+/// one button that opens the branch's own Tithe.ly form in the in-app browser
+/// with the fund and amount already filled in (see [GivingPage.giveUri]).
+///
+/// For a branch with another giving page, or no branch yet: one button that
+/// opens that page, or the kharis.org/giving branch list. The church-wide
+/// bank-transfer details ([kBuiltInGiving]) sit below either way.
+class GivingScreen extends ConsumerStatefulWidget {
   const GivingScreen({super.key});
 
-  Future<void> _give(BuildContext context) async {
+  @override
+  ConsumerState<GivingScreen> createState() => _GivingScreenState();
+}
+
+class _GivingScreenState extends ConsumerState<GivingScreen> {
+  GivingFund _fund = GivingFund.tithe;
+  int _amount = kGiveDefaultAmount;
+  GivingFrequency _frequency = GivingFrequency.oneOff;
+  bool _giftAid = true;
+
+  Future<void> _open(Uri uri) async {
     final messenger = ScaffoldMessenger.of(context);
     final opened = await launchUrl(
-      Uri.parse(kGivingUrl),
-      // The giving page opens inside the app, never in another one.
+      uri,
+      // The giving page opens inside the app, never in another one. An
+      // in-app browser tab (not a web view) keeps Apple Pay and Google Pay
+      // working on the form.
       mode: LaunchMode.inAppBrowserView,
     ).catchError((Object _) => false);
     if (opened) return;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Could not open kharis.org. Please try again.'),
+        SnackBar(
+          content: Text('Could not open ${uri.host}. Please try again.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
   }
 
+  Future<void> _typeAmount() async {
+    final typed = await showKBottomSheet<int>(
+      context: context,
+      title: 'Other amount',
+      builder: (_) => _AmountSheet(initial: _amount),
+    );
+    if (typed != null && mounted) setState(() => _amount = typed);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final k = context.k;
     const giving = kBuiltInGiving;
     final rows = givingBankRows(giving);
     final note = giving.note;
-    final recipient =
-        ref.watch(currentBranchProvider).valueOrNull ?? kChurchWideRecipient;
+    final branch = ref.watch(currentBranchProvider).valueOrNull;
+    final campus = ref.watch(currentCampusProvider);
+    final recipient = branch ?? kChurchWideRecipient;
+    final page = branch == null
+        ? null
+        : givingPageFor(
+            slug: campus?.id,
+            name: branch,
+            studioLink: campus?.giving?.url,
+            generalPage: kGivingUrl,
+          );
 
     return Scaffold(
       body: SafeArea(
@@ -82,7 +171,7 @@ class GivingScreen extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       KSpace.gutter,
-                      KSpace.xs,
+                      KSpace.sm,
                       KSpace.gutter,
                       0,
                     ),
@@ -93,18 +182,24 @@ class GivingScreen extends ConsumerWidget {
                           'To $recipient. Thank you for giving.',
                           style: KharisText.body.copyWith(color: k.muted),
                         ),
-                        const SizedBox(height: KSpace.x3),
+                        const SizedBox(height: KSpace.xxl),
                         const _ScriptureCard(),
-                        const SizedBox(height: KSpace.x3),
-                        KButton(
-                          key: const Key('give-button'),
-                          label: 'Give to $recipient',
-                          size: KButtonSize.cta,
-                          expand: true,
-                          onPressed: () => _give(context),
-                        ),
-                        const SizedBox(height: KSpace.md),
-                        const _SecureNote(),
+                        if (page != null && page.canPrefill)
+                          ..._form(page)
+                        else ...[
+                          const SizedBox(height: KSpace.x3),
+                          KButton(
+                            key: const Key('give-button'),
+                            label: 'Give to $recipient',
+                            size: KButtonSize.cta,
+                            expand: true,
+                            onPressed: () => _open(
+                              page?.giveUri() ?? Uri.parse(kGivingUrl),
+                            ),
+                          ),
+                          const SizedBox(height: KSpace.md),
+                          const _SecureNote(kGiveSecureNote),
+                        ],
                         if (rows.isNotEmpty) ...[
                           const SizedBox(height: KSpace.section),
                           _BankTransferCard(
@@ -131,15 +226,128 @@ class GivingScreen extends ConsumerWidget {
       ),
     );
   }
+
+  /// Fund, amount, frequency, Gift Aid and the Give button, for a branch
+  /// with a Tithe.ly form.
+  List<Widget> _form(GivingPage page) {
+    final k = context.k;
+    final hint = giveNextPageHint(_frequency, giftAid: _giftAid);
+    return [
+      const SizedBox(height: KSpace.lg + KSpace.md),
+      Semantics(
+        container: true,
+        label: 'Choose where to give',
+        explicitChildNodes: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, fund) in GivingFund.values.indexed) ...[
+              if (i > 0) const SizedBox(height: KSpace.md),
+              KOptionCard(
+                key: Key('give-fund-${fund.name}'),
+                title: fund.label,
+                meta: fund.meta,
+                icon: _fundIcon(fund),
+                selected: fund == _fund,
+                onTap: () => setState(() => _fund = fund),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: KSpace.x3),
+      KCard(
+        padding: const EdgeInsets.all(KSpace.x3 + KSpace.xxs),
+        child: KAmountPicker(
+          amount: _amount,
+          caption: '${_fund.label} · ${_frequency.caption}',
+          quickAmounts: kGiveQuickAmounts,
+          min: kGiveMinAmount,
+          max: kGiveMaxAmount,
+          onChanged: (v) => setState(() => _amount = v),
+          onEdit: _typeAmount,
+        ),
+      ),
+      const SizedBox(height: KSpace.xxl),
+      KSegmentedControl(
+        segments: [
+          for (final f in GivingFrequency.values)
+            KSegment(
+              key: Key('give-frequency-${f.name}'),
+              label: f.label,
+              semanticLabel: f.label,
+              selected: f == _frequency,
+              onTap: f == _frequency
+                  ? null
+                  : () => setState(() => _frequency = f),
+            ),
+        ],
+      ),
+      const SizedBox(height: KSpace.xxl),
+      _GiftAidCard(
+        giftAid: _giftAid,
+        onChanged: (v) => setState(() => _giftAid = v),
+      ),
+      const SizedBox(height: KSpace.lg + KSpace.md),
+      MergeSemantics(
+        child: Row(
+          key: const Key('give-total'),
+          children: [
+            Expanded(
+              child: Text(
+                _giftAid ? 'With Gift Aid, Kharis receives' : 'Kharis receives',
+                style: KharisText.meta.copyWith(color: k.muted),
+              ),
+            ),
+            const SizedBox(width: KSpace.md),
+            Text(
+              giveTotalLabel(_amount, giftAid: _giftAid),
+              style: KharisText.itemTitle.copyWith(color: k.text),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: KSpace.lg),
+      KButton(
+        key: const Key('give-button'),
+        label: 'Give ${kMoney(_amount)} ${_frequency.buttonSuffix}',
+        size: KButtonSize.cta,
+        expand: true,
+        onPressed: () => _open(
+          page.giveUri(
+            fund: _fund,
+            amountPence: _amount,
+            frequency: _frequency,
+          ),
+        ),
+      ),
+      if (hint != null) ...[
+        const SizedBox(height: KSpace.md),
+        Text(
+          hint,
+          key: const Key('give-next-page-hint'),
+          textAlign: TextAlign.center,
+          style: KharisText.caption.copyWith(color: k.text),
+        ),
+      ],
+      const SizedBox(height: KSpace.lg),
+      const _SecureNote(kGiveEncryptedNote),
+    ];
+  }
 }
 
-/// The line under the Give button saying where the gift is made.
-const String kGiveSecureNote =
-    'You give securely on kharis.org, inside the app.';
+String _fundIcon(GivingFund fund) => switch (fund) {
+  GivingFund.tithe => KIcons.gift,
+  GivingFund.offering => KIcons.heart,
+  GivingFund.seedFaith => KIcons.sparkle,
+  GivingFund.altarOfSacrifice => KIcons.flame,
+};
 
-/// Where the gift is made, under the Give button.
+/// The lock and one line under the Give button.
 class _SecureNote extends StatelessWidget {
-  const _SecureNote();
+  const _SecureNote(this.text);
+
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -150,12 +358,197 @@ class _SecureNote extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           KIcon(KIcons.lock, size: KSize.iconXs, color: k.muted),
-          const SizedBox(width: KSpace.xs),
+          const SizedBox(width: KSpace.sm),
           Flexible(
-            child: Text(
-              kGiveSecureNote,
-              style: KharisText.meta.copyWith(color: k.muted),
+            child: Text(text, style: KharisText.caption.copyWith(color: k.muted)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Gift Aid ─────────────────────────────────────────────────────────────────
+
+/// The Gift Aid switch, and how the gift is paid.
+class _GiftAidCard extends StatelessWidget {
+  const _GiftAidCard({required this.giftAid, required this.onChanged});
+
+  final bool giftAid;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    return KCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MergeSemantics(
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: const Key('give-gift-aid'),
+                onTap: () => onChanged(!giftAid),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    KSpace.xxl,
+                    KSpace.xl,
+                    KSpace.xl,
+                    KSpace.xl,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Add Gift Aid',
+                              style: KharisText.title.copyWith(color: k.text),
+                            ),
+                            const SizedBox(height: KSpace.xxs),
+                            Text(
+                              'Kharis can claim 25p for every £1 you '
+                              'give, at no cost to you, if you pay UK tax.',
+                              style: KharisText.meta.copyWith(color: k.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: KSpace.xl),
+                      KSwitch(value: giftAid, onChanged: onChanged),
+                    ],
+                  ),
+                ),
+              ),
             ),
+          ),
+          Divider(height: 1, thickness: 1, color: k.line),
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KSpace.xxl,
+                vertical: KSpace.xl,
+              ),
+              child: Row(
+                children: [
+                  const KIconTile(KIcons.card),
+                  const SizedBox(width: KSpace.xl),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Card, Apple Pay or Google Pay',
+                          style: KharisText.link.copyWith(color: k.text),
+                        ),
+                        Text(
+                          'On your branch’s secure Tithe.ly page',
+                          style: KharisText.meta.copyWith(color: k.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Other amount ─────────────────────────────────────────────────────────────
+
+/// Pounds and pence as typed: up to 6 digits of pounds, then optionally a
+/// point and up to 2 digits of pence ("1", "1.", "1.5", "1.50").
+final RegExp _typedMoney = RegExp(r'^\d{0,6}(\.\d{0,2})?$');
+
+/// Types an amount in pounds and pence. Pops it in pence, or nothing.
+class _AmountSheet extends StatefulWidget {
+  const _AmountSheet({required this.initial});
+
+  /// In pence.
+  final int initial;
+
+  @override
+  State<_AmountSheet> createState() => _AmountSheetState();
+}
+
+class _AmountSheetState extends State<_AmountSheet> {
+  // "50" for £50, "1.50" for £1.50: the figure without "£" or commas.
+  late final TextEditingController _controller = TextEditingController(
+    text: kMoney(widget.initial).replaceAll(RegExp('[£,]'), ''),
+  );
+
+  int? get _typed => parsePence(_controller.text);
+
+  /// Why the typed amount cannot be given, or null when it can.
+  String? get _problem {
+    final v = _typed;
+    if (v == null) return null;
+    if (v < kGiveMinAmount) {
+      return 'The smallest gift here is ${kMoney(kGiveMinAmount)}.';
+    }
+    if (v > kGiveMaxAmount) {
+      return 'For more than ${kMoney(kGiveMaxAmount)}, type it on the next '
+          'page.';
+    }
+    return null;
+  }
+
+  int? get _value => _problem == null ? _typed : null;
+
+  void _done() {
+    final v = _value;
+    if (v != null) Navigator.of(context).pop(v);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KTextField(
+            key: const Key('give-amount-field'),
+            label: 'Amount in pounds',
+            hint: 'e.g. 1.50 or 120',
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            textInputAction: TextInputAction.done,
+            inputFormatters: [
+              TextInputFormatter.withFunction(
+                (old, next) => _typedMoney.hasMatch(next.text) ? next : old,
+              ),
+            ],
+            onChanged: (_) => setState(() {}),
+            onFieldSubmitted: (_) => _done(),
+          ),
+          if (_problem case final problem?) ...[
+            const SizedBox(height: KSpace.sm),
+            KInlineError(problem),
+          ],
+          const SizedBox(height: KSpace.x3),
+          KButton(
+            key: const Key('give-amount-done'),
+            label: 'Done',
+            expand: true,
+            onPressed: _value == null ? null : _done,
           ),
         ],
       ),
@@ -170,10 +563,10 @@ class _ScriptureCard extends StatelessWidget {
   const _ScriptureCard();
 
   static const String _verse =
-      '\u201cEvery man according as he purposeth in his heart, so let him '
+      '“Every man according as he purposeth in his heart, so let him '
       'give; not grudgingly, or of necessity: for God loveth a cheerful '
-      'giver.\u201d';
-  static const String _reference = '2 Corinthians 9:7 \u00b7 KJV';
+      'giver.”';
+  static const String _reference = '2 Corinthians 9:7 · KJV';
 
   @override
   Widget build(BuildContext context) {
@@ -185,12 +578,15 @@ class _ScriptureCard extends StatelessWidget {
           borderRadius: const BorderRadius.all(Radius.circular(KRadius.card)),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(KSpace.x3),
+          padding: const EdgeInsets.symmetric(
+            horizontal: KSpace.x3,
+            vertical: KSpace.xxl,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(_verse, style: KharisText.title.copyWith(color: k.text)),
-              const SizedBox(height: KSpace.md),
+              const SizedBox(height: KSpace.sm),
               Text(
                 _reference.toUpperCase(),
                 semanticsLabel: _reference,
