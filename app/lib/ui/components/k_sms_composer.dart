@@ -63,6 +63,11 @@ class KSmsComposer extends StatefulWidget {
   State<KSmsComposer> createState() => _KSmsComposerState();
 }
 
+/// The amount field's caret, and the room Flutter keeps for it after the
+/// text (the caret plus a 1px gap).
+const double _cursorWidth = 2;
+const double _caretRoom = _cursorWidth + 1;
+
 class _KSmsComposerState extends State<KSmsComposer> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.amountText,
@@ -141,13 +146,19 @@ class _KSmsComposerState extends State<KSmsComposer> {
                     ],
                     style: style.copyWith(color: fill),
                     cursorColor: fill,
+                    cursorWidth: _cursorWidth,
                     decoration: InputDecoration(
                       isDense: true,
                       filled: true,
                       fillColor: ink,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: KSpace.sm,
-                        vertical: KSpace.xxs,
+                      // A text field keeps room for the caret on the right
+                      // (cursor width 2 + a 1px gap), which pulls centred
+                      // text left; the same on the left centres it.
+                      contentPadding: const EdgeInsets.fromLTRB(
+                        KSpace.sm + _caretRoom,
+                        KSpace.xxs,
+                        KSpace.sm,
+                        KSpace.xxs,
                       ),
                       border: const OutlineInputBorder(
                         borderRadius: BorderRadius.all(
@@ -229,7 +240,8 @@ class _KSmsComposerState extends State<KSmsComposer> {
               textDirection: Directionality.of(context),
               textScaler: scaler,
             )..layout()).width;
-            final bubbleWidth = KSpace.x3 +
+            final bubbleWidth =
+                KSpace.x3 +
                 keywordWidth +
                 KSpace.md +
                 digitWidth +
@@ -254,7 +266,11 @@ class _KSmsComposerState extends State<KSmsComposer> {
                 const SizedBox(height: KSpace.md),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  children: [less, const SizedBox(width: KSpace.x3), more],
+                  children: [
+                    less,
+                    const SizedBox(width: KSpace.x3),
+                    more,
+                  ],
                 ),
               ],
             );
@@ -264,7 +280,7 @@ class _KSmsComposerState extends State<KSmsComposer> {
         Semantics(
           liveRegion: true,
           child: Text(
-            widget.helper,
+            KharisText.noOrphan(widget.helper),
             key: const Key('sms-helper'),
             textAlign: TextAlign.center,
             style: KharisText.caption.copyWith(

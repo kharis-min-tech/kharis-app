@@ -48,6 +48,17 @@ abstract final class KharisText {
   /// Eyebrow text. Uppercase the string yourself, or use `KOverline`.
   static final TextStyle overline = style(KType.overline);
 
+  /// [text] with its last two words joined by a non-breaking space, so a
+  /// line that wraps never leaves one word alone on the last line (an
+  /// orphan): "…if you pay UK tax." wraps as "…if you pay" / "UK tax.".
+  /// Short text that never wraps is unchanged on screen.
+  static String noOrphan(String text) {
+    final i = text.trimRight().lastIndexOf(' ');
+    if (i <= 0) return text;
+    return '${text.substring(0, i)}${String.fromCharCode(0xA0)}'
+        '${text.substring(i + 1)}';
+  }
+
   /// Material TextTheme mapping, so stock widgets also use the Kharis scale.
   static TextTheme textTheme(KharisColors c) => TextTheme(
         displayLarge: style(KType.display, color: c.text),

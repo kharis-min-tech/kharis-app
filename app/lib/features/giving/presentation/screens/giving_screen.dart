@@ -260,7 +260,9 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'To $recipient. Thank you for giving.',
+                          KharisText.noOrphan(
+                            'To $recipient. Thank you for giving.',
+                          ),
                           key: const Key('give-recipient'),
                           style: KharisText.body.copyWith(color: k.muted),
                         ),
@@ -312,7 +314,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
       image: const AssetImage('assets/hero/building-fund.jpg'),
       imageSemanticLabel: 'A white church with a cross, against a sunset sky',
       title: kBuildingFundTitle,
-      meta: kBuildingFundText,
+      meta: KharisText.noOrphan(kBuildingFundText),
       primaryAction: KButton(
         key: const Key('give-building-button'),
         label: kBuildingFundButton,
@@ -447,7 +449,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
           if (hint != null) ...[
             const SizedBox(height: KSpace.md),
             Text(
-              hint,
+              KharisText.noOrphan(hint),
               key: const Key('give-next-page-hint'),
               textAlign: TextAlign.center,
               style: KharisText.caption.copyWith(color: k.text),
@@ -500,8 +502,10 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
         ),
         const SizedBox(height: KSpace.lg),
         Text(
-          'UK networks only. Giving will be added to your next phone bill '
-          'or taken from your pay as you go balance.',
+          KharisText.noOrphan(
+            'UK networks only. Giving will be added to your next phone bill '
+            'or taken from your pay as you go balance.',
+          ),
           textAlign: TextAlign.center,
           style: KharisText.meta.copyWith(color: k.muted),
         ),
@@ -517,7 +521,8 @@ String _fundIcon(GivingFund fund) => switch (fund) {
   GivingFund.altarOfSacrifice => KIcons.gem,
 };
 
-/// The lock and one line under the Give button.
+/// The lock and one line under the Give button. The lock sits inline at the
+/// start of the text, so a note that wraps stays centred as one block.
 class _SecureNote extends StatelessWidget {
   const _SecureNote(this.text);
 
@@ -526,21 +531,22 @@ class _SecureNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
-    return MergeSemantics(
-      child: Row(
-        key: const Key('give-secure-note'),
-        mainAxisAlignment: MainAxisAlignment.center,
+    return Text.rich(
+      key: const Key('give-secure-note'),
+      TextSpan(
         children: [
-          KIcon(KIcons.lock, size: KSize.iconXs, color: k.muted),
-          const SizedBox(width: KSpace.sm),
-          Flexible(
-            child: Text(
-              text,
-              style: KharisText.caption.copyWith(color: k.muted),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: KSpace.sm),
+              child: KIcon(KIcons.lock, size: KSize.iconXs, color: k.muted),
             ),
           ),
+          TextSpan(text: KharisText.noOrphan(text)),
         ],
       ),
+      textAlign: TextAlign.center,
+      style: KharisText.caption.copyWith(color: k.muted),
     );
   }
 }
@@ -589,8 +595,10 @@ class _GiftAidCard extends StatelessWidget {
                             ),
                             const SizedBox(height: KSpace.xxs),
                             Text(
-                              'Kharis can claim 25p for every £1 you '
-                              'give, at no cost to you, if you pay UK tax.',
+                              KharisText.noOrphan(
+                                'Kharis can claim 25p for every £1 you '
+                                'give, at no cost to you, if you pay UK tax.',
+                              ),
                               style: KharisText.meta.copyWith(color: k.muted),
                             ),
                           ],
@@ -624,7 +632,9 @@ class _GiftAidCard extends StatelessWidget {
                           style: KharisText.link.copyWith(color: k.text),
                         ),
                         Text(
-                          'On your branch’s secure Tithe.ly page',
+                          KharisText.noOrphan(
+                            'On your branch’s secure Tithe.ly page',
+                          ),
                           style: KharisText.meta.copyWith(color: k.muted),
                         ),
                       ],

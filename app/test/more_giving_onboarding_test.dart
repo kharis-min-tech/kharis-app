@@ -167,6 +167,15 @@ List<Override> _baseOverrides({
   if (auth != null) authRepositoryProvider.overrideWithValue(auth),
 ];
 
+/// Text as Give shows it. Give joins the last two words of wrapping text
+/// with a non-breaking space (KharisText.noOrphan) and may lead with an
+/// inline icon, so match on the words alone.
+Finder _shown(String text) => find.byWidgetPredicate((w) {
+  if (w is! Text) return false;
+  final s = w.data ?? w.textSpan?.toPlainText(includePlaceholders: false);
+  return s != null && s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
+});
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -216,17 +225,17 @@ void main() {
       tester,
     ) async {
       await pumpGiving(tester);
-      expect(find.text('Build God a House'), findsNothing);
+      expect(_shown('Build God a House'), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(find.textContaining('4242'), findsNothing);
-      expect(find.text('Give'), findsOneWidget);
+      expect(_shown('Give'), findsOneWidget);
       // The full branch name, as kharis.org's giving list has it.
       expect(
-        find.text('To Kharis Church London. Thank you for giving.'),
+        _shown('To Kharis Church London. Thank you for giving.'),
         findsOneWidget,
       );
       for (final m in ['Online', 'Bank transfer', 'Text']) {
-        expect(find.text(m), findsOneWidget);
+        expect(_shown(m), findsOneWidget);
       }
 
       for (final fund in GivingFund.values) {
@@ -234,18 +243,18 @@ void main() {
       }
       expect(find.byKey(const Key('give-fund-building')), findsOneWidget);
       // No captions under the funds.
-      expect(find.text('A tenth, given first'), findsNothing);
+      expect(_shown('A tenth, given first'), findsNothing);
       final tithe = tester.widget<KOptionCard>(
         find.byKey(const Key('give-fund-tithe')),
       );
       expect(tithe.selected, isTrue);
       expect(tithe.meta, isNull);
-      expect(find.text('£50'), findsWidgets);
-      expect(find.text('Tithe · one-off gift'), findsOneWidget);
+      expect(_shown('£50'), findsWidgets);
+      expect(_shown('Tithe · one-off gift'), findsOneWidget);
       for (final f in ['One-off', 'Weekly', 'Monthly']) {
-        expect(find.text(f), findsOneWidget);
+        expect(_shown(f), findsOneWidget);
       }
-      expect(find.text('Add Gift Aid'), findsOneWidget);
+      expect(_shown('Add Gift Aid'), findsOneWidget);
 
       // One primary button, 56 tall.
       final primary = find.byWidgetPredicate(
@@ -261,14 +270,14 @@ void main() {
     ) async {
       await pumpGiving(tester);
       expect(tester.widget<KSwitch>(find.byType(KSwitch)).value, isFalse);
-      expect(find.text('Kharis receives'), findsOneWidget);
+      expect(_shown('Kharis receives'), findsOneWidget);
       expect(find.byKey(const Key('give-next-page-hint')), findsNothing);
 
       await tap(tester, find.byKey(const Key('give-gift-aid')));
-      expect(find.text('With Gift Aid, Kharis receives'), findsOneWidget);
-      expect(find.text('£62.50'), findsOneWidget);
+      expect(_shown('With Gift Aid, Kharis receives'), findsOneWidget);
+      expect(_shown('£62.50'), findsOneWidget);
       expect(
-        find.text('On the next page, choose Yes to Claim Gift Aid.'),
+        _shown('On the next page, choose Yes to Claim Gift Aid.'),
         findsOneWidget,
       );
     });
@@ -276,21 +285,21 @@ void main() {
     testWidgets('scripture is 2 Corinthians 9:7 itself (KJV)', (tester) async {
       await pumpGiving(tester);
       expect(
-        find.text(
+        _shown(
           '“Every man according as he purposeth in his heart, so let '
           'him give; not grudgingly, or of necessity: for God loveth a '
           'cheerful giver.”',
         ),
         findsOneWidget,
       );
-      expect(find.text('2 CORINTHIANS 9:7 · KJV'), findsOneWidget);
+      expect(_shown('2 CORINTHIANS 9:7 · KJV'), findsOneWidget);
     });
 
     testWidgets('says how the gift is paid, under the Give button', (
       tester,
     ) async {
       await pumpGiving(tester);
-      final note = find.text(kGiveEncryptedNote);
+      final note = _shown(kGiveEncryptedNote);
       expect(note, findsOneWidget);
       expect(
         tester.getTopLeft(note).dy,
@@ -305,7 +314,7 @@ void main() {
       tester,
     ) async {
       await pumpGiving(tester);
-      expect(find.text('Change'), findsNothing);
+      expect(_shown('Change'), findsNothing);
 
       await tap(tester, find.byKey(const Key('give-button')));
       expect(
@@ -329,10 +338,10 @@ void main() {
       await tap(tester, find.byKey(const Key('give-frequency-weekly')));
       await tap(tester, find.byKey(const Key('give-gift-aid')));
 
-      expect(find.text('Altar of Sacrifice · weekly'), findsOneWidget);
-      expect(find.text('Give £100 weekly'), findsOneWidget);
+      expect(_shown('Altar of Sacrifice · weekly'), findsOneWidget);
+      expect(_shown('Give £100 weekly'), findsOneWidget);
       expect(
-        find.text('On the next page, choose Weekly, and Yes to Claim Gift Aid.'),
+        _shown('On the next page, choose Weekly, and Yes to Claim Gift Aid.'),
         findsOneWidget,
       );
 
@@ -347,10 +356,10 @@ void main() {
     testWidgets('− and + step by £5', (tester) async {
       await pumpGiving(tester);
       await tap(tester, find.byKey(const Key('amount-more')));
-      expect(find.text('Give £55 now'), findsOneWidget);
+      expect(_shown('Give £55 now'), findsOneWidget);
       await tap(tester, find.byKey(const Key('amount-less')));
       await tap(tester, find.byKey(const Key('amount-less')));
-      expect(find.text('Give £45 now'), findsOneWidget);
+      expect(_shown('Give £45 now'), findsOneWidget);
     });
 
     testWidgets('tapping the amount types any amount, pence included', (
@@ -362,7 +371,7 @@ void main() {
       await tester.pump();
       await tap(tester, find.byKey(const Key('give-amount-done')));
 
-      expect(find.text('Give £1.50 now'), findsOneWidget);
+      expect(_shown('Give £1.50 now'), findsOneWidget);
       await tap(tester, find.byKey(const Key('give-button')));
       // Tithe.ly takes pence: 150 opens the form at £1.50.
       expect(launched().queryParameters['amount'], '150');
@@ -374,7 +383,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField), '0.50');
       await tester.pump();
 
-      expect(find.text('The smallest gift here is £1.'), findsOneWidget);
+      expect(_shown('The smallest gift here is £1.'), findsOneWidget);
       final done = tester.widget<KButton>(
         find.byKey(const Key('give-amount-done')),
       );
@@ -386,9 +395,9 @@ void main() {
       await pumpGiving(tester);
       await tap(tester, find.byKey(const Key('give-fund-building')));
 
-      expect(find.text('Build God a House'), findsOneWidget);
+      expect(_shown('Build God a House'), findsOneWidget);
       expect(
-        find.text(
+        _shown(
           'We are excited to be working towards purchasing our own church '
           'building. This project provides an opportunity for everyone to '
           'contribute to building God’s House through financial generosity.',
@@ -398,7 +407,7 @@ void main() {
       // The amount and Give button are for the other funds.
       expect(find.byKey(const Key('give-button')), findsNothing);
 
-      await tap(tester, find.text('Donate towards our building project'));
+      await tap(tester, _shown('Donate towards our building project'));
       expect(_launched, [kBuildingFundUrl]);
       expect(_launchArgs.single['useSafariVC'], isTrue);
     });
@@ -408,24 +417,24 @@ void main() {
       await pumpGiving(tester);
       await tap(tester, find.byKey(const Key('give-method-bank')));
 
-      expect(find.text('Kharis Ministries'), findsOneWidget);
-      expect(find.text('GB88 BUKB 2071 8280 6083 35'), findsOneWidget);
-      expect(find.text('IBAN, for giving from abroad'), findsOneWidget);
+      expect(_shown('Kharis Ministries'), findsOneWidget);
+      expect(_shown('GB88 BUKB 2071 8280 6083 35'), findsOneWidget);
+      expect(_shown('IBAN, for giving from abroad'), findsOneWidget);
 
-      await tap(tester, find.text('20-71-82'));
+      await tap(tester, _shown('20-71-82'));
       expect(_clipboard.last, '20-71-82');
-      expect(find.text('Copied'), findsOneWidget);
+      expect(_shown('Copied'), findsOneWidget);
 
-      await tap(tester, find.text('GB88 BUKB 2071 8280 6083 35'));
+      await tap(tester, _shown('GB88 BUKB 2071 8280 6083 35'));
       expect(_clipboard.last, 'GB88BUKB20718280608335');
       // Only the last one copied shows it.
-      expect(find.text('Copied'), findsOneWidget);
+      expect(_shown('Copied'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Copied'), findsNothing);
+      expect(_shown('Copied'), findsNothing);
 
       await tap(tester, find.byKey(const Key('give-copy-all')));
       expect(_clipboard.last, givingClipboardText(kBuiltInGiving));
-      expect(find.text('Bank details copied'), findsOneWidget);
+      expect(_shown('Bank details copied'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
     });
 
@@ -434,9 +443,9 @@ void main() {
       await pumpGiving(tester);
       await tap(tester, find.byKey(const Key('give-method-text')));
 
-      expect(find.text('70085'), findsOneWidget);
-      expect(find.text('KCGIVE'), findsOneWidget);
-      expect(find.text('£1 to £20 per text'), findsOneWidget);
+      expect(_shown('70085'), findsOneWidget);
+      expect(_shown('KCGIVE'), findsOneWidget);
+      expect(_shown('£1 to £20 per text'), findsOneWidget);
 
       await tap(tester, find.byKey(const Key('sms-more')));
       expect(
@@ -444,14 +453,16 @@ void main() {
         '6',
       );
       await tap(tester, find.byKey(const Key('sms-£20')));
-      expect(find.text('£20 is the most you can give by text'), findsOneWidget);
-      final more = tester.widget<KStepButton>(find.byKey(const Key('sms-more')));
+      expect(_shown('£20 is the most you can give by text'), findsOneWidget);
+      final more = tester.widget<KStepButton>(
+        find.byKey(const Key('sms-more')),
+      );
       expect(more.onPressed, isNull);
 
       await tester.enterText(find.byType(TextField), '25');
       await tester.pump();
       expect(
-        find.text('Text giving stops at £20. For more, give Online.'),
+        _shown('Text giving stops at £20. For more, give Online.'),
         findsOneWidget,
       );
       final send = tester.widget<KButton>(
@@ -476,8 +487,8 @@ void main() {
         ],
       );
       expect(find.byKey(const Key('give-fund-tithe')), findsNothing);
-      expect(find.text(kGiveSecureNote), findsOneWidget);
-      await tap(tester, find.text('Give to Kharis Church Freetown'));
+      expect(_shown(kGiveSecureNote), findsOneWidget);
+      await tap(tester, _shown('Give to Kharis Church Freetown'));
       expect(_launched, [kGivingUrl]);
     });
 
@@ -489,7 +500,7 @@ void main() {
         branch: 'Accra',
         branches: const [Branch(id: 'accra', name: 'Accra', subtitle: 'Ghana')],
       );
-      await tap(tester, find.text('Give to Kharis Church Accra'));
+      await tap(tester, _shown('Give to Kharis Church Accra'));
       expect(_launched, ['https://kharis.org/ghana-giving/']);
     });
 
@@ -507,7 +518,7 @@ void main() {
         ],
       );
       expect(
-        find.text('To Kharis Phase 2 Barking. Thank you for giving.'),
+        _shown('To Kharis Phase 2 Barking. Thank you for giving.'),
         findsOneWidget,
       );
     });
@@ -515,8 +526,8 @@ void main() {
     testWidgets('with no branch chosen, Give opens the kharis.org branch '
         'list', (tester) async {
       await pumpGiving(tester, branch: null);
-      expect(find.text('To Kharis Church. Thank you for giving.'), findsOne);
-      await tap(tester, find.text('Give to Kharis Church'));
+      expect(_shown('To Kharis Church. Thank you for giving.'), findsOne);
+      await tap(tester, _shown('Give to Kharis Church'));
       expect(_launched, [kGivingUrl]);
     });
 
@@ -543,8 +554,8 @@ void main() {
         ],
       );
       await tap(tester, find.byKey(const Key('give-method-bank')));
-      expect(find.text('Kharis Ministries'), findsOneWidget);
-      expect(find.text('Kharis London'), findsNothing);
+      expect(_shown('Kharis Ministries'), findsOneWidget);
+      expect(_shown('Kharis London'), findsNothing);
     });
   });
 
