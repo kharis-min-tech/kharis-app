@@ -77,6 +77,18 @@ def options(page):
             yield label, value
 
 
+def building_fund_url(page):
+    """The link of the "Donate towards our building project" button."""
+    m = re.search(
+        r'<a[^>]*href="([^"]+)"[^>]*>(?:(?!</a>).)*?DONATE TOWARDS OUR BUILDING PROJECT',
+        page,
+        re.S | re.I,
+    )
+    if not m:
+        sys.exit("No building project button on %s: the page changed." % GIVING_PAGE)
+    return html.unescape(m.group(1)).strip()
+
+
 def form_id(url):
     """The Tithe.ly form id in [url], also through an Outlook safe link."""
     decoded = urllib.parse.unquote(urllib.parse.unquote(url))
@@ -93,7 +105,13 @@ def dart(s):
 def main():
     entries = []
     funds_by_org = {}
-    for label, url in options(get(GIVING_PAGE)):
+    page = get(GIVING_PAGE)
+    building = building_fund_url(page)
+    for label, url in options(page):
+        # The dropdown also lists the building project's site as if it were
+        # a branch ("Spurgeons Centre"); it is the building fund, not a branch.
+        if url.rstrip("/") == building.rstrip("/"):
+            continue
         slug = slug_for(label)
         fid = form_id(url)
         if fid is None:
@@ -129,6 +147,10 @@ def main():
         "// change the website or Tithe.ly, then run the script again.",
         "",
         "part of 'giving_pages.dart';",
+        "",
+        "/// Where the \"Donate towards our building project\" button on",
+        "/// kharis.org/giving goes. The same for every branch.",
+        "const String kBuildingFundUrl = %s;" % dart(building),
         "",
         "/// Every branch in the kharis.org/giving \"Select Branch\" dropdown, by",
         "/// the slug the Content Studio gives the same branch.",

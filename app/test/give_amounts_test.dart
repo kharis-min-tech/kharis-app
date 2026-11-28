@@ -1,5 +1,6 @@
 // Amounts on Give: pence, as people type them, Gift Aid, and the hint.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kharis_app/features/giving/data/giving_pages.dart';
@@ -47,5 +48,32 @@ void main() {
         'On the next page, choose Monthly.',
       );
     });
+  });
+
+  group('Text giving', () {
+    test('the helper names the limit, and what is wrong over it', () {
+      expect(textGivingHelper(5), '£1 to £20 per text');
+      expect(textGivingHelper(null), '£1 to £20 per text');
+      expect(textGivingHelper(20), '£20 is the most you can give by text');
+      expect(
+        textGivingHelper(25),
+        'Text giving stops at £20. For more, give Online.',
+      );
+    });
+
+    test('the Messages link: iOS takes the body after &, Android after ?', () {
+      expect(
+        textGivingUri(5, platform: TargetPlatform.iOS).toString(),
+        'sms:70085&body=KCGIVE%205',
+      );
+      expect(
+        textGivingUri(5, platform: TargetPlatform.android).toString(),
+        'sms:70085?body=KCGIVE%205',
+      );
+    });
+  });
+
+  test('the IBAN reads in fours', () {
+    expect(groupIban('GB88BUKB20718280608335'), 'GB88 BUKB 2071 8280 6083 35');
   });
 }
