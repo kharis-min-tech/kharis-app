@@ -492,7 +492,7 @@ abstract final class KType {
   /// Asset font family declared in pubspec.yaml.
   static const String fontFamily = 'PlusJakartaSans';
   /// One hero number per screen (Give amount)
-  static const KTypeToken display = KTypeToken(size: 64.0, height: 1.0, weight: 800, trackingEm: -0.03);
+  static const KTypeToken display = KTypeToken(size: 48.0, height: 1.0, weight: 800, trackingEm: -0.03);
   /// Top-level screen titles
   static const KTypeToken screenTitle = KTypeToken(size: 38.0, height: 1.04, weight: 800, trackingEm: -0.03);
   /// Sub-page and sheet titles

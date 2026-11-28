@@ -136,7 +136,7 @@ List<GallerySection> gallerySections({
       builder: (context) {
         final k = context.k;
         return _column([
-          Text('64', style: KharisText.display.copyWith(color: k.text)),
+          Text('48', style: KharisText.display.copyWith(color: k.text)),
           Text(
             'Screen title',
             style: KharisText.screenTitle.copyWith(color: k.text),

@@ -587,7 +587,7 @@
       "$description": "One hero number per screen (Give amount)",
       "$value": {
         "fontFamily": "{font.family}",
-        "fontSize": "64px",
+        "fontSize": "48px",
         "fontWeight": 800,
         "lineHeight": 1.0,
         "letterSpacing": "-0.03em"
