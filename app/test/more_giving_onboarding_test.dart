@@ -231,10 +231,7 @@ void main() {
       expect(find.textContaining('4242'), findsNothing);
       expect(_shown('Give'), findsOneWidget);
       // The full branch name, as kharis.org's giving list has it.
-      expect(
-        _shown('To Kharis Church London. Thank you for giving.'),
-        findsOneWidget,
-      );
+      expect(_shown('To Kharis London. Thank you for giving.'), findsOneWidget);
       for (final m in ['Online', 'Bank transfer', 'Text']) {
         expect(_shown(m), findsOneWidget);
       }
@@ -551,7 +548,7 @@ void main() {
       );
       expect(find.byKey(const Key('give-fund-tithe')), findsNothing);
       expect(_shown(kGiveSecureNote), findsOneWidget);
-      await tap(tester, _shown('Give to Kharis Church Freetown'));
+      await tap(tester, _shown('Give to Kharis Freetown'));
       expect(_launched, [kGivingUrl]);
     });
 
@@ -563,7 +560,7 @@ void main() {
         branch: 'Accra',
         branches: const [Branch(id: 'accra', name: 'Accra', subtitle: 'Ghana')],
       );
-      await tap(tester, _shown('Give to Kharis Church Accra'));
+      await tap(tester, _shown('Give to Kharis Accra'));
       expect(_launched, ['https://kharis.org/ghana-giving/']);
     });
 

@@ -182,10 +182,10 @@ void main() {
   });
 
   group('givingRecipient', () {
-    test("uses kharis.org's own name for the branch", () {
+    test('names the branch as members see it, Phase 2 in full', () {
       expect(
         givingRecipient(page: kGivingPages['london'], name: 'London'),
-        'Kharis Church London',
+        'Kharis London',
       );
       expect(
         givingRecipient(page: kGivingPages['kp2-barking'], name: 'KP2 Barking'),
@@ -193,8 +193,8 @@ void main() {
       );
     });
 
-    test('builds it from the Studio name when kharis.org has none', () {
-      expect(givingRecipient(name: 'Freetown'), 'Kharis Church Freetown');
+    test('builds it from the Studio name alone too', () {
+      expect(givingRecipient(name: 'Freetown'), 'Kharis Freetown');
       expect(givingRecipient(name: 'KP2 Leeds'), 'Kharis Phase 2 Leeds');
       expect(
         givingRecipient(name: 'Leeds', phaseTwo: true),
