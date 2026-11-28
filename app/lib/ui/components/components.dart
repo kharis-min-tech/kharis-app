@@ -4,6 +4,7 @@
 // callbacks as parameters: no providers, no navigation, no data access.
 
 export '../../theme/kharis_theme.dart';
+export 'k_amount_picker.dart';
 export 'k_badge.dart';
 export 'k_book_grid.dart';
 export 'k_bottom_sheet.dart';
