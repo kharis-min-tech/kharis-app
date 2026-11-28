@@ -1013,10 +1013,10 @@ void main() {
         ),
       );
       await tester.pump();
-      // Liked reads as "Remove from Favourites" on a filled plate.
+      // Liked reads as "Remove from Favourites", the heart filled in.
       final heart = tester.widget<KIconButton>(find.byType(KIconButton));
       expect(heart.label, 'Remove from Favourites');
-      expect(heart.variant, KIconButtonVariant.filled);
+      expect(heart.icon, KIcons.heartFilled);
     });
   });
 

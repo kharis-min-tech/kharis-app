@@ -54,6 +54,7 @@ const Map<String, String> galleryIcons = {
   'play-circle': KIcons.playCircle,
   'trophy': KIcons.trophy,
   'heart': KIcons.heart,
+  'heart-filled': KIcons.heartFilled,
   'pen': KIcons.pen,
   'note': KIcons.note,
   'user': KIcons.user,
@@ -74,7 +75,7 @@ const Map<String, String> galleryIcons = {
   'rewind': KIcons.rewind,
 };
 
-/// The Lucide icons Give uses, by file name. A test checks this against
+/// The Lucide icons in the app, by file name. A test checks this against
 /// assets/icons/lucide/.
 const Map<String, String> galleryLucideIcons = {
   'credit-card': KLucide.card,
@@ -92,6 +93,9 @@ const Map<String, String> galleryLucideIcons = {
   'sprout': KLucide.sprout,
   'gem': KLucide.gem,
   'house': KLucide.house,
+  'sliders-horizontal': KLucide.filter,
+  'volume-2': KLucide.soundOn,
+  'volume-x': KLucide.soundOff,
 };
 
 /// Holds one value for a demo, so a gallery entry can be tapped and show

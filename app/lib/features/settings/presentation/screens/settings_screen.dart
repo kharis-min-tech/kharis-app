@@ -287,7 +287,7 @@ class _Tiles extends ConsumerWidget {
         ),
         KMoreTile(
           key: const Key('more-tile-notes'),
-          icon: KIcons.pen,
+          icon: KIcons.note,
           title: 'My notes',
           meta: _countLabel(
             notes,
@@ -299,8 +299,7 @@ class _Tiles extends ConsumerWidget {
         ),
         KMoreTile(
           key: const Key('more-tile-plans'),
-          icon: KIcons.trophy,
-          highlight: true,
+          icon: KIcons.bookOpen,
           title: 'Bible plans',
           meta: plans.isEmpty
               ? 'Start a plan'

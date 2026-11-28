@@ -117,6 +117,13 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                       label: 'Search messages',
                       onPressed: () => context.push('/messages/search'),
                     ),
+                    KIconButton(
+                      key: const Key('messages-filter'),
+                      icon: KLucide.filter,
+                      label: 'Filter messages',
+                      onPressed: () =>
+                          context.push('/messages/search?filters=1'),
+                    ),
                   ],
                 ),
               ),

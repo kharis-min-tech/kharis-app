@@ -98,9 +98,12 @@ List<Sermon> sortResults(List<Sermon> results, SearchSort sort) {
 /// `/messages/search`: type to search the whole archive (titles, speakers,
 /// passages), sorted and narrowed by book, theme, series, date and length.
 /// The empty field lists recent searches; filters alone list the matching
-/// library.
+/// library. Opened from the Filter button ([filtering]), the keyboard
+/// stays down so the filters come first.
 class MessageSearchScreen extends ConsumerStatefulWidget {
-  const MessageSearchScreen({super.key});
+  const MessageSearchScreen({super.key, this.filtering = false});
+
+  final bool filtering;
 
   @override
   ConsumerState<MessageSearchScreen> createState() =>
@@ -264,7 +267,7 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
                     key: const Key('search-field'),
                     hint: 'Titles, speakers, passages',
                     controller: _controller,
-                    autofocus: true,
+                    autofocus: !widget.filtering,
                     onChanged: (q) =>
                         ref.read(sermonSearchProvider.notifier).state = q,
                     onSubmitted: (_) => _remember(),

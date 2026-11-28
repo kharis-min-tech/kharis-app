@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/features/home/data/moment_preview_player.dart';
 import 'package:kharis_app/features/feedback/presentation/review_prompt_listener.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/features/player/presentation/widgets/mini_player.dart';
@@ -135,6 +136,9 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restoreMiniPlayer();
       _promptBranchOnce();
+      // Loads the Moments preview player now, so the first short is
+      // buffered by the time Home scrolls to it.
+      ref.read(momentPreviewPlayerProvider);
       // Rating/feedback prompts are scheduled by ReviewPromptListener (end
       // of a listen), never on launch.
     });

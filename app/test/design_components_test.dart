@@ -364,6 +364,56 @@ void main() {
     });
   });
 
+  group('KMediaTile preview sound', () {
+    Widget tile({required bool on, required VoidCallback onSound}) => SizedBox(
+      width: 160,
+      child: KMediaTile(
+        title: 'Grace is enough',
+        aspect: KMediaAspect.short,
+        previewVideo: const ColoredBox(color: Color(0xFF000000)),
+        previewVideoShowing: true,
+        previewSoundOn: on,
+        onPreviewSound: onSound,
+      ),
+    );
+
+    testWidgets('a labelled sound button, a full touch target, that toggles', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      var taps = 0;
+      await pumpDesign(
+        tester,
+        tile(on: false, onSound: () => taps++),
+        dark: false,
+      );
+
+      expect(find.bySemanticsLabel('Turn sound on'), findsOneWidget);
+      final size = tester.getSize(find.byKey(const Key('media-tile-sound')));
+      expect(size.width, greaterThanOrEqualTo(KSize.touchMin));
+      expect(size.height, greaterThanOrEqualTo(KSize.touchMin));
+
+      await tester.tap(find.byKey(const Key('media-tile-sound')));
+      expect(taps, 1);
+
+      await pumpDesign(tester, tile(on: true, onSound: () {}), dark: false);
+      expect(find.bySemanticsLabel('Mute'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('no button without a video or a handler', (tester) async {
+      await pumpDesign(
+        tester,
+        const SizedBox(
+          width: 160,
+          child: KMediaTile(title: 'Grace', aspect: KMediaAspect.short),
+        ),
+        dark: false,
+      );
+      expect(find.byKey(const Key('media-tile-sound')), findsNothing);
+    });
+  });
+
   group('KContinueListening', () {
     testWidgets('shows three items at most', (tester) async {
       await pumpDesign(

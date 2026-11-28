@@ -53,7 +53,7 @@ class KMoreStreakBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                KIcon(icon!, size: KSize.iconXs, color: iconColor),
+                KIcon(icon!, size: KSize.iconMd, color: iconColor),
                 const SizedBox(width: KSpace.xs),
               ],
               Flexible(

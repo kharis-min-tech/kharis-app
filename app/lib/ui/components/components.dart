@@ -15,6 +15,7 @@ export 'k_chapter_nav.dart';
 export 'k_chat.dart';
 export 'k_chip.dart';
 export 'k_continue_listening.dart';
+export 'k_corner_mask.dart';
 export 'k_dove_mark.dart';
 export 'k_event_card.dart';
 export 'k_floating_nav.dart';

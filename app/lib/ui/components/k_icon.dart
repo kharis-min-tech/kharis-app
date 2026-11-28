@@ -40,6 +40,9 @@ abstract final class KIcons {
   static const String playCircle = '$_dir/play-circle.svg';
   static const String trophy = '$_dir/trophy.svg';
   static const String heart = '$_dir/heart.svg';
+
+  /// A liked message: the heart, filled.
+  static const String heartFilled = '$_dir/heart-filled.svg';
   static const String pen = '$_dir/pen.svg';
   static const String note = '$_dir/note.svg';
   static const String user = '$_dir/user.svg';
@@ -82,6 +85,15 @@ abstract final class KLucide {
   static const String minus = '$_dir/minus.svg';
   static const String plus = '$_dir/plus.svg';
   static const String send = '$_dir/send.svg';
+
+  /// Filter a list.
+  static const String filter = '$_dir/sliders-horizontal.svg';
+
+  /// Sound is on; tap to mute.
+  static const String soundOn = '$_dir/volume-2.svg';
+
+  /// Sound is off; tap to unmute.
+  static const String soundOff = '$_dir/volume-x.svg';
 
   /// Editable: shown beside a value that can be typed.
   static const String pencil = '$_dir/pencil.svg';

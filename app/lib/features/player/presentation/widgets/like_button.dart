@@ -71,12 +71,9 @@ class LikeButton extends ConsumerWidget {
         message: label,
         excludeFromSemantics: true,
         child: KIconButton(
-          icon: KIcons.heart,
+          icon: isLiked ? KIcons.heartFilled : KIcons.heart,
           label: label,
           onPressed: toggle,
-          variant: isLiked
-              ? KIconButtonVariant.filled
-              : KIconButtonVariant.plain,
           color: isLiked ? context.k.primaryText : null,
         ),
       ),

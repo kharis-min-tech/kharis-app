@@ -335,10 +335,10 @@ void main() {
           ..sort();
 
     test(
-      'the Kharis icon set is the 50 SVGs in assets/icons, all in KIcons',
+      'the Kharis icon set is the 51 SVGs in assets/icons, all in KIcons',
       () {
         final files = svgs('assets/icons');
-        expect(files, hasLength(50));
+        expect(files, hasLength(51));
         expect(galleryIcons.values.toList()..sort(), files);
       },
     );
@@ -347,7 +347,7 @@ void main() {
         'all in KLucide, with Lucide'
         's licence and declared in pubspec', () {
       final files = svgs('assets/icons/lucide');
-      expect(files, hasLength(15));
+      expect(files, hasLength(18));
       expect(galleryLucideIcons.values.toList()..sort(), files);
       expect(File('assets/icons/lucide/LICENSE.txt').existsSync(), isTrue);
       expect(

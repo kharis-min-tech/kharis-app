@@ -621,6 +621,8 @@ abstract final class KSize {
   static const double badge = 20.0;
   /// Streak dot diameter
   static const double streakDot = 28.0;
+  /// Flame beside a streak count
+  static const double streakIcon = 24.0;
   /// List row leading thumbnail or icon tile, mini player artwork
   static const double thumb = 40.0;
   /// Continue listening artwork

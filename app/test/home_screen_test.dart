@@ -18,6 +18,9 @@ import 'package:kharis_app/features/home/data/live_repository.dart';
 import 'package:kharis_app/features/home/data/news_repository.dart';
 import 'package:kharis_app/features/home/presentation/screens/home_screen.dart';
 import 'package:kharis_app/features/home/presentation/widgets/home_hero.dart';
+import 'package:kharis_app/features/home/data/moment_preview_player.dart';
+import 'package:kharis_app/features/home/presentation/screens/moments_viewer_screen.dart';
+import 'package:kharis_app/features/home/presentation/widgets/home_moments.dart';
 import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
@@ -197,6 +200,8 @@ Future<_Home> _pump(
         sharedPreferencesProvider.overrideWithValue(prefs),
         cacheServiceProvider.overrideWithValue(FakeCacheService()),
         audioPlayerServiceProvider.overrideWithValue(audio),
+        // No WebView in tests: the preview runs on the still alone.
+        momentPreviewPlayerProvider.overrideWithValue(null),
         reminderNotificationsProvider.overrideWithValue(reminders),
         clockProvider.overrideWithValue(() => _now),
         currentUserProvider.overrideWith((ref) => Stream.value(user)),
@@ -846,9 +851,8 @@ void main() {
       duration: Duration(seconds: 52),
     );
 
-    testWidgets('shows the shorts with their length; a tap plays one', (
-      tester,
-    ) async {
+    testWidgets('shows the shorts with their length; a tap opens it full '
+        'screen', (tester) async {
       await _pump(tester, moments: () async => const [clip]);
 
       expect(find.text('Moments'), findsOneWidget);
@@ -859,10 +863,76 @@ void main() {
       expect(find.text('0:52'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('home-moment-short1')));
-      final player = tester.widget<MediaPlayerScreen>(
-        find.byType(MediaPlayerScreen),
+      final viewer = tester.widget<MomentsViewerScreen>(
+        find.byType(MomentsViewerScreen),
       );
-      expect(player.sermon.videoId, 'short1');
+      expect(viewer.moments.map((m) => m.videoId), ['short1']);
+      expect(viewer.initialIndex, 0);
+      expect(find.text('Grace is enough'), findsWidgets);
+    });
+
+    testWidgets('each short is previewed for a few seconds, then the next; '
+        'a touch pauses it', (tester) async {
+      debugMomentsAutoPreview = true;
+      addTearDown(() => debugMomentsAutoPreview = false);
+      const second = Moment(
+        videoId: 'short2',
+        title: 'Peace that holds',
+        thumbnailUrl: 'https://img.example/short2.jpg',
+      );
+      await _pump(tester, moments: () async => const [clip, second]);
+
+      Finder previewOn(String id) => find.descendant(
+        of: find.byKey(Key('home-moment-$id')),
+        matching: find.byKey(const Key('media-tile-preview')),
+      );
+      expect(previewOn('short1'), findsOneWidget);
+      expect(previewOn('short2'), findsNothing);
+
+      await tester.pump(kMomentPreview);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(previewOn('short1'), findsNothing);
+      expect(previewOn('short2'), findsOneWidget);
+
+      // Held down, the preview does not move on.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('home-moment-short2'))),
+      );
+      await tester.pump(kMomentPreview * 2);
+      expect(previewOn('short2'), findsOneWidget);
+      await gesture.cancel();
+    });
+
+    testWidgets('the preview runs only while Moments is scrolled into view', (
+      tester,
+    ) async {
+      debugMomentsAutoPreview = true;
+      addTearDown(() => debugMomentsAutoPreview = false);
+      const second = Moment(
+        videoId: 'short2',
+        title: 'Peace that holds',
+        thumbnailUrl: 'https://img.example/short2.jpg',
+      );
+      await _pump(
+        tester,
+        moments: () async => const [clip, second],
+        size: const Size(390, 600),
+      );
+      final preview = find.byKey(const Key('media-tile-preview'));
+      expect(preview, findsNothing, reason: 'Moments is below the fold');
+
+      await tester.ensureVisible(find.byKey(const Key('home-moments')));
+      // Measured after the scroll is laid out, then drawn on the next frame.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(preview, findsOneWidget);
+
+      // Scrolled back off screen, it stops (and so goes quiet).
+      final page = find.byType(Scrollable).first;
+      tester.state<ScrollableState>(page).position.jumpTo(0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(preview, findsNothing);
     });
 
     testWidgets('left out when there are none, and when they fail to load', (
@@ -911,11 +981,22 @@ void main() {
         find.textContaining('2 Corinthians 9:7', findRichText: true),
         findsOneWidget,
       );
-      // One button; no amounts, tabs or Gift Aid line.
-      expect(find.textContaining('Gift Aid'), findsNothing);
-      expect(find.textContaining('£'), findsNothing);
+      expect(find.textContaining('Gift Aid'), findsOneWidget);
 
-      await _tap(tester, find.byKey(const Key('home-give-button')));
+      // Offering and £25 to start; the button names what is picked.
+      final button = find.byKey(const Key('home-give-button'));
+      Finder label(String text) =>
+          find.descendant(of: button, matching: find.text(text));
+      expect(label('Give \u00a325 \u00b7 Offering'), findsOneWidget);
+
+      await _tap(tester, find.byKey(const Key('home-give-fund-Tithe')));
+      await _tap(tester, find.byKey(const Key('home-give-amount-\u00a350')));
+      expect(label('Give \u00a350 \u00b7 Tithe'), findsOneWidget);
+
+      await _tap(tester, find.byKey(const Key('home-give-amount-Other')));
+      expect(label('Choose an amount'), findsOneWidget);
+
+      await _tap(tester, button);
       expect(home.routes.opened, ['/give']);
     });
   });
