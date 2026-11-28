@@ -20,6 +20,14 @@ import '../support/channels.dart';
 import '../support/harness.dart';
 import '../support/live_data.dart';
 
+/// Text as Give shows it: the last two words of wrapping text are joined by
+/// a non-breaking space, and the secure note leads with an inline lock.
+Finder _shown(String text) => find.byWidgetPredicate((w) {
+  if (w is! Text) return false;
+  final s = w.data ?? w.textSpan?.toPlainText(includePlaceholders: false);
+  return s != null && s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
+});
+
 /// (h) Give, from Home's Give card: no branch picker, and the member's
 /// branch named in full. Online: a branch with a Tithe.ly form on
 /// kharis.org/giving gets the funds and amount and opens its own form,
@@ -75,7 +83,7 @@ Future<void> givingJourney(Journey j) async {
     find
         .descendant(
           of: giving,
-          matching: find.text('To $recipient. Thank you for giving.'),
+          matching: _shown('To $recipient. Thank you for giving.'),
         )
         .evaluate()
         .isNotEmpty,
@@ -109,10 +117,7 @@ Future<void> givingJourney(Journey j) async {
   }
   final note = prefilled ? kGiveEncryptedNote : kGiveSecureNote;
   j.check(
-    find
-        .descendant(of: giving, matching: find.text(note))
-        .evaluate()
-        .isNotEmpty,
+    find.descendant(of: giving, matching: _shown(note)).evaluate().isNotEmpty,
     'Give says "$note"',
   );
   await scrollUntilFound(t, give, scrollable: scroll);

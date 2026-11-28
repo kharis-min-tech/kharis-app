@@ -199,6 +199,15 @@ Finder get _primaryButtons => find.byWidgetPredicate(
   (w) => w is KButton && w.variant == KButtonVariant.primary,
 );
 
+/// Text as Give shows it. Give joins the last two words of wrapping text
+/// with a non-breaking space (KharisText.noOrphan) and may lead with an
+/// inline icon, so match on the words alone.
+Finder _shown(String text) => find.byWidgetPredicate((w) {
+  if (w is! Text) return false;
+  final s = w.data ?? w.textSpan?.toPlainText(includePlaceholders: false);
+  return s != null && s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
+});
+
 void main() {
   setUpAll(loadDesignAssets);
   group('delete account dialogs', dialogBehaviour);
@@ -210,17 +219,17 @@ void main() {
       dark: dark,
       textScale: scale,
     );
-    expect(find.text('Give'), findsOneWidget);
+    expect(_shown('Give'), findsOneWidget);
     // The full branch name, as kharis.org's giving list has it.
     expect(
-      find.text('To Kharis Church London. Thank you for giving.'),
+      _shown('To Kharis Church London. Thank you for giving.'),
       findsOneWidget,
     );
     // Kharis London gives on its Tithe.ly form, so the full Give form shows.
-    expect(find.text('Tithe'), findsOneWidget);
-    expect(find.text('Altar of Sacrifice'), findsOneWidget);
-    expect(find.text('Add Gift Aid'), findsOneWidget);
-    expect(find.text('Give £50 now'), findsOneWidget);
+    expect(_shown('Tithe'), findsOneWidget);
+    expect(_shown('Altar of Sacrifice'), findsOneWidget);
+    expect(_shown('Add Gift Aid'), findsOneWidget);
+    expect(_shown('Give £50 now'), findsOneWidget);
     expect(_primaryButtons, findsOneWidget);
 
     // Every tab, and the building fund opened, lays out in this mode and
@@ -233,11 +242,11 @@ void main() {
     }
 
     await open(find.byKey(const Key('give-fund-building')));
-    expect(find.text('Donate towards our building project'), findsOneWidget);
+    expect(_shown('Donate towards our building project'), findsOneWidget);
     await open(find.byKey(const Key('give-method-bank')));
-    expect(find.text('Copy bank details'), findsOneWidget);
+    expect(_shown('Copy bank details'), findsOneWidget);
     await open(find.byKey(const Key('give-method-text')));
-    expect(find.text('Send in Messages'), findsOneWidget);
+    expect(_shown('Send in Messages'), findsOneWidget);
     expect(_primaryButtons, findsOneWidget);
   });
 

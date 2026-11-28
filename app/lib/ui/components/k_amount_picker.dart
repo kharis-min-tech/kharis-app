@@ -83,7 +83,7 @@ class KAmountPicker extends StatelessWidget {
             ),
             const SizedBox(height: KSpace.xs),
             Text(
-              caption,
+              KharisText.noOrphan(caption),
               textAlign: TextAlign.center,
               style: KharisText.caption.copyWith(color: k.muted),
             ),
