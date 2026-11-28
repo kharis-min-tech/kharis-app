@@ -67,7 +67,26 @@ final class KharisColors extends ThemeExtension<KharisColors> {
     required this.scrim,
     required this.error,
     required this.onError,
+    required this.errorText,
+    required this.errorTint,
     required this.success,
+    required this.onSuccess,
+    required this.successText,
+    required this.successTint,
+    required this.warning,
+    required this.onWarning,
+    required this.warningText,
+    required this.warningTint,
+    required this.info,
+    required this.onInfo,
+    required this.infoText,
+    required this.infoTint,
+    required this.neutral,
+    required this.onNeutral,
+    required this.neutralText,
+    required this.neutralTint,
+    required this.focus,
+    required this.pressedOverlay,
   });
 
   /// Screen background
@@ -130,12 +149,50 @@ final class KharisColors extends ThemeExtension<KharisColors> {
   final Color navActiveBg;
   /// Behind bottom sheets and modals
   final Color scrim;
-  /// PROPOSED, not on the canvas yet. Error text and icons
+  /// Status: error fill, and error text and icons on bg and surface
   final Color error;
-  /// PROPOSED. Text and icons on an error fill
+  /// Text and icons on an error fill
   final Color onError;
-  /// PROPOSED, not on the canvas yet. Success text and icons
+  /// Error text on errorTint (passes AA there; error does not)
+  final Color errorText;
+  /// Soft error background, e.g. an inline error banner
+  final Color errorTint;
+  /// Status: success fill, and success text and icons on bg and surface
   final Color success;
+  /// Text and icons on a success fill
+  final Color onSuccess;
+  /// Success text on successTint (passes AA there; success does not)
+  final Color successText;
+  /// Soft success background
+  final Color successTint;
+  /// Status: warning fill, and warning text and icons on bg and surface. Orange, so it never reads as brand yellow
+  final Color warning;
+  /// Text and icons on a warning fill
+  final Color onWarning;
+  /// Warning text on warningTint (passes AA there; warning does not)
+  final Color warningText;
+  /// Soft warning background
+  final Color warningTint;
+  /// Status: info fill, and info text and icons on bg and surface. Blue, so it never reads as brand purple
+  final Color info;
+  /// Text and icons on an info fill
+  final Color onInfo;
+  /// Info text on infoTint
+  final Color infoText;
+  /// Soft info background
+  final Color infoTint;
+  /// Status: neutral, for states that are neither good nor bad (ended, draft, offline)
+  final Color neutral;
+  /// Text and icons on a neutral fill
+  final Color onNeutral;
+  /// Neutral text on neutralTint
+  final Color neutralText;
+  /// Soft neutral background
+  final Color neutralTint;
+  /// Keyboard and switch-access focus ring (the highlight colour); 3:1 or more against bg and surface
+  final Color focus;
+  /// Laid over a surface while it is pressed (text at 8%)
+  final Color pressedOverlay;
 
   static const KharisColors light = KharisColors(
     bg: Color(0xFFF5F5F3),
@@ -170,7 +227,26 @@ final class KharisColors extends ThemeExtension<KharisColors> {
     scrim: Color(0x730C0C0E),
     error: Color(0xFFC62828),
     onError: Color(0xFFFFFFFF),
+    errorText: Color(0xFFB71C1C),
+    errorTint: Color(0x1FC62828),
     success: Color(0xFF1B7F45),
+    onSuccess: Color(0xFFFFFFFF),
+    successText: Color(0xFF166534),
+    successTint: Color(0x1F1B7F45),
+    warning: Color(0xFFB45309),
+    onWarning: Color(0xFFFFFFFF),
+    warningText: Color(0xFF9A3412),
+    warningTint: Color(0x1FB45309),
+    info: Color(0xFF1D4ED8),
+    onInfo: Color(0xFFFFFFFF),
+    infoText: Color(0xFF1E40AF),
+    infoTint: Color(0x1F1D4ED8),
+    neutral: Color(0xFF5F5F67),
+    onNeutral: Color(0xFFFFFFFF),
+    neutralText: Color(0xFF46464D),
+    neutralTint: Color(0x1F5F5F67),
+    focus: Color(0xFF630ED4),
+    pressedOverlay: Color(0x14111113),
   );
 
   static const KharisColors dark = KharisColors(
@@ -206,7 +282,26 @@ final class KharisColors extends ThemeExtension<KharisColors> {
     scrim: Color(0x730C0C0E),
     error: Color(0xFFFF6B6B),
     onError: Color(0xFF111113),
+    errorText: Color(0xFFFF6B6B),
+    errorTint: Color(0x2EFF6B6B),
     success: Color(0xFF4ADE80),
+    onSuccess: Color(0xFF111113),
+    successText: Color(0xFF4ADE80),
+    successTint: Color(0x2E4ADE80),
+    warning: Color(0xFFFB923C),
+    onWarning: Color(0xFF111113),
+    warningText: Color(0xFFFB923C),
+    warningTint: Color(0x2EFB923C),
+    info: Color(0xFF60A5FA),
+    onInfo: Color(0xFF111113),
+    infoText: Color(0xFF60A5FA),
+    infoTint: Color(0x2E60A5FA),
+    neutral: Color(0xFFA3A3AB),
+    onNeutral: Color(0xFF111113),
+    neutralText: Color(0xFFA3A3AB),
+    neutralTint: Color(0x2EA3A3AB),
+    focus: Color(0xFFF7BE1D),
+    pressedOverlay: Color(0x14F4F4F5),
   );
 
   @override
@@ -243,7 +338,26 @@ final class KharisColors extends ThemeExtension<KharisColors> {
     Color? scrim,
     Color? error,
     Color? onError,
+    Color? errorText,
+    Color? errorTint,
     Color? success,
+    Color? onSuccess,
+    Color? successText,
+    Color? successTint,
+    Color? warning,
+    Color? onWarning,
+    Color? warningText,
+    Color? warningTint,
+    Color? info,
+    Color? onInfo,
+    Color? infoText,
+    Color? infoTint,
+    Color? neutral,
+    Color? onNeutral,
+    Color? neutralText,
+    Color? neutralTint,
+    Color? focus,
+    Color? pressedOverlay,
   }) {
     return KharisColors(
       bg: bg ?? this.bg,
@@ -278,7 +392,26 @@ final class KharisColors extends ThemeExtension<KharisColors> {
       scrim: scrim ?? this.scrim,
       error: error ?? this.error,
       onError: onError ?? this.onError,
+      errorText: errorText ?? this.errorText,
+      errorTint: errorTint ?? this.errorTint,
       success: success ?? this.success,
+      onSuccess: onSuccess ?? this.onSuccess,
+      successText: successText ?? this.successText,
+      successTint: successTint ?? this.successTint,
+      warning: warning ?? this.warning,
+      onWarning: onWarning ?? this.onWarning,
+      warningText: warningText ?? this.warningText,
+      warningTint: warningTint ?? this.warningTint,
+      info: info ?? this.info,
+      onInfo: onInfo ?? this.onInfo,
+      infoText: infoText ?? this.infoText,
+      infoTint: infoTint ?? this.infoTint,
+      neutral: neutral ?? this.neutral,
+      onNeutral: onNeutral ?? this.onNeutral,
+      neutralText: neutralText ?? this.neutralText,
+      neutralTint: neutralTint ?? this.neutralTint,
+      focus: focus ?? this.focus,
+      pressedOverlay: pressedOverlay ?? this.pressedOverlay,
     );
   }
 
@@ -318,7 +451,26 @@ final class KharisColors extends ThemeExtension<KharisColors> {
       scrim: Color.lerp(scrim, other.scrim, t)!,
       error: Color.lerp(error, other.error, t)!,
       onError: Color.lerp(onError, other.onError, t)!,
+      errorText: Color.lerp(errorText, other.errorText, t)!,
+      errorTint: Color.lerp(errorTint, other.errorTint, t)!,
       success: Color.lerp(success, other.success, t)!,
+      onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
+      successText: Color.lerp(successText, other.successText, t)!,
+      successTint: Color.lerp(successTint, other.successTint, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      onWarning: Color.lerp(onWarning, other.onWarning, t)!,
+      warningText: Color.lerp(warningText, other.warningText, t)!,
+      warningTint: Color.lerp(warningTint, other.warningTint, t)!,
+      info: Color.lerp(info, other.info, t)!,
+      onInfo: Color.lerp(onInfo, other.onInfo, t)!,
+      infoText: Color.lerp(infoText, other.infoText, t)!,
+      infoTint: Color.lerp(infoTint, other.infoTint, t)!,
+      neutral: Color.lerp(neutral, other.neutral, t)!,
+      onNeutral: Color.lerp(onNeutral, other.onNeutral, t)!,
+      neutralText: Color.lerp(neutralText, other.neutralText, t)!,
+      neutralTint: Color.lerp(neutralTint, other.neutralTint, t)!,
+      focus: Color.lerp(focus, other.focus, t)!,
+      pressedOverlay: Color.lerp(pressedOverlay, other.pressedOverlay, t)!,
     );
   }
 }

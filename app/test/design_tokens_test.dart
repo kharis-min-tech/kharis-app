@@ -209,9 +209,30 @@ void main() {
           under: Color.alphaBlend(k.navBg, k.bg),
         ),
         'muted on the nav': _contrast(k.muted, k.navBg, under: k.bg),
-        'onError on error': _contrast(k.onError, k.error),
-        'error on surface': _contrast(k.error, k.surface),
-        'success on surface': _contrast(k.success, k.surface),
+        // Status colours: the fill, text on the fill, the colour as text on
+        // bg and surface, and its darker text role on its own tint.
+        for (final (name, fill, on, text, tint) in [
+          ('error', k.error, k.onError, k.errorText, k.errorTint),
+          ('success', k.success, k.onSuccess, k.successText, k.successTint),
+          ('warning', k.warning, k.onWarning, k.warningText, k.warningTint),
+          ('info', k.info, k.onInfo, k.infoText, k.infoTint),
+          ('neutral', k.neutral, k.onNeutral, k.neutralText, k.neutralTint),
+        ]) ...{
+          'on${name[0].toUpperCase()}${name.substring(1)} on $name':
+              _contrast(on, fill),
+          '$name on bg': _contrast(fill, k.bg),
+          '$name on surface': _contrast(fill, k.surface),
+          '${name}Text on ${name}Tint over surface': _contrast(
+            text,
+            tint,
+            under: k.surface,
+          ),
+          '${name}Text on ${name}Tint over bg': _contrast(
+            text,
+            tint,
+            under: k.bg,
+          ),
+        },
       };
 
       for (final pair in pairs.entries) {
@@ -221,6 +242,18 @@ void main() {
             greaterThanOrEqualTo(4.5),
             reason: '${pair.key} is ${pair.value.toStringAsFixed(2)}:1',
           );
+        });
+      }
+
+      // A focus ring is not text: WCAG 1.4.11 asks 3:1 against what it
+      // sits beside.
+      for (final (name, under) in [
+        ('bg', k.bg),
+        ('surface', k.surface),
+        ('sheet', k.sheet),
+      ]) {
+        test('$mode: focus ring on $name is at least 3:1', () {
+          expect(_contrast(k.focus, under), greaterThanOrEqualTo(3));
         });
       }
     }
