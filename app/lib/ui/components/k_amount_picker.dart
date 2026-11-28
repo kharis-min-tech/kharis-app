@@ -65,7 +65,9 @@ class KAmountPicker extends StatelessWidget {
   final int min;
   final int max;
 
-  static const double _buttonsWidth = KSize.button * 2 + KSpace.xl * 2;
+  /// The − and + buttons and the gap between each and the figure (8, the
+  /// spec's gap between touch targets, as the figure is tappable too).
+  static const double _buttonsWidth = KSize.button * 2 + KSpace.md * 2;
 
   /// The pencil and the gap before it.
   static const double _pencilWidth = KSize.iconMd + KSpace.sm;
@@ -89,7 +91,8 @@ class KAmountPicker extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // The same width as the pencil, so the figure stays centred.
+                // The same width as the pencil, so the figure itself is
+                // centred.
                 if (onEdit != null) const SizedBox(width: _pencilWidth),
                 Flexible(
                   child: Text(
@@ -141,23 +144,31 @@ class KAmountPicker extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final painter = TextPainter(
-              text: TextSpan(text: kMoney(amount), style: figureStyle),
-              textDirection: Directionality.of(context),
-              textScaler: MediaQuery.textScalerOf(context),
-              maxLines: 1,
-            )..layout();
+            // Decided on the widest of the quick amounts and the current
+            // one, not the current one alone, so the layout stays the same
+            // as the amount changes: only a typed amount wider than every
+            // chip can move the figure above the buttons.
+            var widest = 0.0;
+            for (final value in {amount, ...quickAmounts}) {
+              final painter = TextPainter(
+                text: TextSpan(text: kMoney(value), style: figureStyle),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 1,
+              )..layout();
+              widest = math.max(widest, painter.width);
+              painter.dispose();
+            }
             final pencil = onEdit == null ? 0.0 : _pencilWidth * 2;
             final fits =
-                painter.width + pencil <= constraints.maxWidth - _buttonsWidth;
-            painter.dispose();
+                widest + pencil <= constraints.maxWidth - _buttonsWidth;
             if (fits) {
               return Row(
                 children: [
                   less,
-                  const SizedBox(width: KSpace.xl),
+                  const SizedBox(width: KSpace.md),
                   Expanded(child: figure),
-                  const SizedBox(width: KSpace.xl),
+                  const SizedBox(width: KSpace.md),
                   more,
                 ],
               );

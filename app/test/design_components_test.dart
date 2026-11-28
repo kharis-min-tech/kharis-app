@@ -480,4 +480,55 @@ void main() {
       expect(inner().k.bg, KharisColors.dark.bg);
     });
   });
+
+  group('KAmountPicker', () {
+    testWidgets('keeps one layout for every amount up to the widest quick '
+        'amount, at any width and text size', (tester) async {
+      tester.view.physicalSize = designSurface;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      // Inline: the figure sits level with the − button. Stacked: above it.
+      Future<bool> inline(int amount, double width, double scale) async {
+        await tester.pumpWidget(
+          designHarness(
+            dark: false,
+            textScale: scale,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                child: KAmountPicker(
+                  amount: amount,
+                  quickAmounts: const [1000, 2500, 5000, 10000],
+                  onChanged: (_) {},
+                  onEdit: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final figure = tester.getCenter(find.byKey(const Key('amount-figure')));
+        final less = tester.getCenter(find.byKey(const Key('amount-less')));
+        return (figure.dy - less.dy).abs() < 1;
+      }
+
+      // A 390-wide phone at 100% text gives the picker 290: £5 to £100 sit
+      // beside the buttons there.
+      expect(await inline(10000, 290, 1), isTrue);
+
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (var width = 240.0; width <= 400; width += 20) {
+          final first = await inline(500, width, scale);
+          for (var amount = 1000; amount <= 10000; amount += 500) {
+            expect(
+              await inline(amount, width, scale),
+              first,
+              reason: '${kMoney(amount)} at ${width}px, ${scale}x text',
+            );
+          }
+        }
+      }
+    });
+  });
 }
