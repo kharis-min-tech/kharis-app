@@ -57,6 +57,20 @@ abstract final class KIcons {
   static const String textSize = '$_dir/text-size.svg';
   static const String sparkle = '$_dir/sparkle.svg';
   static const String rewind = '$_dir/rewind.svg';
+
+  // From Lucide (ISC licence, assets/icons/LUCIDE_LICENSE.txt), drawn on the
+  // same 24 grid with a 2px rounded line. The rest of the set moves to
+  // Lucide in its own change.
+
+  /// Altar of Sacrifice: a costly gift (2 Samuel 24:24).
+  static const String gem = '$_dir/gem.svg';
+
+  /// Bank transfer.
+  static const String bank = '$_dir/landmark.svg';
+  static const String copy = '$_dir/copy.svg';
+
+  /// Text messages (text giving).
+  static const String chat = '$_dir/message-square.svg';
 }
 
 /// Draws one icon from [KIcons] in a theme colour.

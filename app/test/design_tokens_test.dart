@@ -323,7 +323,8 @@ void main() {
   });
 
   group('assets', () {
-    test('the icon set is the 49 SVGs in assets/icons, all in KIcons', () {
+    test('the icon set is the 53 SVGs in assets/icons (49 Kharis, 4 Lucide), '
+        'all in KIcons', () {
       final files =
           Directory('assets/icons')
               .listSync()
@@ -332,7 +333,7 @@ void main() {
               .map((name) => 'assets/icons/$name')
               .toList()
             ..sort();
-      expect(files, hasLength(49));
+      expect(files, hasLength(53));
       expect(galleryIcons.values.toList()..sort(), files);
     });
 
