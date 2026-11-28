@@ -215,7 +215,11 @@ void main() {
       find.text('To Kharis London. Thank you for giving.'),
       findsOneWidget,
     );
-    expect(find.text('Give to Kharis London'), findsOneWidget);
+    // Kharis London gives on its Tithe.ly form, so the full Give form shows.
+    expect(find.text('Tithe'), findsOneWidget);
+    expect(find.text('Altar of Sacrifice'), findsOneWidget);
+    expect(find.text('Add Gift Aid'), findsOneWidget);
+    expect(find.text('Give £50 now'), findsOneWidget);
     expect(_primaryButtons, findsOneWidget);
     expect(find.text('Copy bank details'), findsOneWidget);
   });
