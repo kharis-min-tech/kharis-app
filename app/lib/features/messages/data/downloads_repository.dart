@@ -391,10 +391,17 @@ class DownloadsRepository {
   }
 
   static Future<void> _discard(File file) async {
-    try {
-      await file.delete();
-    } on FileSystemException {
-      // Already gone.
+    // A cancelled download reports the cancel before Dio has closed the
+    // file, and a file still open cannot be deleted on Windows: retry
+    // briefly until Dio lets go of it.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await file.delete();
+        return;
+      } on FileSystemException {
+        if (!file.existsSync() || attempt == 10) return; // Already gone.
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
     }
   }
 
