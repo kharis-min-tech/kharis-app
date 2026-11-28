@@ -288,7 +288,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('home-branch-change')),
-          matching: find.text('London'),
+          matching: find.text('Kharis London'),
         ),
         findsOneWidget,
       );
@@ -298,14 +298,17 @@ void main() {
       expect(home.routes.opened, ['/more']);
     });
 
-    testWidgets('a guest is greeted without a name and has no avatar', (
-      tester,
-    ) async {
-      await _pump(tester, sermons: [_sermon()]);
+    testWidgets(
+      'a guest is greeted without a name; the avatar shows a person',
+      (tester) async {
+        final home = await _pump(tester, sermons: [_sermon()]);
 
-      expect(find.text('Good evening'), findsOneWidget);
-      expect(find.byKey(const Key('home-avatar')), findsNothing);
-    });
+        expect(find.text('Good evening'), findsOneWidget);
+        expect(find.byKey(const Key('home-logo')), findsOneWidget);
+        await _tap(tester, find.byKey(const Key('home-avatar')));
+        expect(home.routes.opened, ['/more']);
+      },
+    );
 
     for (final (hour, greeting) in const [
       (8, 'Good morning'),
@@ -492,13 +495,14 @@ void main() {
       expect(find.text('Not read'), findsNothing);
     });
 
-    testWidgets('with no reading today the cell is Bible and opens it', (
+    testWidgets('with no reading today the cell says so and opens the Bible', (
       tester,
     ) async {
       final home = await _pump(tester, reading: null);
 
       expect(find.byKey(const Key('home-stat-reading')), findsNothing);
-      expect(find.text('Bible'), findsOneWidget);
+      expect(find.text('TODAY\u2019S READING'), findsOneWidget);
+      expect(find.text('None today'), findsOneWidget);
       await _tap(tester, find.byKey(const Key('home-stat-bible')));
       expect(home.routes.opened, ['/bible']);
     });
@@ -634,7 +638,7 @@ void main() {
 
       final header = find.byKey(const Key('home-branch-header'));
       expect(
-        find.descendant(of: header, matching: find.text('London')),
+        find.descendant(of: header, matching: find.text('Kharis London')),
         findsOneWidget,
       );
       expect(
@@ -821,7 +825,7 @@ void main() {
       expect(find.text('Continue listening'), findsOneWidget);
       expect(find.text('Walking in love'), findsOneWidget);
       expect(
-        find.text('Pastor David Antwi \u00b7 12:05 of 40:00'),
+        find.text('Pastor David Antwi \u00b7 28 min left'),
         findsOneWidget,
       );
 
@@ -909,7 +913,7 @@ void main() {
       );
       // One button; no amounts, tabs or Gift Aid line.
       expect(find.textContaining('Gift Aid'), findsNothing);
-      expect(find.textContaining('\u00a3'), findsNothing);
+      expect(find.textContaining('£'), findsNothing);
 
       await _tap(tester, find.byKey(const Key('home-give-button')));
       expect(home.routes.opened, ['/give']);

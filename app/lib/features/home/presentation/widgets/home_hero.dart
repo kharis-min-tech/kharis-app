@@ -10,6 +10,7 @@ import 'package:kharis_app/features/player/presentation/widgets/download_button.
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
+import 'package:kharis_app/shared/providers/campus_config_provider.dart';
 import 'package:kharis_app/shared/providers/clock_provider.dart';
 import 'package:kharis_app/shared/providers/downloads_provider.dart';
 import 'package:kharis_app/shared/providers/notification_feed_provider.dart';
@@ -84,16 +85,25 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final k = context.k;
     final user = ref.watch(currentUserProvider).valueOrNull;
-    final branch =
+    final chosen =
         ref.watch(currentBranchProvider).valueOrNull ??
         ((user?.branch?.isNotEmpty ?? false) ? user!.branch : null);
+    final branch = chosen == null ? null : kharisBranchName(chosen);
     final firstName = _firstName(user?.displayName);
     final greeting = _greeting(ref.watch(clockProvider)());
     final pending = ref.watch(hasPendingNotificationsProvider);
 
     return Row(
       children: [
+        KDoveMark(
+          key: const Key('home-logo'),
+          size: KSize.thumb,
+          color: k.onInk,
+          semanticLabel: 'Kharis Church',
+        ),
+        const SizedBox(width: KSpace.lg),
         Expanded(
           child: KHeroGreeting(
             greeting: firstName == null ? greeting : '$greeting, $firstName',
@@ -115,15 +125,17 @@ class _Header extends ConsumerWidget {
           dotKey: const Key('home-bell-unread-dot'),
           onPressed: () => context.push('/notifications'),
         ),
-        if (firstName != null) ...[
-          const SizedBox(width: KSpace.md),
-          KHeroRoundButton(
-            key: const Key('home-avatar'),
-            initial: firstName.characters.first.toUpperCase(),
-            label: 'Your profile',
-            onPressed: () => context.go('/more'),
-          ),
-        ],
+        const SizedBox(width: KSpace.md),
+        // Without a name yet, the avatar shows a person instead of an
+        // initial.
+        KHeroRoundButton(
+          key: const Key('home-avatar'),
+          avatar: true,
+          initial: firstName?.characters.first.toUpperCase(),
+          icon: firstName == null ? KIcons.user : null,
+          label: 'Your profile',
+          onPressed: () => context.go('/more'),
+        ),
       ],
     );
   }

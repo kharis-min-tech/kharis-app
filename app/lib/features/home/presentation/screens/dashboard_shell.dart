@@ -368,35 +368,61 @@ class _DashboardNavFrameState extends ConsumerState<DashboardNavFrame> {
             bottom: 0,
             child: Visibility(
               visible: !hidden,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: wide ? KSize.maxContentWidth : double.infinity,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.showMiniPlayer && currentSermon != null)
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            KSize.navInsetX,
-                            0,
-                            KSize.navInsetX,
-                            KSpace.md,
+              child: Stack(
+                children: [
+                  // The page fades out behind the bars, so nothing shows
+                  // through the gaps around and below them.
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('dashboard-nav-fade'),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, 0.45],
+                            colors: [
+                              context.k.bg.withValues(alpha: 0),
+                              context.k.bg,
+                            ],
                           ),
-                          child: MiniPlayer(),
                         ),
-                      KFloatingNav(
-                        key: const Key('dashboard-nav'),
-                        items: kDashboardTabs,
-                        currentIndex: widget.currentIndex,
-                        onTap: widget.onTap,
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: wide
+                            ? KSize.maxContentWidth
+                            : double.infinity,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.showMiniPlayer && currentSermon != null)
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                KSize.navInsetX,
+                                0,
+                                KSize.navInsetX,
+                                KSpace.md,
+                              ),
+                              child: MiniPlayer(),
+                            ),
+                          KFloatingNav(
+                            key: const Key('dashboard-nav'),
+                            items: kDashboardTabs,
+                            currentIndex: widget.currentIndex,
+                            onTap: widget.onTap,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

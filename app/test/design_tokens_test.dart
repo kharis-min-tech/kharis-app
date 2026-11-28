@@ -335,10 +335,10 @@ void main() {
           ..sort();
 
     test(
-      'the Kharis icon set is the 49 SVGs in assets/icons, all in KIcons',
+      'the Kharis icon set is the 50 SVGs in assets/icons, all in KIcons',
       () {
         final files = svgs('assets/icons');
-        expect(files, hasLength(49));
+        expect(files, hasLength(50));
         expect(galleryIcons.values.toList()..sort(), files);
       },
     );

@@ -55,3 +55,4 @@ export 'k_text_link.dart';
 export 'k_thumbnail.dart';
 export 'k_toggle_button.dart';
 export 'k_verse.dart';
+export 'k_waveform.dart';

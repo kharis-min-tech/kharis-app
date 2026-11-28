@@ -37,7 +37,12 @@ Widget _header({bool avatar = true}) => Row(
     ),
     if (avatar) ...[
       const SizedBox(width: KSpace.md),
-      KHeroRoundButton(initial: 'E', label: 'Your profile', onPressed: () {}),
+      KHeroRoundButton(
+        initial: 'E',
+        avatar: true,
+        label: 'Your profile',
+        onPressed: () {},
+      ),
     ],
   ],
 );

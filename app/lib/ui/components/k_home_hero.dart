@@ -191,7 +191,8 @@ class KHeroGreeting extends StatelessWidget {
 }
 
 /// A round 44 button on the hero: glass with an icon (and an unread
-/// [dot]), or, with [initial], the member's avatar in primary.
+/// [dot]), or, with [avatar], the member's avatar in primary showing their
+/// [initial] (or [icon] while they have no name).
 class KHeroRoundButton extends StatelessWidget {
   const KHeroRoundButton({
     super.key,
@@ -199,14 +200,19 @@ class KHeroRoundButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.initial,
+    this.avatar = false,
     this.dot = false,
     this.dotKey,
-  }) : assert((icon == null) != (initial == null));
+  }) : assert((icon == null) != (initial == null)),
+       assert(initial == null || avatar);
 
   final String label;
   final VoidCallback? onPressed;
   final String? icon;
   final String? initial;
+
+  /// Primary fill instead of glass: the member's avatar.
+  final bool avatar;
 
   /// The unread dot at the top right, in highlight.
   final bool dot;
@@ -215,7 +221,6 @@ class KHeroRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
-    final avatar = initial != null;
 
     return Semantics(
       button: true,
@@ -234,14 +239,14 @@ class KHeroRoundButton extends StatelessWidget {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (avatar)
+                if (initial != null)
                   Text(
                     initial!,
                     textScaler: TextScaler.noScaling,
                     style: KharisText.title.copyWith(color: k.onPrimary),
                   )
                 else
-                  KIcon(icon!, color: k.onInk),
+                  KIcon(icon!, color: avatar ? k.onPrimary : k.onInk),
                 if (dot)
                   PositionedDirectional(
                     key: dotKey,

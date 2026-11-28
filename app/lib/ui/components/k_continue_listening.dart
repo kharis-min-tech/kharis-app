@@ -4,9 +4,9 @@ import '../../theme/kharis_theme.dart';
 import 'k_card.dart';
 import 'k_circle_button.dart';
 import 'k_icon.dart';
-import 'k_progress_bar.dart';
 import 'k_section_header.dart';
 import 'k_thumbnail.dart';
+import 'k_waveform.dart';
 
 /// One unfinished message, podcast or video.
 class KContinueItem {
@@ -93,15 +93,18 @@ class KContinueListening extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: KharisText.itemTitle.copyWith(color: k.text),
                       ),
-                      const SizedBox(height: KSpace.xxs),
+                      const SizedBox(height: KSpace.sm),
+                      KWaveformProgress(
+                        value: shown[i].progress,
+                        seed: shown[i].title.length,
+                      ),
+                      const SizedBox(height: KSpace.sm),
                       Text(
                         shown[i].meta,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: KharisText.caption.copyWith(color: k.muted),
                       ),
-                      const SizedBox(height: KSpace.md),
-                      KProgressBar(value: shown[i].progress),
                     ],
                   ),
                 ),

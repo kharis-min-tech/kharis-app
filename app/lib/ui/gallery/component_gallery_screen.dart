@@ -56,6 +56,7 @@ const Map<String, String> galleryIcons = {
   'heart': KIcons.heart,
   'pen': KIcons.pen,
   'note': KIcons.note,
+  'user': KIcons.user,
   'users': KIcons.users,
   'lock': KIcons.lock,
   'gift': KIcons.gift,

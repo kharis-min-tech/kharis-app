@@ -4,21 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart'
     show NotificationPermission;
 import 'package:kharis_app/core/utils/service_time.dart' show startMinutes;
-import 'package:kharis_app/features/connect/presentation/screens/new_here_screen.dart';
-import 'package:kharis_app/features/connect/presentation/screens/testimony_screen.dart';
 import 'package:kharis_app/features/feedback/data/app_feedback_repository.dart';
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
-import 'package:kharis_app/features/home/presentation/screens/dashboard_shell.dart';
 import 'package:kharis_app/features/home/presentation/widgets/campus_card.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart'
     show weekdayIndex;
-import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
-import 'package:kharis_app/features/settings/presentation/widgets/delete_account_flow.dart';
+import 'package:kharis_app/features/plans/data/reading_plans.dart';
+import 'package:kharis_app/features/plans/presentation/plan_routes.dart';
+import 'package:kharis_app/features/plans/providers/plan_providers.dart';
 import 'package:kharis_app/shared/models/campus_config.dart';
 import 'package:kharis_app/shared/models/user.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
@@ -47,20 +44,6 @@ final appVersionProvider = FutureProvider<String>((ref) async {
   final info = await PackageInfo.fromPlatform();
   return '${info.version} (${info.buildNumber})';
 });
-
-/// Opens a web page inside the app (in-app browser), never in another app.
-Future<void> _openWebPage(String url) =>
-    launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView);
-
-/// Pushes a full-screen page above the tab shell, keeping the shell's nav.
-void _pushPage(BuildContext context, Widget page) {
-  unawaited(
-    Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push(MaterialPageRoute<void>(builder: (_) => WithTabNav(child: page))),
-  );
-}
 
 const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -161,8 +144,6 @@ class SettingsScreen extends ConsumerWidget {
                         const _BranchBlock(),
                         const SizedBox(height: KSpace.xxl),
                         _SettingsRows(signedIn: signedIn),
-                        const SizedBox(height: KSpace.xxl),
-                        _AboutRows(member: signedIn ? user : null),
                         const SizedBox(height: KSpace.gutter),
                         Text(
                           version == null
@@ -202,25 +183,28 @@ class _ProfileCard extends ConsumerWidget {
     final streaks = ref.watch(streaksProvider);
     final photoUrl = user.photoUrl;
 
+    // "Member" is the auth layer's stand-in for an account with no name.
+    final name = user.displayName.trim();
+    final named = name.isNotEmpty && name != 'Member' && name != 'Guest';
+
     return KMoreProfileCard(
       key: const Key('more-profile-card'),
-      name: user.displayName,
+      name: named ? name : 'Add your name',
+      hasName: named,
       photo: photoUrl == null || photoUrl.isEmpty
           ? null
           : NetworkImage(photoUrl),
       subtitle: [
-        ?branch,
+        if (branch != null) kharisBranchName(branch),
         'member since ${user.createdAt.year}',
       ].join(' \u00b7 '),
       streaks: [
-        if (streaks.readingStreak > 0)
-          KMoreStreakBadge(
-            '${streaks.readingStreak}-day reading',
-            tone: KMoreStreakTone.highlight,
-            icon: KIcons.flame,
-          ),
-        if (streaks.messagesStreak > 0)
-          KMoreStreakBadge('${streaks.messagesStreak}-day messages'),
+        KMoreStreakBadge(
+          '${streaks.readingStreak}-day reading',
+          tone: KMoreStreakTone.highlight,
+          icon: KIcons.flame,
+        ),
+        KMoreStreakBadge('${streaks.messagesStreak}-day messages'),
       ],
       onTap: () => context.push('/profile/edit'),
     );
@@ -274,16 +258,33 @@ class _Tiles extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notes = ref.watch(notebookProvider).valueOrNull?.length;
     final downloads = ref.watch(downloadsProvider).length;
-    final collections = ref.watch(playlistsProvider).valueOrNull?.length;
-    final favourites = ref
-        .watch(favoritesProvider)
-        .whenOrNull(data: (playlist) => playlist?.sermonIds.length ?? 0);
     final services =
         ref.watch(currentCampusProvider)?.services ?? const <CampusService>[];
     final nextService = nextServiceLabel(services, ref.watch(clockProvider)());
 
+    final plans = ref.watch(activePlansProvider);
+    final challenges = plans
+        .where((p) => p.plan.kind == PlanKind.challenge)
+        .length;
+
     return KMoreTileGrid(
       children: [
+        // Friends is not built yet: the tile holds its place in the design
+        // and says so when tapped.
+        KMoreTile(
+          key: const Key('more-tile-friends'),
+          icon: KIcons.users,
+          title: 'Friends',
+          meta: 'Coming soon',
+          onTap: () => ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Friends is coming soon.'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            ),
+        ),
         KMoreTile(
           key: const Key('more-tile-notes'),
           icon: KIcons.pen,
@@ -297,35 +298,25 @@ class _Tiles extends ConsumerWidget {
           onTap: () => context.push('/notes'),
         ),
         KMoreTile(
+          key: const Key('more-tile-plans'),
+          icon: KIcons.trophy,
+          highlight: true,
+          title: 'Bible plans',
+          meta: plans.isEmpty
+              ? 'Start a plan'
+              : [
+                  '${plans.length} active',
+                  if (challenges == 1) '1 challenge',
+                  if (challenges > 1) '$challenges challenges',
+                ].join(' \u00b7 '),
+          onTap: () => context.push(kPlansPath),
+        ),
+        KMoreTile(
           key: const Key('more-tile-downloads'),
           icon: KIcons.download,
           title: 'Downloads',
           meta: downloads == 0 ? 'None saved' : '$downloads saved',
           onTap: () => context.push('/downloads'),
-        ),
-        KMoreTile(
-          key: const Key('more-tile-collections'),
-          icon: KIcons.collection,
-          title: 'Collections',
-          meta: _countLabel(
-            collections,
-            one: 'collection',
-            many: 'collections',
-            none: 'None yet',
-          ),
-          onTap: () => context.push('/playlists'),
-        ),
-        KMoreTile(
-          key: const Key('more-tile-favourites'),
-          icon: KIcons.heart,
-          title: 'Favourites',
-          meta: _countLabel(
-            favourites,
-            one: 'message',
-            many: 'messages',
-            none: 'None yet',
-          ),
-          onTap: () => context.push('/favorites'),
         ),
         KMoreTile(
           key: const Key('more-tile-give'),
@@ -369,7 +360,7 @@ class _BranchBlock extends ConsumerWidget {
           const KOverline('Your branch'),
           const SizedBox(height: KSpace.sm),
           Text(
-            branch ?? kChooseBranchLabel,
+            branch == null ? kChooseBranchLabel : kharisBranchName(branch),
             style: KharisText.title.copyWith(color: context.k.text),
           ),
           const SizedBox(height: KSpace.xl),
@@ -419,8 +410,8 @@ String? _notificationsLabel(
   NotificationPermission.askable || NotificationPermission.blocked => 'Off',
 };
 
-/// Notifications, appearance, text size, the two forms, feedback and, for a
-/// member, Sign out.
+/// Notifications, appearance, text size, feedback and, for a member, Sign
+/// out.
 class _SettingsRows extends ConsumerWidget {
   const _SettingsRows({required this.signedIn});
 
@@ -457,18 +448,6 @@ class _SettingsRows extends ConsumerWidget {
           title: 'Text size',
           trailing: _RowValue(textSize.label),
           onTap: () => _chooseTextSize(context, ref),
-        ),
-        KListRow(
-          key: const Key('more-row-new-here'),
-          leading: const KIcon(KIcons.users),
-          title: "I'm new here",
-          onTap: () => _pushPage(context, const NewHereScreen()),
-        ),
-        KListRow(
-          key: const Key('more-row-testimony'),
-          leading: const KIcon(KIcons.mic),
-          title: 'Share a testimony',
-          onTap: () => _pushPage(context, const TestimonyScreen()),
         ),
         KListRow(
           key: const Key('more-row-feedback'),
@@ -585,42 +564,6 @@ class _SignOutDialog extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// The church's contact and privacy pages and, for a [member], deleting
-/// their account.
-class _AboutRows extends StatelessWidget {
-  const _AboutRows({required this.member});
-
-  /// The signed-in member; null for a guest.
-  final User? member;
-
-  @override
-  Widget build(BuildContext context) {
-    return KListGroup(
-      children: [
-        KListRow(
-          key: const Key('more-row-contact'),
-          leading: const KIcon(KIcons.send),
-          title: 'Contact us',
-          onTap: () => unawaited(_openWebPage(kHelpUrl)),
-        ),
-        KListRow(
-          key: const Key('more-row-privacy'),
-          leading: const KIcon(KIcons.lock),
-          title: 'Privacy policy',
-          onTap: () => unawaited(_openWebPage(kPrivacyPolicyUrl)),
-        ),
-        if (member case final member?)
-          KListRow(
-            key: const Key('more-row-delete-account'),
-            leading: const KIcon(KIcons.close),
-            title: 'Delete account',
-            onTap: () => unawaited(confirmDeleteAccount(context, member)),
-          ),
-      ],
     );
   }
 }

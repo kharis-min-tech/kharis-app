@@ -44,3 +44,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 .env.deploy
+
+# Golden test diff images Flutter writes when a golden fails
+test/failures/

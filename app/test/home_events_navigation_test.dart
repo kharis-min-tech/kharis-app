@@ -638,7 +638,7 @@ void main() {
 
       expect(find.byKey(const Key('home-stat-reading-loading')), findsNothing);
       expect(find.byKey(const Key('home-stat-bible')), findsOneWidget);
-      expect(find.text('Bible'), findsOneWidget);
+      expect(find.text('None today'), findsOneWidget);
       expect(find.text('Retry'), findsNothing);
     });
 
