@@ -7,9 +7,16 @@ import 'k_thumbnail.dart';
 /// The radio at the end of an option card or sort row. Selected: primary
 /// fill with a check, so the state does not rest on colour alone.
 class KRadioMark extends StatelessWidget {
-  const KRadioMark({super.key, required this.selected});
+  const KRadioMark({
+    super.key,
+    required this.selected,
+    this.check = KIcons.check,
+  });
 
   final bool selected;
+
+  /// The tick drawn while selected.
+  final String check;
 
   @override
   Widget build(BuildContext context) {
@@ -26,11 +33,7 @@ class KRadioMark extends StatelessWidget {
         dimension: KSize.radio,
         child: selected
             ? Center(
-                child: KIcon(
-                  KIcons.check,
-                  size: KSize.radioMark,
-                  color: k.onPrimary,
-                ),
+                child: KIcon(check, size: KSize.radioMark, color: k.onPrimary),
               )
             : null,
       ),
@@ -119,7 +122,7 @@ class KOptionCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: KSpace.xl),
-                  KRadioMark(selected: selected),
+                  KRadioMark(selected: selected, check: KLucide.check),
                 ],
               ),
             ),

@@ -52,11 +52,20 @@ abstract final class KharisText {
   /// line that wraps never leaves one word alone on the last line (an
   /// orphan): "…if you pay UK tax." wraps as "…if you pay" / "UK tax.".
   /// Short text that never wraps is unchanged on screen.
+  ///
+  /// A hyphen in those last two words gets a word joiner (U+2060) after it,
+  /// so "one-off" cannot break into "one-" / "off" either. The joiner is
+  /// invisible and needs no glyph; Plus Jakarta Sans has no non-breaking
+  /// hyphen (U+2011), which would otherwise come from another font.
   static String noOrphan(String text) {
     final i = text.trimRight().lastIndexOf(' ');
     if (i <= 0) return text;
-    return '${text.substring(0, i)}${String.fromCharCode(0xA0)}'
-        '${text.substring(i + 1)}';
+    final before = text.substring(0, i);
+    final start = before.lastIndexOf(' ') + 1;
+    final joiner = String.fromCharCode(0x2060);
+    final nbsp = String.fromCharCode(0xA0);
+    final tail = '${before.substring(start)}$nbsp${text.substring(i + 1)}';
+    return before.substring(0, start) + tail.replaceAll('-', '-$joiner');
   }
 
   /// Material TextTheme mapping, so stock widgets also use the Kharis scale.

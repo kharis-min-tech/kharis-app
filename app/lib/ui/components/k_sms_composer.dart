@@ -68,7 +68,30 @@ class KSmsComposer extends StatefulWidget {
 const double _cursorWidth = 2;
 const double _caretRoom = _cursorWidth + 1;
 
-class _KSmsComposerState extends State<KSmsComposer> {
+class _KSmsComposerState extends State<KSmsComposer>
+    with WidgetsBindingObserver {
+  final FocusNode _focus = FocusNode();
+
+  /// The keyboard's height last time the window changed.
+  double _keyboard = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  // Closing the keyboard with back or a swipe leaves a text field focused
+  // (its cursor still blinking, ready to type) on Android. When the
+  // keyboard goes away by any route, let the field go too.
+  @override
+  void didChangeMetrics() {
+    final view = View.of(context);
+    final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+    if (_keyboard > 0 && keyboard == 0 && _focus.hasFocus) _focus.unfocus();
+    _keyboard = keyboard;
+  }
+
   late final TextEditingController _controller = TextEditingController(
     text: widget.amountText,
   );
@@ -87,6 +110,8 @@ class _KSmsComposerState extends State<KSmsComposer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _focus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -135,6 +160,9 @@ class _KSmsComposerState extends State<KSmsComposer> {
                   child: TextField(
                     key: const Key('sms-amount-field'),
                     controller: _controller,
+                    focusNode: _focus,
+                    // A tap anywhere else ends the typing.
+                    onTapOutside: (_) => _focus.unfocus(),
                     onChanged: widget.onAmountTextChanged,
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
@@ -217,14 +245,14 @@ class _KSmsComposerState extends State<KSmsComposer> {
           builder: (context, constraints) {
             final less = KStepButton(
               key: const Key('sms-less'),
-              icon: KIcons.minus,
+              icon: KLucide.minus,
               label: '£1 less',
               onPressed: widget.onLess,
               size: KSize.touchMin,
             );
             final more = KStepButton(
               key: const Key('sms-more'),
-              icon: KIcons.plus,
+              icon: KLucide.plus,
               label: '£1 more',
               onPressed: widget.onMore,
               size: KSize.touchMin,

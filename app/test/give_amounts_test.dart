@@ -76,4 +76,31 @@ void main() {
   test('the IBAN reads in fours', () {
     expect(groupIban('GB88BUKB20718280608335'), 'GB88 BUKB 2071 8280 6083 35');
   });
+
+  group('KharisText.noOrphan', () {
+    final nbsp = String.fromCharCode(0xA0);
+    final joiner = String.fromCharCode(0x2060);
+
+    test('joins the last two words', () {
+      expect(
+        KharisText.noOrphan('if you pay UK tax.'),
+        'if you pay UK${nbsp}tax.',
+      );
+    });
+
+    test('keeps a hyphenated word at the end whole', () {
+      expect(
+        KharisText.noOrphan('Tithe · one-off gift'),
+        'Tithe · one-${joiner}off${nbsp}gift',
+      );
+    });
+
+    test('leaves one word, and earlier hyphens, alone', () {
+      expect(KharisText.noOrphan('Copied'), 'Copied');
+      expect(
+        KharisText.noOrphan('pay-as-you-go top up'),
+        'pay-as-you-go top${nbsp}up',
+      );
+    });
+  });
 }

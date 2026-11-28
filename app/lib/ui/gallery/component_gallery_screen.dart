@@ -71,10 +71,26 @@ const Map<String, String> galleryIcons = {
   'text-size': KIcons.textSize,
   'sparkle': KIcons.sparkle,
   'rewind': KIcons.rewind,
-  'gem': KIcons.gem,
-  'landmark': KIcons.bank,
-  'copy': KIcons.copy,
-  'message-square': KIcons.chat,
+};
+
+/// The Lucide icons Give uses, by file name. A test checks this against
+/// assets/icons/lucide/.
+const Map<String, String> galleryLucideIcons = {
+  'credit-card': KLucide.card,
+  'landmark': KLucide.bank,
+  'message-square': KLucide.chat,
+  'copy': KLucide.copy,
+  'check': KLucide.check,
+  'lock': KLucide.lock,
+  'minus': KLucide.minus,
+  'plus': KLucide.plus,
+  'send': KLucide.send,
+  'pencil': KLucide.pencil,
+  'gift': KLucide.gift,
+  'heart': KLucide.heart,
+  'sprout': KLucide.sprout,
+  'gem': KLucide.gem,
+  'house': KLucide.house,
 };
 
 /// Holds one value for a demo, so a gallery entry can be tapped and show
@@ -829,13 +845,17 @@ List<GallerySection> gallerySections({
     GallerySection(
       id: 'icons',
       title: 'KIcon',
-      caption: 'The ${galleryIcons.length} Kharis icons. No others are used.',
+      caption:
+          'The ${galleryIcons.length} Kharis icons, then the '
+          '${galleryLucideIcons.length} Lucide icons Give uses.',
       builder: (context) => Wrap(
         spacing: KSpace.xl,
         runSpacing: KSpace.xl,
         children: [
           for (final entry in galleryIcons.entries)
             KIcon(entry.value, semanticLabel: entry.key),
+          for (final entry in galleryLucideIcons.entries)
+            KIcon(entry.value, semanticLabel: 'Lucide ${entry.key}'),
         ],
       ),
     ),
