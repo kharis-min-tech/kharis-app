@@ -22,20 +22,23 @@ String kMoney(int pence) {
 }
 
 /// The amount of a gift: the figure in display type between outlined − and +
-/// buttons, a caption under it, and a row of quick amounts ([KAmountChips]).
+/// buttons, an optional caption under it, and a row of quick amounts
+/// ([KAmountChips]).
 ///
 /// Every amount is in pence (an int, so no rounding errors): 150 is £1.50.
-/// Tapping the figure calls [onEdit], for typing an amount the buttons do
-/// not reach. Nothing shrinks to fit: when the figure is too wide for the
-/// row (a big amount, or large text), it sits above the − and + instead.
+/// With [onEdit], a pencil beside the figure shows it can be typed, and
+/// tapping either calls [onEdit] for an amount the buttons do not reach.
+/// Nothing shrinks to fit: when the figure is too wide for the row (a big
+/// amount, or large text), it sits above the − and + instead.
 class KAmountPicker extends StatelessWidget {
   const KAmountPicker({
     super.key,
     required this.amount,
-    required this.caption,
     required this.quickAmounts,
     required this.onChanged,
     this.onEdit,
+    this.caption,
+    this.semanticContext,
     this.step = 500,
     this.min = 100,
     this.max = 10000000,
@@ -44,8 +47,13 @@ class KAmountPicker extends StatelessWidget {
   /// In pence.
   final int amount;
 
-  /// Under the figure, e.g. "Tithe · one-off gift".
-  final String caption;
+  /// Under the figure. Leave null when the screen already shows what it
+  /// would say.
+  final String? caption;
+
+  /// Read after the amount by screen readers, e.g. "Tithe, one-off gift",
+  /// when there is no [caption] to read.
+  final String? semanticContext;
 
   /// In pence.
   final List<int> quickAmounts;
@@ -59,13 +67,16 @@ class KAmountPicker extends StatelessWidget {
 
   static const double _buttonsWidth = KSize.button * 2 + KSpace.xl * 2;
 
+  /// The pencil and the gap before it.
+  static const double _pencilWidth = KSize.iconMd + KSpace.sm;
+
   @override
   Widget build(BuildContext context) {
     final k = context.k;
     final figureStyle = KharisText.display.copyWith(color: k.text);
     final figure = Semantics(
       button: onEdit != null,
-      label: '${kMoney(amount)}, $caption',
+      label: [kMoney(amount), ?(caption ?? semanticContext)].join(', '),
       hint: onEdit == null ? null : 'Type an amount',
       onTap: onEdit,
       excludeSemantics: true,
@@ -75,31 +86,51 @@ class KAmountPicker extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              kMoney(amount),
-              key: const Key('amount-figure'),
-              textAlign: TextAlign.center,
-              style: figureStyle,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The same width as the pencil, so the figure stays centred.
+                if (onEdit != null) const SizedBox(width: _pencilWidth),
+                Flexible(
+                  child: Text(
+                    kMoney(amount),
+                    key: const Key('amount-figure'),
+                    textAlign: TextAlign.center,
+                    style: figureStyle,
+                  ),
+                ),
+                if (onEdit != null) ...[
+                  const SizedBox(width: KSpace.sm),
+                  KIcon(
+                    KLucide.pencil,
+                    key: const Key('amount-edit'),
+                    size: KSize.iconMd,
+                    color: k.muted,
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: KSpace.xs),
-            Text(
-              KharisText.noOrphan(caption),
-              textAlign: TextAlign.center,
-              style: KharisText.caption.copyWith(color: k.muted),
-            ),
+            if (caption case final caption?) ...[
+              const SizedBox(height: KSpace.xs),
+              Text(
+                KharisText.noOrphan(caption),
+                textAlign: TextAlign.center,
+                style: KharisText.caption.copyWith(color: k.muted),
+              ),
+            ],
           ],
         ),
       ),
     );
     final less = KStepButton(
       key: const Key('amount-less'),
-      icon: KIcons.minus,
+      icon: KLucide.minus,
       label: '${kMoney(step)} less',
       onPressed: amount - step >= min ? () => onChanged(amount - step) : null,
     );
     final more = KStepButton(
       key: const Key('amount-more'),
-      icon: KIcons.plus,
+      icon: KLucide.plus,
       label: '${kMoney(step)} more',
       onPressed: amount + step <= max ? () => onChanged(amount + step) : null,
     );
@@ -116,7 +147,9 @@ class KAmountPicker extends StatelessWidget {
               textScaler: MediaQuery.textScalerOf(context),
               maxLines: 1,
             )..layout();
-            final fits = painter.width <= constraints.maxWidth - _buttonsWidth;
+            final pencil = onEdit == null ? 0.0 : _pencilWidth * 2;
+            final fits =
+                painter.width + pencil <= constraints.maxWidth - _buttonsWidth;
             painter.dispose();
             if (fits) {
               return Row(

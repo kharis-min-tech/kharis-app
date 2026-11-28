@@ -173,7 +173,8 @@ List<Override> _baseOverrides({
 Finder _shown(String text) => find.byWidgetPredicate((w) {
   if (w is! Text) return false;
   final s = w.data ?? w.textSpan?.toPlainText(includePlaceholders: false);
-  return s != null && s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
+  return s != null &&
+      s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
 });
 
 void main() {
@@ -250,7 +251,12 @@ void main() {
       expect(tithe.selected, isTrue);
       expect(tithe.meta, isNull);
       expect(_shown('£50'), findsWidgets);
-      expect(_shown('Tithe · one-off gift'), findsOneWidget);
+      // No line under the amount: the fund and frequency show just above
+      // and below it. Screen readers still hear them with the amount.
+      expect(_shown('Tithe · one-off gift'), findsNothing);
+      expect(find.bySemanticsLabel('£50, Tithe, one-off gift'), findsOneWidget);
+      // A pencil says the amount can be typed.
+      expect(find.byKey(const Key('amount-edit')), findsOneWidget);
       for (final f in ['One-off', 'Weekly', 'Monthly']) {
         expect(_shown(f), findsOneWidget);
       }
@@ -338,7 +344,10 @@ void main() {
       await tap(tester, find.byKey(const Key('give-frequency-weekly')));
       await tap(tester, find.byKey(const Key('give-gift-aid')));
 
-      expect(_shown('Altar of Sacrifice · weekly'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('£100, Altar of Sacrifice, weekly'),
+        findsOneWidget,
+      );
       expect(_shown('Give £100 weekly'), findsOneWidget);
       expect(
         _shown('On the next page, choose Weekly, and Yes to Claim Gift Aid.'),
@@ -475,6 +484,60 @@ void main() {
       await tap(tester, find.byKey(const Key('give-text-button')));
       expect(_launched.single, startsWith('sms:70085'));
       expect(Uri.decodeFull(_launched.single), contains('body=KCGIVE 7'));
+    });
+
+    testWidgets('Give shows a spinner while the form opens, and opens it '
+        'once however often it is tapped', (tester) async {
+      await pumpGiving(tester);
+      final opened = Completer<bool>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/url_launcher'),
+            (call) async {
+              if (call.method == 'launch') {
+                _launched.add((call.arguments as Map)['url'] as String);
+                return opened.future;
+              }
+              return true;
+            },
+          );
+      final give = find.byKey(const Key('give-button'));
+      await tester.ensureVisible(give);
+      await tester.tap(give);
+      await tester.pump();
+      expect(tester.widget<KButton>(give).loading, isTrue);
+      await tester.tap(give, warnIfMissed: false);
+      await tester.pump();
+      expect(_launched, hasLength(1));
+
+      opened.complete(true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<KButton>(give).loading, isFalse);
+    });
+
+    testWidgets('the text amount stops being typed when the keyboard '
+        'closes, or on a tap anywhere else', (tester) async {
+      await pumpGiving(tester);
+      await tap(tester, find.byKey(const Key('give-method-text')));
+      final field = find.byType(TextField);
+      bool focused() => tester.widget<TextField>(field).focusNode!.hasFocus;
+
+      // Keyboard up, then closed with back or a swipe.
+      await tap(tester, field);
+      expect(focused(), isTrue);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      await tester.pump();
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump();
+      expect(focused(), isFalse);
+      addTearDown(tester.view.resetViewInsets);
+
+      // A tap outside the field.
+      await tap(tester, field);
+      expect(focused(), isTrue);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump();
+      expect(focused(), isFalse);
     });
 
     testWidgets('a branch kharis.org has no form for opens the kharis.org '

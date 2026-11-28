@@ -140,9 +140,9 @@ const String kBuildingFundButton = 'Donate towards our building project';
 
 /// The three ways to give, in tab order.
 enum GiveMethod {
-  online('Online', KIcons.card),
-  bank('Bank transfer', KIcons.bank),
-  text('Text', KIcons.chat);
+  online('Online', KLucide.card),
+  bank('Bank transfer', KLucide.bank),
+  text('Text', KLucide.chat);
 
   const GiveMethod(this.label, this.icon);
   final String label;
@@ -168,6 +168,10 @@ class GivingScreen extends ConsumerStatefulWidget {
   ConsumerState<GivingScreen> createState() => _GivingScreenState();
 }
 
+const Key _giveKey = Key('give-button');
+const Key _buildingKey = Key('give-building-button');
+const Key _textKey = Key('give-text-button');
+
 class _GivingScreenState extends ConsumerState<GivingScreen> {
   GiveMethod _method = GiveMethod.online;
   GivingFund _fund = GivingFund.tithe;
@@ -179,8 +183,15 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
   bool _giftAid = false;
   String _smsText = '5';
 
-  Future<void> _open(Uri uri, {bool inApp = true}) async {
+  /// The button whose page is opening (see [_open]); it shows a spinner
+  /// and ignores taps until the page is up, so nothing opens twice.
+  Key? _opening;
+
+  /// Opens [uri] for the button [from], which shows a spinner meanwhile.
+  Future<void> _open(Uri uri, {required Key from, bool inApp = true}) async {
+    if (_opening != null) return;
     final messenger = ScaffoldMessenger.of(context);
+    setState(() => _opening = from);
     final opened = await launchUrl(
       uri,
       // Giving pages open inside the app, never in another one. An in-app
@@ -190,6 +201,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
           ? LaunchMode.inAppBrowserView
           : LaunchMode.externalApplication,
     ).catchError((Object _) => false);
+    if (mounted) setState(() => _opening = null);
     if (opened) return;
     messenger
       ..hideCurrentSnackBar()
@@ -306,7 +318,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
   Widget _buildingFund() => KOptionCard(
     key: const Key('give-fund-building'),
     title: 'Building fund',
-    icon: KIcons.home,
+    icon: KLucide.house,
     selected: _building,
     onTap: () => setState(() => _building = true),
     expanded: KHeroCard(
@@ -316,11 +328,12 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
       title: kBuildingFundTitle,
       meta: KharisText.noOrphan(kBuildingFundText),
       primaryAction: KButton(
-        key: const Key('give-building-button'),
+        key: _buildingKey,
         label: kBuildingFundButton,
         maxLines: 2,
         expand: true,
-        onPressed: () => _open(Uri.parse(kBuildingFundUrl)),
+        loading: _opening == _buildingKey,
+        onPressed: () => _open(Uri.parse(kBuildingFundUrl), from: _buildingKey),
       ),
     ),
   );
@@ -334,12 +347,14 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           KButton(
-            key: const Key('give-button'),
+            key: _giveKey,
             label: 'Give to $recipient',
             size: KButtonSize.cta,
             maxLines: 2,
             expand: true,
-            onPressed: () => _open(page?.giveUri() ?? Uri.parse(kGivingUrl)),
+            loading: _opening == _giveKey,
+            onPressed: () =>
+                _open(page?.giveUri() ?? Uri.parse(kGivingUrl), from: _giveKey),
           ),
           const SizedBox(height: KSpace.md),
           const _SecureNote(kGiveSecureNote),
@@ -383,7 +398,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
             padding: const EdgeInsets.all(KSpace.x3 + KSpace.xxs),
             child: KAmountPicker(
               amount: _amount,
-              caption: '${_fund.label} · ${_frequency.caption}',
+              semanticContext: '${_fund.label}, ${_frequency.caption}',
               quickAmounts: kGiveQuickAmounts,
               min: kGiveMinAmount,
               max: kGiveMaxAmount,
@@ -434,11 +449,13 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
           ),
           const SizedBox(height: KSpace.lg),
           KButton(
-            key: const Key('give-button'),
+            key: _giveKey,
             label: 'Give ${kMoney(_amount)} ${_frequency.buttonSuffix}',
             size: KButtonSize.cta,
             expand: true,
+            loading: _opening == _giveKey,
             onPressed: () => _open(
+              from: _giveKey,
               page.giveUri(
                 fund: _fund,
                 amountPence: _amount,
@@ -491,13 +508,14 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
         ),
         const SizedBox(height: KSpace.lg + KSpace.md),
         KButton(
-          key: const Key('give-text-button'),
+          key: _textKey,
+          loading: _opening == _textKey,
           label: 'Send in Messages',
-          icon: KIcons.send,
+          icon: KLucide.send,
           size: KButtonSize.cta,
           expand: true,
           onPressed: ok
-              ? () => _open(textGivingUri(pounds), inApp: false)
+              ? () => _open(textGivingUri(pounds), from: _textKey, inApp: false)
               : null,
         ),
         const SizedBox(height: KSpace.lg),
@@ -515,10 +533,10 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
 }
 
 String _fundIcon(GivingFund fund) => switch (fund) {
-  GivingFund.tithe => KIcons.gift,
-  GivingFund.offering => KIcons.heart,
-  GivingFund.seedFaith => KIcons.sparkle,
-  GivingFund.altarOfSacrifice => KIcons.gem,
+  GivingFund.tithe => KLucide.gift,
+  GivingFund.offering => KLucide.heart,
+  GivingFund.seedFaith => KLucide.sprout,
+  GivingFund.altarOfSacrifice => KLucide.gem,
 };
 
 /// The lock and one line under the Give button. The lock sits inline at the
@@ -539,7 +557,7 @@ class _SecureNote extends StatelessWidget {
             alignment: PlaceholderAlignment.middle,
             child: Padding(
               padding: const EdgeInsets.only(right: KSpace.sm),
-              child: KIcon(KIcons.lock, size: KSize.iconXs, color: k.muted),
+              child: KIcon(KLucide.lock, size: KSize.iconXs, color: k.muted),
             ),
           ),
           TextSpan(text: KharisText.noOrphan(text)),
@@ -621,7 +639,7 @@ class _GiftAidCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const KIconTile(KIcons.card),
+                  const KIconTile(KLucide.card),
                   const SizedBox(width: KSpace.xl),
                   Expanded(
                     child: Column(
@@ -727,7 +745,7 @@ class _BankDetailsState extends State<_BankDetails> {
         KButton(
           key: const Key('give-copy-all'),
           label: all ? 'Bank details copied' : 'Copy bank details',
-          icon: all ? KIcons.check : KIcons.copy,
+          icon: all ? KLucide.check : KLucide.copy,
           variant: KButtonVariant.outline,
           expand: true,
           onPressed: () => _copy(_all, _rowsText(rows)),
@@ -809,13 +827,13 @@ class _CopyRow extends StatelessWidget {
                           style: KharisText.caption.copyWith(color: k.success),
                         ),
                         const SizedBox(width: KSpace.xs),
-                        KIcon(KIcons.check, color: k.success),
+                        KIcon(KLucide.check, color: k.success),
                       ],
                     ),
                   )
                 else
                   KIconButton(
-                    icon: KIcons.copy,
+                    icon: KLucide.copy,
                     label: 'Copy $label',
                     onPressed: onCopy,
                   ),
