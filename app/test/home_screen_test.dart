@@ -896,7 +896,7 @@ void main() {
 
       final card = find.byKey(const Key('home-give'));
       expect(
-        find.descendant(of: card, matching: find.text('To London')),
+        find.descendant(of: card, matching: find.text('To Kharis London')),
         findsOneWidget,
       );
       expect(

@@ -205,7 +205,8 @@ Finder get _primaryButtons => find.byWidgetPredicate(
 Finder _shown(String text) => find.byWidgetPredicate((w) {
   if (w is! Text) return false;
   final s = w.data ?? w.textSpan?.toPlainText(includePlaceholders: false);
-  return s != null && s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
+  return s != null &&
+      s.replaceAll(String.fromCharCode(0xA0), ' ').trim() == text;
 });
 
 void main() {
@@ -221,10 +222,7 @@ void main() {
     );
     expect(_shown('Give'), findsOneWidget);
     // The full branch name, as kharis.org's giving list has it.
-    expect(
-      _shown('To Kharis Church London. Thank you for giving.'),
-      findsOneWidget,
-    );
+    expect(_shown('To Kharis London. Thank you for giving.'), findsOneWidget);
     // Kharis London gives on its Tithe.ly form, so the full Give form shows.
     expect(_shown('Tithe'), findsOneWidget);
     expect(_shown('Altar of Sacrifice'), findsOneWidget);

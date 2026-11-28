@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../shared/providers/campus_config_provider.dart';
+
 part 'giving_pages.g.dart';
 
 /// The funds the Give screen offers. Every branch's Tithe.ly form has each of
@@ -112,31 +114,29 @@ class GivingPage {
 /// Every branch on kharis.org/giving, keyed by Content Studio slug.
 Map<String, GivingPage> get kGivingPages => _generatedGivingPages;
 
-/// Who a gift goes to, in full: "Kharis Church London", "Kharis Phase 2
-/// Barking". The Studio's own names ("London", "KP2 Barking") are too short
-/// to stand alone on Give.
+/// Who a gift goes to, as members see the branch named: "Kharis London"
+/// ([kharisBranchName]), and "Kharis Phase 2 Barking" for the Kharis Phase
+/// 2 branches. The Studio's own names ("London", "KP2 Barking") are too
+/// short to stand alone on Give.
 ///
-/// Uses [page]'s name from kharis.org's dropdown when there is one; else
-/// builds it from [name], with [phaseTwo] for the Kharis Phase 2 branches;
-/// "Kharis Church" when no branch is chosen.
+/// A Phase 2 branch is known by [phaseTwo], a "KP2" name, or [page]'s name
+/// on kharis.org's dropdown. "Kharis Church" when no branch is chosen.
 String givingRecipient({
   GivingPage? page,
   String? name,
   bool phaseTwo = false,
 }) {
-  final label = page?.label.trim();
-  if (label != null && label.toLowerCase().startsWith('kharis')) return label;
   final n = name?.trim();
-  if (n == null || n.isEmpty) return 'Kharis Church';
+  if (n == null || n.isEmpty) return kChurchWideRecipient;
   final kp2 = RegExp(
     r'^(kp2|kharis\s+phase\s+(2|two))\s+',
     caseSensitive: false,
   );
-  if (phaseTwo || kp2.hasMatch(n)) {
+  final label = page?.label.trim() ?? '';
+  if (phaseTwo || kp2.hasMatch(n) || kp2.hasMatch(label)) {
     return 'Kharis Phase 2 ${n.replaceFirst(kp2, '')}';
   }
-  if (n.toLowerCase().startsWith('kharis')) return n;
-  return 'Kharis Church $n';
+  return kharisBranchName(n);
 }
 
 /// The Content Studio slug kharis.org's branch [name] corresponds to:

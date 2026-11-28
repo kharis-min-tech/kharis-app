@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/features/giving/data/giving_pages.dart';
 import 'package:kharis_app/shared/providers/campus_config_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
@@ -31,7 +32,7 @@ class HomeGiveCard extends ConsumerWidget {
           if (branch != null) ...[
             const SizedBox(height: KSpace.xxs),
             Text(
-              'To $branch',
+              'To ${givingRecipient(name: branch)}',
               style: KharisText.meta.copyWith(color: k.muted),
             ),
           ],
