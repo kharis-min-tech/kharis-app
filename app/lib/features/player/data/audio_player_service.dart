@@ -164,7 +164,9 @@ class AudioPlayerService {
         if (state != ProcessingState.idle && state != ProcessingState.loading) {
           _livePosition = (sermon.id, pos, _player.duration);
         }
-        if (!_player.playing) return;
+        // Once the message has ended it is marked finished; a position
+        // arriving after that must not save its end as a resume point.
+        if (!_player.playing || state == ProcessingState.completed) return;
         final recoveredFrom = _recoveredFrom;
         if (recoveredFrom != null && pos >= recoveredFrom + _recoveryProof) {
           _recoveredFrom = null;
@@ -283,6 +285,8 @@ class AudioPlayerService {
   void _saveCurrentPosition() {
     final sermon = _onAir;
     if (sermon == null) return;
+    // An ended message is already marked finished, with no resume point.
+    if (_player.processingState == ProcessingState.completed) return;
     _history.savePosition(sermon, _player.position);
     _lastPositionSave = DateTime.now();
   }
