@@ -49,6 +49,9 @@ Future<void> main() async {
         yield LicenseEntryWithLineBreaks([
           'PlusJakartaSans',
         ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+        yield LicenseEntryWithLineBreaks([
+          'Lucide',
+        ], await rootBundle.loadString('assets/icons/LUCIDE_LICENSE.txt'));
       });
 
       // Lock-screen / notification / CarPlay media controls (Now Playing):

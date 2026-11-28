@@ -71,6 +71,10 @@ const Map<String, String> galleryIcons = {
   'text-size': KIcons.textSize,
   'sparkle': KIcons.sparkle,
   'rewind': KIcons.rewind,
+  'gem': KIcons.gem,
+  'landmark': KIcons.bank,
+  'copy': KIcons.copy,
+  'message-square': KIcons.chat,
 };
 
 /// Holds one value for a demo, so a gallery entry can be tapped and show
