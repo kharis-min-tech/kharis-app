@@ -211,8 +211,9 @@ void main() {
       textScale: scale,
     );
     expect(find.text('Give'), findsOneWidget);
+    // The full branch name, as kharis.org's giving list has it.
     expect(
-      find.text('To Kharis London. Thank you for giving.'),
+      find.text('To Kharis Church London. Thank you for giving.'),
       findsOneWidget,
     );
     // Kharis London gives on its Tithe.ly form, so the full Give form shows.
@@ -221,7 +222,23 @@ void main() {
     expect(find.text('Add Gift Aid'), findsOneWidget);
     expect(find.text('Give £50 now'), findsOneWidget);
     expect(_primaryButtons, findsOneWidget);
+
+    // Every tab, and the building fund opened, lays out in this mode and
+    // text size too (the harness fails the test on any overflow).
+    Future<void> open(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await open(find.byKey(const Key('give-fund-building')));
+    expect(find.text('Donate towards our building project'), findsOneWidget);
+    await open(find.byKey(const Key('give-method-bank')));
     expect(find.text('Copy bank details'), findsOneWidget);
+    await open(find.byKey(const Key('give-method-text')));
+    expect(find.text('Send in Messages'), findsOneWidget);
+    expect(_primaryButtons, findsOneWidget);
   });
 
   _forEachMode('notifications, with reminders and news', (

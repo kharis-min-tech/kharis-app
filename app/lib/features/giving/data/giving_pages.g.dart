@@ -4,6 +4,10 @@
 
 part of 'giving_pages.dart';
 
+/// Where the "Donate towards our building project" button on
+/// kharis.org/giving goes. The same for every branch.
+const String kBuildingFundUrl = 'https://spurgeonscentre.org';
+
 /// Every branch in the kharis.org/giving "Select Branch" dropdown, by
 /// the slug the Content Studio gives the same branch.
 const Map<String, GivingPage> _generatedGivingPages = {
@@ -150,10 +154,6 @@ const Map<String, GivingPage> _generatedGivingPages = {
       GivingFund.seedFaith: 'cc2ecfb5-143e-4020-90cc-f0949f8d4931',
       GivingFund.altarOfSacrifice: '906277ee-1a1e-466b-b09f-4b96aa295e8c',
     },
-  ),
-  'spurgeons-centre': GivingPage.web(
-    label: 'Kharis Church Spurgeons Centre',
-    url: 'https://spurgeonscentre.org',
   ),
   'swindon': GivingPage.tithely(
     label: 'Kharis Church Swindon',

@@ -96,9 +96,14 @@ class GivingPage {
       mapEquals(other.funds, funds);
 
   @override
-  int get hashCode => Object.hash(label, formId, url, Object.hashAllUnordered(
-    funds.entries.map((e) => Object.hash(e.key, e.value)),
-  ));
+  int get hashCode => Object.hash(
+    label,
+    formId,
+    url,
+    Object.hashAllUnordered(
+      funds.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+  );
 
   @override
   String toString() => 'GivingPage($label, ${formId ?? url})';
@@ -106,6 +111,33 @@ class GivingPage {
 
 /// Every branch on kharis.org/giving, keyed by Content Studio slug.
 Map<String, GivingPage> get kGivingPages => _generatedGivingPages;
+
+/// Who a gift goes to, in full: "Kharis Church London", "Kharis Phase 2
+/// Barking". The Studio's own names ("London", "KP2 Barking") are too short
+/// to stand alone on Give.
+///
+/// Uses [page]'s name from kharis.org's dropdown when there is one; else
+/// builds it from [name], with [phaseTwo] for the Kharis Phase 2 branches;
+/// "Kharis Church" when no branch is chosen.
+String givingRecipient({
+  GivingPage? page,
+  String? name,
+  bool phaseTwo = false,
+}) {
+  final label = page?.label.trim();
+  if (label != null && label.toLowerCase().startsWith('kharis')) return label;
+  final n = name?.trim();
+  if (n == null || n.isEmpty) return 'Kharis Church';
+  final kp2 = RegExp(
+    r'^(kp2|kharis\s+phase\s+(2|two))\s+',
+    caseSensitive: false,
+  );
+  if (phaseTwo || kp2.hasMatch(n)) {
+    return 'Kharis Phase 2 ${n.replaceFirst(kp2, '')}';
+  }
+  if (n.toLowerCase().startsWith('kharis')) return n;
+  return 'Kharis Church $n';
+}
 
 /// The Content Studio slug kharis.org's branch [name] corresponds to:
 /// "Kharis Church London" and "London" -> `london`; "Kharis Phase 2

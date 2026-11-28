@@ -20,11 +20,13 @@ import '../support/channels.dart';
 import '../support/harness.dart';
 import '../support/live_data.dart';
 
-/// (h) Give, from Home's Give card: no branch picker. A branch with a
-/// Tithe.ly form on kharis.org/giving gets the fund/amount form and opens its
-/// own form, pre-filled, in the in-app browser; any other branch gets one
-/// "Give to" button for its page (or the kharis.org branch list). Copy bank
-/// details fills the clipboard.
+/// (h) Give, from Home's Give card: no branch picker, and the member's
+/// branch named in full. Online: a branch with a Tithe.ly form on
+/// kharis.org/giving gets the funds and amount and opens its own form,
+/// pre-filled, in the in-app browser; any other branch gets one "Give to"
+/// button for its page (or the kharis.org branch list). Bank transfer:
+/// "Copy bank details" fills the clipboard with exactly the rows shown.
+/// Text: the KCGIVE message to 70085.
 Future<void> givingJourney(Journey j) async {
   final t = j.tester;
   final branches = await studioBranches();
@@ -35,6 +37,11 @@ Future<void> givingJourney(Journey j) async {
     name: branch,
     studioLink: studio.row['giving_link'] as String?,
     generalPage: kGivingUrl,
+  );
+  final recipient = givingRecipient(
+    page: page,
+    name: branch,
+    phaseTwo: studio.isPhaseTwo,
   );
   final prefilled = page != null && page.canPrefill;
   await j.launch(branch: branch);
@@ -64,15 +71,26 @@ Future<void> givingJourney(Journey j) async {
             .isEmpty,
     'Give has no branch picker',
   );
+  j.check(
+    find
+        .descendant(
+          of: giving,
+          matching: find.text('To $recipient. Thank you for giving.'),
+        )
+        .evaluate()
+        .isNotEmpty,
+    'Give names the branch in full ("$recipient")',
+  );
   await j.shot('giving');
 
+  // ── Online ──
   final give = find.descendant(
     of: giving,
     matching: find.byKey(const Key('give-button')),
   );
   final label = prefilled
       ? 'Give ${kMoney(kGiveDefaultAmount)} now'
-      : 'Give to $branch';
+      : 'Give to $recipient';
   j.check(
     find.descendant(of: give, matching: find.text(label)).evaluate().isNotEmpty,
     'the button reads "$label"',
@@ -91,7 +109,10 @@ Future<void> givingJourney(Journey j) async {
   }
   final note = prefilled ? kGiveEncryptedNote : kGiveSecureNote;
   j.check(
-    find.descendant(of: giving, matching: find.text(note)).evaluate().isNotEmpty,
+    find
+        .descendant(of: giving, matching: find.text(note))
+        .evaluate()
+        .isNotEmpty,
     'Give says "$note"',
   );
   await scrollUntilFound(t, give, scrollable: scroll);
@@ -115,9 +136,18 @@ Future<void> givingJourney(Journey j) async {
     'Give opens $expected inside the app (got $launches)',
   );
 
+  // ── Bank transfer ──
+  await tapVisible(
+    t,
+    find.descendant(
+      of: giving,
+      matching: find.byKey(const Key('give-method-bank')),
+    ),
+  );
+  await pumpFor(t, const Duration(milliseconds: 500));
   final copy = find.descendant(
     of: giving,
-    matching: find.text('Copy bank details'),
+    matching: find.byKey(const Key('give-copy-all')),
   );
   await scrollUntilFound(t, copy, scrollable: scroll);
   await Clipboard.setData(const ClipboardData(text: ''));
@@ -132,30 +162,40 @@ Future<void> givingJourney(Journey j) async {
     'copy confirms "Bank details copied"',
   );
   final clip = await Clipboard.getData(Clipboard.kTextPlain);
-  // Bank values are SelectableText (EditableText), labels are plain text.
-  final shown = <String>{
-    ...paintedTexts(within: giving),
-    for (final w in t.widgetList<SelectableText>(
-      find.descendant(of: giving, matching: find.byType(SelectableText)),
-    ))
-      w.data ?? '',
-  };
-  final lines = (clip?.text ?? '')
-      .split('\n')
-      .where((l) => l.contains(': '))
-      .toList();
+  final want = givingClipboardText(kBuiltInGiving);
+  final shown = paintedTexts(within: giving);
   final missing = [
-    for (final l in lines)
-      if (!shown.contains(l.substring(0, l.indexOf(': '))) ||
-          !shown.contains(l.substring(l.indexOf(': ') + 2)))
-        l,
+    for (final (label, value) in givingBankRows(kBuiltInGiving))
+      if (!shown.contains(label == 'IBAN' ? groupIban(value) : value)) label,
   ];
   j.check(
-    lines.length >= 3 && missing.isEmpty,
-    'clipboard holds the ${lines.length} bank rows shown on screen '
+    clip?.text == want && missing.isEmpty,
+    'clipboard holds the bank rows shown on screen '
     '(${clip?.text?.replaceAll('\n', ' / ')}; not on screen: $missing)',
   );
   await j.shot('copied');
+
+  // ── Text ──
+  await tapVisible(
+    t,
+    find.descendant(
+      of: giving,
+      matching: find.byKey(const Key('give-method-text')),
+    ),
+  );
+  await pumpFor(t, const Duration(milliseconds: 500));
+  j.check(
+    find
+            .descendant(of: giving, matching: find.text(kTextGivingNumber))
+            .evaluate()
+            .isNotEmpty &&
+        find
+            .descendant(of: giving, matching: find.text(kTextGivingKeyword))
+            .evaluate()
+            .isNotEmpty,
+    'Text shows the $kTextGivingKeyword message to $kTextGivingNumber',
+  );
+  await j.shot('text');
 }
 
 // ── Forms ────────────────────────────────────────────────────────────────────

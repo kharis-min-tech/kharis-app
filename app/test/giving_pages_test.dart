@@ -59,7 +59,11 @@ void main() {
       final seen = <String>{};
       for (final MapEntry(key: slug, value: page) in kGivingPages.entries) {
         if (!page.canPrefill) continue;
-        expect(page.funds.keys.toSet(), GivingFund.values.toSet(), reason: slug);
+        expect(
+          page.funds.keys.toSet(),
+          GivingFund.values.toSet(),
+          reason: slug,
+        );
         for (final id in page.funds.values) {
           expect(seen.add(id), isTrue, reason: '$slug reuses $id');
         }
@@ -111,7 +115,9 @@ void main() {
       expect(unknown.canPrefill, isTrue);
       expect(unknown.funds, isEmpty);
       expect(
-        unknown.giveUri(fund: GivingFund.tithe, amountPence: 2000).queryParameters,
+        unknown
+            .giveUri(fund: GivingFund.tithe, amountPence: 2000)
+            .queryParameters,
         {'formId': '11111111-2222-3333-4444-555555555555', 'amount': '2000'},
       );
       // Any other page opens as it is.
@@ -172,6 +178,40 @@ void main() {
         london.giveUri().toString(),
         'https://give.tithe.ly/?formId=${london.formId}',
       );
+    });
+  });
+
+  group('givingRecipient', () {
+    test("uses kharis.org's own name for the branch", () {
+      expect(
+        givingRecipient(page: kGivingPages['london'], name: 'London'),
+        'Kharis Church London',
+      );
+      expect(
+        givingRecipient(page: kGivingPages['kp2-barking'], name: 'KP2 Barking'),
+        'Kharis Phase 2 Barking',
+      );
+    });
+
+    test('builds it from the Studio name when kharis.org has none', () {
+      expect(givingRecipient(name: 'Freetown'), 'Kharis Church Freetown');
+      expect(givingRecipient(name: 'KP2 Leeds'), 'Kharis Phase 2 Leeds');
+      expect(
+        givingRecipient(name: 'Leeds', phaseTwo: true),
+        'Kharis Phase 2 Leeds',
+      );
+      expect(givingRecipient(name: 'Kharis London'), 'Kharis London');
+      expect(givingRecipient(), 'Kharis Church');
+    });
+  });
+
+  group('building fund', () {
+    test('is the kharis.org building project link, and not a branch', () {
+      expect(kBuildingFundUrl, 'https://spurgeonscentre.org');
+      expect(kGivingPages.keys, isNot(contains('spurgeons-centre')));
+      for (final page in kGivingPages.values) {
+        expect(page.url, isNot(kBuildingFundUrl));
+      }
     });
   });
 }
