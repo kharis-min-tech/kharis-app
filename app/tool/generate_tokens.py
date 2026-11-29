@@ -206,7 +206,8 @@ def generate(tokens):
 def main():
     dart = generate(load())
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(dart, encoding="utf-8")
+    # LF on every OS, so running this on Windows doesn't rewrite every line.
+    OUT.write_text(dart, encoding="utf-8", newline="\n")
     print(f"Wrote {OUT.relative_to(ROOT)}")
 
 

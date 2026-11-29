@@ -203,17 +203,112 @@
       "error": {
         "$type": "color",
         "$value": "#c62828",
-        "$description": "PROPOSED, not on the canvas yet. Error text and icons"
+        "$description": "Status: error fill, and error text and icons on bg and surface"
       },
       "onError": {
         "$type": "color",
         "$value": "#ffffff",
-        "$description": "PROPOSED. Text and icons on an error fill"
+        "$description": "Text and icons on an error fill"
+      },
+      "errorText": {
+        "$type": "color",
+        "$value": "#b71c1c",
+        "$description": "Error text on errorTint (passes AA there; error does not)"
+      },
+      "errorTint": {
+        "$type": "color",
+        "$value": "#c628281f",
+        "$description": "Soft error background, e.g. an inline error banner"
       },
       "success": {
         "$type": "color",
         "$value": "#1b7f45",
-        "$description": "PROPOSED, not on the canvas yet. Success text and icons"
+        "$description": "Status: success fill, and success text and icons on bg and surface"
+      },
+      "onSuccess": {
+        "$type": "color",
+        "$value": "#ffffff",
+        "$description": "Text and icons on a success fill"
+      },
+      "successText": {
+        "$type": "color",
+        "$value": "#166534",
+        "$description": "Success text on successTint (passes AA there; success does not)"
+      },
+      "successTint": {
+        "$type": "color",
+        "$value": "#1b7f451f",
+        "$description": "Soft success background"
+      },
+      "warning": {
+        "$type": "color",
+        "$value": "#b45309",
+        "$description": "Status: warning fill, and warning text and icons on bg and surface. Orange, so it never reads as brand yellow"
+      },
+      "onWarning": {
+        "$type": "color",
+        "$value": "#ffffff",
+        "$description": "Text and icons on a warning fill"
+      },
+      "warningText": {
+        "$type": "color",
+        "$value": "#9a3412",
+        "$description": "Warning text on warningTint (passes AA there; warning does not)"
+      },
+      "warningTint": {
+        "$type": "color",
+        "$value": "#b453091f",
+        "$description": "Soft warning background"
+      },
+      "info": {
+        "$type": "color",
+        "$value": "#1d4ed8",
+        "$description": "Status: info fill, and info text and icons on bg and surface. Blue, so it never reads as brand purple"
+      },
+      "onInfo": {
+        "$type": "color",
+        "$value": "#ffffff",
+        "$description": "Text and icons on an info fill"
+      },
+      "infoText": {
+        "$type": "color",
+        "$value": "#1e40af",
+        "$description": "Info text on infoTint"
+      },
+      "infoTint": {
+        "$type": "color",
+        "$value": "#1d4ed81f",
+        "$description": "Soft info background"
+      },
+      "neutral": {
+        "$type": "color",
+        "$value": "#5f5f67",
+        "$description": "Status: neutral, for states that are neither good nor bad (ended, draft, offline)"
+      },
+      "onNeutral": {
+        "$type": "color",
+        "$value": "#ffffff",
+        "$description": "Text and icons on a neutral fill"
+      },
+      "neutralText": {
+        "$type": "color",
+        "$value": "#46464d",
+        "$description": "Neutral text on neutralTint"
+      },
+      "neutralTint": {
+        "$type": "color",
+        "$value": "#5f5f671f",
+        "$description": "Soft neutral background"
+      },
+      "focus": {
+        "$type": "color",
+        "$value": "{brand.purple}",
+        "$description": "Keyboard and switch-access focus ring (the highlight colour); 3:1 or more against bg and surface"
+      },
+      "pressedOverlay": {
+        "$type": "color",
+        "$value": "#11111314",
+        "$description": "Laid over a surface while it is pressed (text at 8%)"
       }
     },
     "dark": {
@@ -370,17 +465,112 @@
       "error": {
         "$type": "color",
         "$value": "#ff6b6b",
-        "$description": "PROPOSED, not on the canvas yet. Error text and icons"
+        "$description": "Status: error fill, and error text and icons on bg and surface"
       },
       "onError": {
         "$type": "color",
         "$value": "#111113",
-        "$description": "PROPOSED. Text and icons on an error fill"
+        "$description": "Text and icons on an error fill"
+      },
+      "errorText": {
+        "$type": "color",
+        "$value": "#ff6b6b",
+        "$description": "Error text on errorTint"
+      },
+      "errorTint": {
+        "$type": "color",
+        "$value": "#ff6b6b2e",
+        "$description": "Soft error background, e.g. an inline error banner"
       },
       "success": {
         "$type": "color",
         "$value": "#4ade80",
-        "$description": "PROPOSED, not on the canvas yet. Success text and icons"
+        "$description": "Status: success fill, and success text and icons on bg and surface"
+      },
+      "onSuccess": {
+        "$type": "color",
+        "$value": "#111113",
+        "$description": "Text and icons on a success fill"
+      },
+      "successText": {
+        "$type": "color",
+        "$value": "#4ade80",
+        "$description": "Success text on successTint"
+      },
+      "successTint": {
+        "$type": "color",
+        "$value": "#4ade802e",
+        "$description": "Soft success background"
+      },
+      "warning": {
+        "$type": "color",
+        "$value": "#fb923c",
+        "$description": "Status: warning fill, and warning text and icons on bg and surface. Orange, so it never reads as brand yellow"
+      },
+      "onWarning": {
+        "$type": "color",
+        "$value": "#111113",
+        "$description": "Text and icons on a warning fill"
+      },
+      "warningText": {
+        "$type": "color",
+        "$value": "#fb923c",
+        "$description": "Warning text on warningTint"
+      },
+      "warningTint": {
+        "$type": "color",
+        "$value": "#fb923c2e",
+        "$description": "Soft warning background"
+      },
+      "info": {
+        "$type": "color",
+        "$value": "#60a5fa",
+        "$description": "Status: info fill, and info text and icons on bg and surface. Blue, so it never reads as brand purple"
+      },
+      "onInfo": {
+        "$type": "color",
+        "$value": "#111113",
+        "$description": "Text and icons on an info fill"
+      },
+      "infoText": {
+        "$type": "color",
+        "$value": "#60a5fa",
+        "$description": "Info text on infoTint"
+      },
+      "infoTint": {
+        "$type": "color",
+        "$value": "#60a5fa2e",
+        "$description": "Soft info background"
+      },
+      "neutral": {
+        "$type": "color",
+        "$value": "#a3a3ab",
+        "$description": "Status: neutral, for states that are neither good nor bad (ended, draft, offline)"
+      },
+      "onNeutral": {
+        "$type": "color",
+        "$value": "#111113",
+        "$description": "Text and icons on a neutral fill"
+      },
+      "neutralText": {
+        "$type": "color",
+        "$value": "#a3a3ab",
+        "$description": "Neutral text on neutralTint"
+      },
+      "neutralTint": {
+        "$type": "color",
+        "$value": "#a3a3ab2e",
+        "$description": "Soft neutral background"
+      },
+      "focus": {
+        "$type": "color",
+        "$value": "{brand.yellow}",
+        "$description": "Keyboard and switch-access focus ring (the highlight colour); 3:1 or more against bg and surface"
+      },
+      "pressedOverlay": {
+        "$type": "color",
+        "$value": "#f4f4f514",
+        "$description": "Laid over a surface while it is pressed (text at 8%)"
       }
     }
   },
@@ -397,7 +587,7 @@
       "$description": "One hero number per screen (Give amount)",
       "$value": {
         "fontFamily": "{font.family}",
-        "fontSize": "64px",
+        "fontSize": "48px",
         "fontWeight": 800,
         "lineHeight": 1.0,
         "letterSpacing": "-0.03em"

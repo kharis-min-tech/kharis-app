@@ -1,0 +1,10 @@
+# Keep line endings identical on macOS, Linux and Windows.
+# Text files are stored and checked out as LF everywhere, so a Windows
+# checkout matches what Flutter tooling and Mac teammates write, and files
+# don't show as modified just because of CRLF/LF differences.
+* text=auto eol=lf
+
+# Windows-only scripts need CRLF to run correctly.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
