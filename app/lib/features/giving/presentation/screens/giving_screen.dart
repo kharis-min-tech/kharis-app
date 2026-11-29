@@ -106,7 +106,7 @@ const String kTextGivingKeyword = 'KCGIVE';
 const int kTextGivingMax = 20;
 
 /// Quick amounts for a text, in pounds.
-const List<int> kTextGivingQuick = [1, 2, 3, 5, 10, 20];
+const List<int> kTextGivingQuick = [5, 10, 15, 20];
 
 /// Under the message: the limits, or what is wrong with the amount.
 String textGivingHelper(int? pounds) {
