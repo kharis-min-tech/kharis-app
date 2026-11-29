@@ -59,9 +59,57 @@ abstract final class KIcons {
   static const String rewind = '$_dir/rewind.svg';
 }
 
+/// Lucide icons (ISC licence, assets/icons/lucide/LICENSE.txt), on the same
+/// 24 grid with a 2px rounded line as [KIcons]. Give uses only these, so it
+/// is all Lucide; the rest of the app moves to Lucide in its own change,
+/// after which [KIcons] points at Lucide and this class folds into it.
+/// Files keep their Lucide names.
+abstract final class KLucide {
+  static const String _dir = 'assets/icons/lucide';
+
+  /// Online giving (card, Apple Pay, Google Pay).
+  static const String card = '$_dir/credit-card.svg';
+
+  /// Bank transfer.
+  static const String bank = '$_dir/landmark.svg';
+
+  /// Text messages (text giving).
+  static const String chat = '$_dir/message-square.svg';
+  static const String copy = '$_dir/copy.svg';
+  static const String check = '$_dir/check.svg';
+  static const String lock = '$_dir/lock.svg';
+  static const String minus = '$_dir/minus.svg';
+  static const String plus = '$_dir/plus.svg';
+  static const String send = '$_dir/send.svg';
+
+  /// Editable: shown beside a value that can be typed.
+  static const String pencil = '$_dir/pencil.svg';
+
+  /// Tithe.
+  static const String gift = '$_dir/gift.svg';
+
+  /// Offering.
+  static const String heart = '$_dir/heart.svg';
+
+  /// Seed Faith: a seed growing.
+  static const String sprout = '$_dir/sprout.svg';
+
+  /// Altar of Sacrifice: a costly gift (2 Samuel 24:24).
+  static const String gem = '$_dir/gem.svg';
+
+  /// Building fund.
+  static const String house = '$_dir/house.svg';
+}
+
 /// Draws one icon from [KIcons] in a theme colour.
 class KIcon extends StatelessWidget {
-  const KIcon(this.asset, {super.key, this.size = KSize.icon, this.color, this.semanticLabel});
+  const KIcon(
+    this.asset, {
+    super.key,
+    this.size = KSize.icon,
+    this.color,
+    this.semanticLabel,
+  });
 
   /// One of the [KIcons] paths.
   final String asset;

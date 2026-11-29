@@ -4,6 +4,7 @@
 // callbacks as parameters: no providers, no navigation, no data access.
 
 export '../../theme/kharis_theme.dart';
+export 'k_amount_picker.dart';
 export 'k_badge.dart';
 export 'k_book_grid.dart';
 export 'k_bottom_sheet.dart';
@@ -25,6 +26,7 @@ export 'k_icon.dart';
 export 'k_icon_button.dart';
 export 'k_list_row.dart';
 export 'k_media_tile.dart';
+export 'k_method_tabs.dart';
 export 'k_message_filter_sheet.dart';
 export 'k_message_hero.dart';
 export 'k_message_row.dart';
@@ -41,6 +43,7 @@ export 'k_secondary_destructive_button.dart';
 export 'k_secondary_news_card.dart';
 export 'k_section_header.dart';
 export 'k_select_field.dart';
+export 'k_sms_composer.dart';
 export 'k_sort_sheet.dart';
 export 'k_states.dart';
 export 'k_stats_strip.dart';

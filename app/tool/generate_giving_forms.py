@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Generate lib/features/giving/data/giving_pages.g.dart.
+
+kharis.org/giving/ has a "Select Branch" dropdown; each option opens that
+branch's giving page, almost always a Tithe.ly form
+(https://give.tithe.ly/?formId=...). This script reads the dropdown, asks
+Tithe.ly's public giving API which funds each form's location has, and writes
+the table the Give screen uses to open the member's branch form with the fund
+and amount already filled in.
+
+Run from the project root when kharis.org adds, removes or changes a branch,
+or the church changes its Tithe.ly funds:
+
+    python3 tool/generate_giving_forms.py
+
+No dependencies beyond Python 3.8+.
+"""
+import html
+import json
+import re
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "lib" / "features" / "giving" / "data" / "giving_pages.g.dart"
+
+GIVING_PAGE = "https://kharis.org/giving/"
+TITHELY_API = "https://giving.tithely.com/v1"
+UA = "Mozilla/5.0 (compatible; KharisAppGenerator/1.0)"
+
+# GivingFund enum value -> the fund's name in Tithe.ly (compared ignoring case
+# and spacing). Must list every value of GivingFund in giving_pages.dart.
+FUNDS = {
+    "tithe": "tithe",
+    "offering": "offering",
+    "seedFaith": "seed faith",
+    "altarOfSacrifice": "altar of sacrifice",
+}
+
+UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return res.read().decode("utf-8")
+
+
+def get_json(url):
+    return json.loads(get(url))["data"]
+
+
+def slug_for(label):
+    """'Kharis Church London' -> 'london'; 'Kharis Phase 2 Barking' ->
+    'kp2-barking'. The Content Studio's branch slugs use the same scheme."""
+    s = label.lower().strip()
+    s = re.sub(r"^kharis\s+phase\s+(2|two)\s+", "kp2 ", s)
+    s = re.sub(r"^kharis\s+church\s+", "", s)
+    s = re.sub(r"^kharis\s+", "", s)
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def norm(name):
+    return re.sub(r"\s+", " ", (name or "").strip().lower())
+
+
+def options(page):
+    select = re.search(r'<select[^>]*class="dms-select"[^>]*>(.*?)</select>', page, re.S)
+    if not select:
+        sys.exit("No branch dropdown on %s: the page changed." % GIVING_PAGE)
+    for value, label in re.findall(r"<option value='([^']*)'>([^<]*)", select.group(1)):
+        value = html.unescape(value).strip()
+        label = html.unescape(label).strip()
+        if value and label:
+            yield label, value
+
+
+def building_fund_url(page):
+    """The link of the "Donate towards our building project" button."""
+    m = re.search(
+        r'<a[^>]*href="([^"]+)"[^>]*>(?:(?!</a>).)*?DONATE TOWARDS OUR BUILDING PROJECT',
+        page,
+        re.S | re.I,
+    )
+    if not m:
+        sys.exit("No building project button on %s: the page changed." % GIVING_PAGE)
+    return html.unescape(m.group(1)).strip()
+
+
+def form_id(url):
+    """The Tithe.ly form id in [url], also through an Outlook safe link."""
+    decoded = urllib.parse.unquote(urllib.parse.unquote(url))
+    if "give.tithe.ly" not in decoded:
+        return None
+    m = re.search(r"formId=(" + UUID + ")", decoded)
+    return m.group(1) if m else None
+
+
+def dart(s):
+    return "'" + s.replace("\\", "\\\\").replace("'", "\\'").replace("$", "\\$") + "'"
+
+
+def main():
+    entries = []
+    funds_by_org = {}
+    page = get(GIVING_PAGE)
+    building = building_fund_url(page)
+    for label, url in options(page):
+        # The dropdown also lists the building project's site as if it were
+        # a branch ("Spurgeons Centre"); it is the building fund, not a branch.
+        if url.rstrip("/") == building.rstrip("/"):
+            continue
+        slug = slug_for(label)
+        fid = form_id(url)
+        if fid is None:
+            entries.append((slug, label, None, url, {}))
+            continue
+        form = get_json("%s/forms/%s" % (TITHELY_API, fid))
+        org = form["organization_id"]
+        if org not in funds_by_org:
+            funds_by_org[org] = get_json(
+                "%s/organizations/%s/funds?active=1" % (TITHELY_API, org)
+            )
+        here = sorted(
+            (
+                f
+                for f in funds_by_org[org]
+                if f.get("location_id") == form["location_id"]
+                and f.get("active")
+                and f.get("visible")
+            ),
+            key=lambda f: f.get("sequence") or 0,
+        )
+        funds = {}
+        for key, name in FUNDS.items():
+            for f in here:
+                if norm(f.get("name")) == name:
+                    funds[key] = f["id"]
+                    break
+        entries.append((slug, label, fid, "https://give.tithe.ly/?formId=" + fid, funds))
+
+    lines = [
+        "// GENERATED by tool/generate_giving_forms.py from",
+        "// %s and Tithe.ly's giving API. Do not edit by hand:" % GIVING_PAGE,
+        "// change the website or Tithe.ly, then run the script again.",
+        "",
+        "part of 'giving_pages.dart';",
+        "",
+        "/// Where the \"Donate towards our building project\" button on",
+        "/// kharis.org/giving goes. The same for every branch.",
+        "const String kBuildingFundUrl = %s;" % dart(building),
+        "",
+        "/// Every branch in the kharis.org/giving \"Select Branch\" dropdown, by",
+        "/// the slug the Content Studio gives the same branch.",
+        "const Map<String, GivingPage> _generatedGivingPages = {",
+    ]
+    for slug, label, fid, url, funds in entries:
+        if fid is None:
+            lines.append("  %s: GivingPage.web(" % dart(slug))
+            lines.append("    label: %s," % dart(label))
+            lines.append("    url: %s," % dart(url))
+            lines.append("  ),")
+            continue
+        lines.append("  %s: GivingPage.tithely(" % dart(slug))
+        lines.append("    label: %s," % dart(label))
+        lines.append("    formId: %s," % dart(fid))
+        lines.append("    funds: {")
+        for key in FUNDS:
+            if key in funds:
+                lines.append("      GivingFund.%s: %s," % (key, dart(funds[key])))
+        lines.append("    },")
+        lines.append("  ),")
+    lines.append("};")
+    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print("Wrote %d branches to %s" % (len(entries), OUT.relative_to(ROOT)))
+
+
+if __name__ == "__main__":
+    main()

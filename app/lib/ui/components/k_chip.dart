@@ -48,6 +48,9 @@ class KChip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: KSpace.xl),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                // Centred when a chip is given a fixed width (equal-width
+                // quick amounts); a chip that sizes to its label is unchanged.
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (leading != null) ...[
                     KIcon(leading!, size: 16, color: fg),

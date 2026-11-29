@@ -218,8 +218,10 @@ void main() {
           ('info', k.info, k.onInfo, k.infoText, k.infoTint),
           ('neutral', k.neutral, k.onNeutral, k.neutralText, k.neutralTint),
         ]) ...{
-          'on${name[0].toUpperCase()}${name.substring(1)} on $name':
-              _contrast(on, fill),
+          'on${name[0].toUpperCase()}${name.substring(1)} on $name': _contrast(
+            on,
+            fill,
+          ),
           '$name on bg': _contrast(fill, k.bg),
           '$name on surface': _contrast(fill, k.surface),
           '${name}Text on ${name}Tint over surface': _contrast(
@@ -323,17 +325,35 @@ void main() {
   });
 
   group('assets', () {
-    test('the icon set is the 49 SVGs in assets/icons, all in KIcons', () {
-      final files =
-          Directory('assets/icons')
-              .listSync()
-              .map((entity) => entity.uri.pathSegments.last)
-              .where((name) => name.endsWith('.svg'))
-              .map((name) => 'assets/icons/$name')
-              .toList()
-            ..sort();
-      expect(files, hasLength(49));
-      expect(galleryIcons.values.toList()..sort(), files);
+    List<String> svgs(String dir) =>
+        Directory(dir)
+            .listSync()
+            .map((entity) => entity.uri.pathSegments.last)
+            .where((name) => name.endsWith('.svg'))
+            .map((name) => '$dir/$name')
+            .toList()
+          ..sort();
+
+    test(
+      'the Kharis icon set is the 49 SVGs in assets/icons, all in KIcons',
+      () {
+        final files = svgs('assets/icons');
+        expect(files, hasLength(49));
+        expect(galleryIcons.values.toList()..sort(), files);
+      },
+    );
+
+    test('the Lucide icons Give uses are the SVGs in assets/icons/lucide, '
+        'all in KLucide, with Lucide'
+        's licence and declared in pubspec', () {
+      final files = svgs('assets/icons/lucide');
+      expect(files, hasLength(15));
+      expect(galleryLucideIcons.values.toList()..sort(), files);
+      expect(File('assets/icons/lucide/LICENSE.txt').existsSync(), isTrue);
+      expect(
+        File('pubspec.yaml').readAsStringSync(),
+        contains('- assets/icons/lucide/'),
+      );
     });
 
     test('the bundled fonts and their licence are declared in pubspec', () {
