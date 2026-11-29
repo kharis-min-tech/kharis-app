@@ -235,7 +235,7 @@ class _SoundButton extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(KSpace.xs),
                 child: KIcon(
-                  on ? KLucide.soundOn : KLucide.soundOff,
+                  on ? KIcons.soundOn : KIcons.soundOff,
                   size: KSize.iconSm,
                   color: k.onInverse,
                 ),
