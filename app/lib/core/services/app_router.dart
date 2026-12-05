@@ -110,7 +110,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'search',
-                    builder: (context, state) => const MessageSearchScreen(),
+                    builder: (context, state) => MessageSearchScreen(
+                      filtering: state.uri.queryParameters['filters'] == '1',
+                    ),
                   ),
                   sharedMessageRoute,
                 ],

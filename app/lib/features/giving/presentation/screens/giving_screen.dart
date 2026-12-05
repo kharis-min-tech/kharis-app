@@ -106,7 +106,7 @@ const String kTextGivingKeyword = 'KCGIVE';
 const int kTextGivingMax = 20;
 
 /// Quick amounts for a text, in pounds.
-const List<int> kTextGivingQuick = [1, 2, 3, 5, 10, 20];
+const List<int> kTextGivingQuick = [5, 10, 15, 20];
 
 /// Under the message: the limits, or what is wrong with the amount.
 String textGivingHelper(int? pounds) {
@@ -140,9 +140,9 @@ const String kBuildingFundButton = 'Donate towards our building project';
 
 /// The three ways to give, in tab order.
 enum GiveMethod {
-  online('Online', KLucide.card),
-  bank('Bank transfer', KLucide.bank),
-  text('Text', KLucide.chat);
+  online('Online', KIcons.card),
+  bank('Bank transfer', KIcons.bank),
+  text('Text', KIcons.chat);
 
   const GiveMethod(this.label, this.icon);
   final String label;
@@ -318,7 +318,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
   Widget _buildingFund() => KOptionCard(
     key: const Key('give-fund-building'),
     title: 'Building fund',
-    icon: KLucide.house,
+    icon: KIcons.home,
     selected: _building,
     onTap: () => setState(() => _building = true),
     expanded: KHeroCard(
@@ -511,7 +511,7 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
           key: _textKey,
           loading: _opening == _textKey,
           label: 'Send in Messages',
-          icon: KLucide.send,
+          icon: KIcons.send,
           size: KButtonSize.cta,
           expand: true,
           onPressed: ok
@@ -533,10 +533,10 @@ class _GivingScreenState extends ConsumerState<GivingScreen> {
 }
 
 String _fundIcon(GivingFund fund) => switch (fund) {
-  GivingFund.tithe => KLucide.gift,
-  GivingFund.offering => KLucide.heart,
-  GivingFund.seedFaith => KLucide.sprout,
-  GivingFund.altarOfSacrifice => KLucide.gem,
+  GivingFund.tithe => KIcons.gift,
+  GivingFund.offering => KIcons.heart,
+  GivingFund.seedFaith => KIcons.sprout,
+  GivingFund.altarOfSacrifice => KIcons.gem,
 };
 
 /// The lock and one line under the Give button. The lock sits inline at the
@@ -557,7 +557,7 @@ class _SecureNote extends StatelessWidget {
             alignment: PlaceholderAlignment.middle,
             child: Padding(
               padding: const EdgeInsets.only(right: KSpace.sm),
-              child: KIcon(KLucide.lock, size: KSize.iconXs, color: k.muted),
+              child: KIcon(KIcons.lock, size: KSize.iconXs, color: k.muted),
             ),
           ),
           TextSpan(text: KharisText.noOrphan(text)),
@@ -639,7 +639,7 @@ class _GiftAidCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const KIconTile(KLucide.card),
+                  const KIconTile(KIcons.card),
                   const SizedBox(width: KSpace.xl),
                   Expanded(
                     child: Column(
@@ -745,7 +745,7 @@ class _BankDetailsState extends State<_BankDetails> {
         KButton(
           key: const Key('give-copy-all'),
           label: all ? 'Bank details copied' : 'Copy bank details',
-          icon: all ? KLucide.check : KLucide.copy,
+          icon: all ? KIcons.check : KIcons.copy,
           variant: KButtonVariant.outline,
           expand: true,
           onPressed: () => _copy(_all, _rowsText(rows)),
@@ -827,13 +827,13 @@ class _CopyRow extends StatelessWidget {
                           style: KharisText.caption.copyWith(color: k.success),
                         ),
                         const SizedBox(width: KSpace.xs),
-                        KIcon(KLucide.check, color: k.success),
+                        KIcon(KIcons.check, color: k.success),
                       ],
                     ),
                   )
                 else
                   KIconButton(
-                    icon: KLucide.copy,
+                    icon: KIcons.copy,
                     label: 'Copy $label',
                     onPressed: onCopy,
                   ),

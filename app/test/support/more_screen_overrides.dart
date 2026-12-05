@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/notes/data/notepad.dart';
+import 'package:kharis_app/features/plans/data/plan_progress_repository.dart';
+import 'package:kharis_app/features/plans/data/reading_plans.dart';
+import 'package:kharis_app/features/plans/providers/plan_providers.dart';
 import 'package:kharis_app/features/playlists/data/playlist_repository.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
@@ -19,7 +22,7 @@ Playlist _playlist(String id, int messages) => Playlist(
 );
 
 /// The on-device and account data the More tab reads for its streak badges
-/// and tile counts, so a test pumping `SettingsScreen` needs no cache,
+/// and tile counts (plans included), so a test pumping `SettingsScreen` needs no cache,
 /// network or files. Counts default to nothing saved and no streak.
 List<Override> moreScreenOverrides({
   int notes = 0,
@@ -28,8 +31,16 @@ List<Override> moreScreenOverrides({
   int favourites = 0,
   int readingStreak = 0,
   int messagesStreak = 0,
+  List<String> activePlans = const [],
   DateTime? now,
 }) => [
+  activePlansProvider.overrideWithValue([
+    for (final id in activePlans)
+      ActivePlan(
+        readingPlanById(id)!,
+        PlanProgress(started: DateTime(2026)),
+      ),
+  ]),
   notebookProvider.overrideWithValue(
     AsyncData(
       groupNotebook([

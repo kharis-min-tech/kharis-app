@@ -15,6 +15,7 @@ import '../widgets/home_continue_listening.dart';
 import '../widgets/home_give_card.dart';
 import '../widgets/home_hero.dart';
 import '../widgets/home_moments.dart';
+import '../widgets/home_plans.dart';
 import '../widgets/home_stats_strip.dart';
 import '../widgets/home_this_week.dart';
 import '../widgets/live_now_card.dart';
@@ -28,7 +29,8 @@ const EdgeInsets _gutter = EdgeInsets.symmetric(horizontal: KSpace.gutter);
 /// branch switcher, bell, avatar, the newest message), the stats strip over
 /// its bottom edge (today's reading and the two streaks), the live stream
 /// and the Daily Message when there is one, the branch's news and this
-/// week's events, Continue listening, Moments and the Give card.
+/// week's events, Continue listening, Moments, Bible plans & challenges
+/// and the Give card.
 ///
 /// The order is fixed. A block the branch's Studio layout switches off
 /// stays off (the Give card always shows: Home is the way into giving);
@@ -203,6 +205,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       top: KSpace.sectionTop,
                                     ),
                                   ),
+                                  const HomePlans(
+                                    padding: EdgeInsets.fromLTRB(
+                                      KSpace.gutter,
+                                      KSpace.sectionTop,
+                                      KSpace.gutter,
+                                      0,
+                                    ),
+                                  ),
                                   const Padding(
                                     padding: EdgeInsets.fromLTRB(
                                       KSpace.gutter,
@@ -265,7 +275,7 @@ class _BranchHeader extends ConsumerWidget {
         Semantics(
           header: true,
           child: Text(
-            branch ?? 'Your branch',
+            branch == null ? 'Your branch' : kharisBranchName(branch),
             style: KharisText.section.copyWith(color: k.text),
           ),
         ),

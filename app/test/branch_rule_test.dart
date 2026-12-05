@@ -43,11 +43,7 @@ final _london = _branch('London', 51.5007, -0.1246);
 final _bristol = _branch('Bristol', 51.4545, -2.5879);
 
 /// A venue-less branch: never "nearest".
-const _online = Branch(
-  id: 'online',
-  name: 'Online',
-  subtitle: '',
-);
+const _online = Branch(id: 'online', name: 'Online', subtitle: '');
 
 /// About a mile from the Bristol venue.
 const _nearBristol = GeoPoint(51.47, -2.6);
@@ -56,7 +52,6 @@ const _nearBristol = GeoPoint(51.47, -2.6);
 const _nearLondon = GeoPoint(51.51, -0.13);
 
 void main() {
-
   group('nearestBranch', () {
     test('picks the branch whose venue is closest, skipping venue-less '
         'branches', () {
@@ -93,7 +88,14 @@ void main() {
       );
       addTearDown(c.dispose);
       c.listen(homeCampusProvider, (_, _) {});
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // Wait for every input to answer rather than a fixed delay, which a
+      // busy CI runner can outlast.
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while ((c.read(homeBranchProvider).isLoading ||
+              !c.read(branchesProvider).hasValue) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       return (c, location);
     }
 

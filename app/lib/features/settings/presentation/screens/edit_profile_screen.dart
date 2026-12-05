@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kharis_app/shared/models/user.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
+import 'package:kharis_app/shared/providers/campus_config_provider.dart';
 import 'package:kharis_app/shared/widgets/branch_picker_sheet.dart';
 import 'package:kharis_app/ui/components/components.dart';
+
+import '../widgets/delete_account_flow.dart';
+import 'settings_screen.dart' show kPrivacyPolicyUrl;
 
 /// Whether [user] has an editable member profile. Guests (anonymous
 /// sessions) and signed-out sessions do not.
@@ -109,7 +116,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         _dob = member.dob;
         _initialized = true;
       }
-      body = _form(branch);
+      body = _form(user!, branch);
     }
 
     return Scaffold(
@@ -145,7 +152,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     );
   }
 
-  Widget _form(String? branch) {
+  Widget _form(User member, String? branch) {
     final k = context.k;
     final dob = _dob;
     return Form(
@@ -168,7 +175,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               children: [
                 KListRow(
                   key: const ValueKey('profile-campus-row'),
-                  title: branch ?? kChooseBranchLabel,
+                  title: branch == null
+                      ? kChooseBranchLabel
+                      : kharisBranchName(branch),
                   trailing: Text(
                     'Change',
                     style: KharisText.link.copyWith(color: k.primaryText),
@@ -214,6 +223,30 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             expand: true,
             loading: _saving,
             onPressed: _save,
+          ),
+          const SizedBox(height: KSpace.section),
+          // Moved here from More, which keeps to the design's five rows.
+          // Deleting an account must stay reachable in the app.
+          KListGroup(
+            children: [
+              KListRow(
+                key: const Key('profile-row-privacy'),
+                leading: const KIcon(KIcons.lock),
+                title: 'Privacy policy',
+                onTap: () => unawaited(
+                  launchUrl(
+                    Uri.parse(kPrivacyPolicyUrl),
+                    mode: LaunchMode.inAppBrowserView,
+                  ),
+                ),
+              ),
+              KListRow(
+                key: const Key('more-row-delete-account'),
+                leading: const KIcon(KIcons.close),
+                title: 'Delete account',
+                onTap: () => unawaited(confirmDeleteAccount(context, member)),
+              ),
+            ],
           ),
         ],
       ),

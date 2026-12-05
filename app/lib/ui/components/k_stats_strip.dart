@@ -125,7 +125,7 @@ class _Cell extends StatelessWidget {
                 if (numeric) ...[
                   KIcon(
                     stat.icon!,
-                    size: KSize.iconMd,
+                    size: KSize.streakIcon,
                     color: k.highlightText,
                   ),
                   const SizedBox(width: KSpace.xs),

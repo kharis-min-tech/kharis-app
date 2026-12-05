@@ -334,26 +334,45 @@ void main() {
             .toList()
           ..sort();
 
-    test(
-      'the Kharis icon set is the 49 SVGs in assets/icons, all in KIcons',
-      () {
-        final files = svgs('assets/icons');
-        expect(files, hasLength(49));
-        expect(galleryIcons.values.toList()..sort(), files);
-      },
-    );
-
-    test('the Lucide icons Give uses are the SVGs in assets/icons/lucide, '
-        'all in KLucide, with Lucide'
-        's licence and declared in pubspec', () {
-      final files = svgs('assets/icons/lucide');
-      expect(files, hasLength(15));
-      expect(galleryLucideIcons.values.toList()..sort(), files);
-      expect(File('assets/icons/lucide/LICENSE.txt').existsSync(), isTrue);
+    test('the icon set is the 59 Lucide SVGs in assets/icons, all in '
+        'KIcons, with Lucide’s licence and declared in pubspec', () {
+      final files = svgs('assets/icons');
+      expect(files, hasLength(59));
+      expect(galleryIcons.values.toList()..sort(), files);
+      expect(File('assets/icons/LICENSE.txt').existsSync(), isTrue);
+      expect(Directory('assets/icons/lucide').existsSync(), isFalse);
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('- assets/icons/lucide/'),
+        contains(RegExp(r'- assets/icons/$', multiLine: true)),
       );
+    });
+
+    test('every icon is drawn on the 24 grid in black, which KIcon '
+        'recolours', () {
+      for (final file in svgs('assets/icons')) {
+        final svg = File(file).readAsStringSync();
+        expect(svg, contains('viewBox="0 0 24 24"'), reason: file);
+        expect(svg, contains('stroke="#000000"'), reason: file);
+        expect(svg, isNot(contains('currentColor')), reason: file);
+      }
+    });
+
+    test('the Android media notification draws Lucide, not the '
+        'plugin’s Material icons', () {
+      const res = 'android/app/src/main/res/drawable-anydpi';
+      for (final name in [
+        'play_arrow',
+        'pause',
+        'skip_previous',
+        'skip_next',
+        'fast_rewind',
+        'fast_forward',
+        'stop',
+      ]) {
+        final file = File('$res/audio_service_$name.xml');
+        expect(file.existsSync(), isTrue, reason: file.path);
+        expect(file.readAsStringSync(), contains('Lucide'), reason: file.path);
+      }
     });
 
     test('the bundled fonts and their licence are declared in pubspec', () {

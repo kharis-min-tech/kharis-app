@@ -452,6 +452,10 @@ void main() {
       expect(_shown('70085'), findsOneWidget);
       expect(_shown('KCGIVE'), findsOneWidget);
       expect(_shown('£1 to £20 per text'), findsOneWidget);
+      for (final v in [5, 10, 15, 20]) {
+        expect(find.byKey(Key('sms-£$v')), findsOneWidget);
+      }
+      expect(find.byKey(const Key('sms-£1')), findsNothing);
 
       await tap(tester, find.byKey(const Key('sms-more')));
       expect(

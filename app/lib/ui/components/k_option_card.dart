@@ -122,7 +122,7 @@ class KOptionCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: KSpace.xl),
-                  KRadioMark(selected: selected, check: KLucide.check),
+                  KRadioMark(selected: selected, check: KIcons.check),
                 ],
               ),
             ),

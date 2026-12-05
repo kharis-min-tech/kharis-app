@@ -2,13 +2,14 @@ import 'package:flutter/widgets.dart';
 
 import '../../theme/kharis_theme.dart';
 
-/// A 4px progress bar: primary on a surface2 track.
+/// A 4px progress bar: primary (or [color]) on a surface2 track.
 class KProgressBar extends StatelessWidget {
   const KProgressBar({
     super.key,
     required this.value,
     this.semanticLabel,
     this.rounded = true,
+    this.color,
   });
 
   /// From 0 to 1. Values outside that range are clamped.
@@ -20,6 +21,9 @@ class KProgressBar extends StatelessWidget {
 
   /// False for a bar that runs along the edge of a card.
   final bool rounded;
+
+  /// The filled part; defaults to primary.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +43,7 @@ class KProgressBar extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             widthFactor: progress,
             heightFactor: 1,
-            child: ColoredBox(color: k.primary),
+            child: ColoredBox(color: color ?? k.primary),
           ),
         ),
       ),

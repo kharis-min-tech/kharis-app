@@ -5,9 +5,10 @@ import 'package:kharis_app/ui/components/components.dart';
 
 /// Player timeline scrubber.
 ///
-/// A thin rounded track: the played portion is filled in the primary colour
-/// up to the exact `position / duration` fraction, the rest is the surface2
-/// rail, and a round thumb marks the play head. Tap or drag anywhere to seek;
+/// A row of soundwave bars, as on Continue listening: bars up to the exact
+/// `position / duration` fraction are in the primary colour, the rest in
+/// surface2, and a round thumb marks the play head. [seed] gives each
+/// message its own wave. Tap or drag anywhere to seek;
 /// the thumb grows while dragging. Time labels sit below — elapsed on the
 /// left, time remaining (`-m:ss`) on the right.
 ///
@@ -27,6 +28,7 @@ class SeekBar extends StatefulWidget {
     required this.duration,
     required this.onSeek,
     this.pins = const <Duration>[],
+    this.seed = 0,
   });
 
   final Duration position;
@@ -35,6 +37,9 @@ class SeekBar extends StatefulWidget {
 
   /// Note positions on this bar's timeline.
   final List<Duration> pins;
+
+  /// Shapes the wave; the same message always draws the same one.
+  final int seed;
 
   /// Radius of a pin's gold core.
   static const pinRadius = 3.0;
@@ -167,6 +172,7 @@ class _SeekBarState extends State<SeekBar> {
               ),
               pin: colors.highlight,
               pinHalo: colors.bg,
+              seed: widget.seed,
             ),
           ),
         );
@@ -220,8 +226,9 @@ class _SeekBarState extends State<SeekBar> {
   static const _unknown = '--:--';
 }
 
-/// Thin rounded rail, solid fill up to [fraction], a gold bead per note pin,
-/// round thumb at the head (drawn last, so it rides over a pin it reaches).
+/// Soundwave bars across the width, played ones up to [fraction] in the
+/// played colour, a gold bead per note pin, round thumb at the head (drawn
+/// last, so it rides over a pin it reaches).
 class _TimelinePainter extends CustomPainter {
   const _TimelinePainter({
     required this.fraction,
@@ -232,6 +239,7 @@ class _TimelinePainter extends CustomPainter {
     required this.pins,
     required this.pin,
     required this.pinHalo,
+    required this.seed,
   });
 
   final double fraction;
@@ -247,28 +255,31 @@ class _TimelinePainter extends CustomPainter {
   final List<double> pins;
   final Color pin;
   final Color pinHalo;
+  final int seed;
 
-  static const _trackHeight = 4.0;
+  static const _barWidth = 3.0;
+  static const _barGap = 2.0;
   static const _thumbRadius = 6.0;
   static const _thumbRadiusDragging = 8.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
-    final top = cy - _trackHeight / 2;
-    const radius = Radius.circular(_trackHeight / 2);
+    const radius = Radius.circular(_barWidth / 2);
     final headX = fraction * size.width;
 
-    canvas.drawRRect(
-      RRect.fromLTRBR(0, top, size.width, top + _trackHeight, radius),
-      Paint()..color = rail,
-    );
-
     final fill = Paint()..color = played;
-    if (headX > 0) {
+    final unplayed = Paint()..color = rail;
+    const step = _barWidth + _barGap;
+    final bars = ((size.width + _barGap) / step).floor();
+    // Spread the bars so the wave runs the whole width.
+    final spread = bars > 1 ? (size.width - _barWidth) / (bars - 1) : 0.0;
+    for (var i = 0; i < bars; i++) {
+      final left = i * spread;
+      final half = KWaveformProgress.barHeight(i, seed) / 2;
       canvas.drawRRect(
-        RRect.fromLTRBR(0, top, headX, top + _trackHeight, radius),
-        fill,
+        RRect.fromLTRBR(left, cy - half, left + _barWidth, cy + half, radius),
+        left + _barWidth / 2 <= headX ? fill : unplayed,
       );
     }
 
@@ -294,6 +305,7 @@ class _TimelinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_TimelinePainter old) =>
       old.fraction != fraction ||
+      old.seed != seed ||
       old.dragging != dragging ||
       old.showThumb != showThumb ||
       old.played != played ||

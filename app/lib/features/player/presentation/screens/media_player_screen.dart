@@ -1205,7 +1205,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
         Positioned.fill(
           child: IgnorePointer(
             child: CustomPaint(
-              painter: _VideoCornerMask(radius: KRadius.card, color: pageColor),
+              painter: KCornerMask(radius: KRadius.card, color: pageColor),
             ),
           ),
         ),
@@ -1227,6 +1227,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           duration: duration,
           onSeek: _audio.seek,
           pins: _notePins(),
+          seed: _sermon.id.hashCode,
         ),
         const SizedBox(height: KSpace.x3),
         const PlayerControls(),
@@ -1508,6 +1509,9 @@ class _VideoTransport extends StatelessWidget {
                   duration: duration,
                   onSeek: _seek,
                   pins: pins,
+                  seed:
+                      queue.items.elementAtOrNull(queue.index)?.id.hashCode ??
+                      0,
                 ),
                 const SizedBox(height: KSpace.x3),
                 PlayerControls(
@@ -1535,39 +1539,6 @@ class _VideoTransport extends StatelessWidget {
       },
     );
   }
-}
-
-/// Paints the four corner slivers of a rounded rectangle in [color].
-///
-/// Exists because Android platform views (the YouTube WebView) ignore Flutter
-/// clips: the only reliable way to round the video is to draw over its corners
-/// in the colour sitting behind it.
-class _VideoCornerMask extends CustomPainter {
-  const _VideoCornerMask({required this.radius, required this.color});
-
-  final double radius;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rounded = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    final corners = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(rect),
-      Path()..addRRect(rounded),
-    );
-    canvas.drawPath(
-      corners,
-      Paint()
-        ..color = color
-        ..isAntiAlias = true,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_VideoCornerMask old) =>
-      old.radius != radius || old.color != color;
 }
 
 /// The player's top bar once the transport has scrolled away (audio): the

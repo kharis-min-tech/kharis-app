@@ -6,6 +6,7 @@ import 'package:kharis_app/features/bible/presentation/screens/highlights_screen
 import 'package:kharis_app/features/bible/presentation/screens/reading_screen.dart';
 import 'package:kharis_app/features/bible/presentation/screens/verse_notes_screen.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
+import 'package:kharis_app/features/plans/presentation/plan_routes.dart';
 
 /// Today's reading in the reader.
 const String kTodayReadingPath = '/bible/reading';
@@ -51,7 +52,7 @@ BibleLocation? _locationOf(GoRouterState state) {
 }
 
 /// The Bible tab's route: the landing screen, with today's reading, the
-/// lists and the reader pushed on top inside the tab, so the nav stays and
+/// lists, Plans & challenges and the reader pushed on top inside the tab, so the nav stays and
 /// swipe back returns to the landing screen.
 final GoRoute bibleTabRoute = GoRoute(
   path: '/bible',
@@ -69,6 +70,8 @@ final GoRoute bibleTabRoute = GoRoute(
       path: 'notes',
       builder: (context, state) => const VerseNotesScreen(),
     ),
+    // Before `:book/:chapter`, which would otherwise take `plans/<id>`.
+    plansRoute,
     GoRoute(
       path: ':book/:chapter',
       // A chapter outside the canon opens the Bible tab instead.
