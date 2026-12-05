@@ -36,10 +36,10 @@ String _length(Duration d) =>
 /// [kMomentPreview], moving where the app can play it (see
 /// [MomentPreviewPlayer]), then the carousel moves to the next; touching it
 /// holds the preview, and it pauses while Moments is scrolled out of view or
-/// anything covers Home. It plays with sound while Moments is in view,
-/// except over a message playing in the mini player or after the member
-/// mutes it. Renders nothing while there are none, and when they could not
-/// be loaded.
+/// anything covers Home. It is muted until the member taps its sound
+/// button; sound then stays on, short to short, until Moments leaves the
+/// screen, a message starts playing or the member mutes it again. Renders
+/// nothing while there are none, and when they could not be loaded.
 class HomeMoments extends ConsumerStatefulWidget {
   const HomeMoments({super.key, this.padding = EdgeInsets.zero});
 
@@ -82,8 +82,9 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
   bool _messagePlaying = false;
   StreamSubscription<PlayerState>? _message;
 
-  /// The member muted the preview with its button, until they leave Home.
-  bool _mutedByMember = false;
+  /// The member turned the preview's sound on with its button. Off again
+  /// when Moments leaves the screen, a message starts or they leave Home.
+  bool _unmutedByMember = false;
 
   /// A short is playing in its tile (a finger on the carousel holds the
   /// timer, not the short).
@@ -102,7 +103,7 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
   @override
   void deactivate() {
     _active = false;
-    _mutedByMember = false;
+    _unmutedByMember = false;
     // No rebuild while the tree is being taken apart.
     _pause(rebuild: false);
     super.deactivate();
@@ -122,9 +123,9 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
     final player = _player;
     if (player == null) return;
     if (player.soundOn.value) {
-      _mutedByMember = true;
+      _unmutedByMember = false;
     } else {
-      _mutedByMember = false;
+      _unmutedByMember = true;
       if (_messagePlaying) {
         _messagePlaying = false;
         unawaited(ref.read(audioPlayerServiceProvider).pause());
@@ -133,13 +134,13 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
     _syncSound();
   }
 
-  /// Sound while a short plays in view, unless a message is playing or the
-  /// member muted it.
+  /// Sound only once the member asks for it, while a short plays in view
+  /// and no message is playing.
   void _syncSound() {
     final player = _player;
     if (player == null || !mounted) return;
     final on =
-        _showingShort && _inView() && !_messagePlaying && !_mutedByMember;
+        _showingShort && _inView() && !_messagePlaying && _unmutedByMember;
     if (on != player.soundOn.value) player.setSound(on: on);
   }
 
@@ -148,6 +149,8 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
         state.playing && state.processingState != ProcessingState.completed;
     if (playing == _messagePlaying) return;
     _messagePlaying = playing;
+    // A message started: the preview goes back to muted.
+    if (playing) _unmutedByMember = false;
     _syncSound();
   }
 
@@ -181,6 +184,8 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
     final inView = _inView();
     if (inView == _inViewBefore) return;
     _inViewBefore = inView;
+    // Scrolled away: muted again when it comes back.
+    if (!inView) _unmutedByMember = false;
     _restart();
   }
 
