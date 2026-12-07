@@ -34,6 +34,7 @@ const Map<String, String> galleryIcons = {
   'check': KIcons.check,
   'chevron-down': KIcons.chevronDown,
   'chevron-left': KIcons.chevronLeft,
+  'arrow-left': KIcons.back,
   'chevron-right': KIcons.chevronRight,
   'chevron-up': KIcons.chevronUp,
   'chevrons-left': KIcons.rewind,

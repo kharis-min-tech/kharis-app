@@ -364,6 +364,51 @@ void main() {
     });
   });
 
+  group('KScreenHeader Back', () {
+    testWidgets('no arrow on a screen with nothing underneath; an arrow at '
+        'the top left once pushed, and it pops', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KharisTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  const KScreenHeader(title: 'Home'),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const Scaffold(
+                          body: KScreenHeader(title: 'Downloads'),
+                        ),
+                      ),
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final back = find.byKey(const Key('screen-back'));
+      expect(back, findsNothing);
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(back, findsOneWidget);
+      final arrow = tester.getRect(back);
+      final title = tester.getRect(find.text('Downloads'));
+      expect(arrow.bottom, lessThanOrEqualTo(title.top), reason: 'above');
+      expect(arrow.left, lessThan(title.left), reason: 'at the left');
+
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.text('Downloads'), findsNothing);
+      expect(back, findsNothing);
+    });
+  });
+
   group('KMediaTile preview sound', () {
     Widget tile({required bool on, required VoidCallback onSound}) => SizedBox(
       width: 160,

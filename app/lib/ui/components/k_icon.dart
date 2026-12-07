@@ -19,6 +19,9 @@ abstract final class KIcons {
   // ── Arrows and actions ──
   static const String chevronRight = '$_dir/chevron-right.svg';
   static const String chevronLeft = '$_dir/chevron-left.svg';
+
+  /// Back to the screen underneath.
+  static const String back = '$_dir/arrow-left.svg';
   static const String chevronDown = '$_dir/chevron-down.svg';
   static const String chevronUp = '$_dir/chevron-up.svg';
 

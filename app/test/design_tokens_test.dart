@@ -334,10 +334,10 @@ void main() {
             .toList()
           ..sort();
 
-    test('the icon set is the 59 Lucide SVGs in assets/icons, all in '
+    test('the icon set is the 60 Lucide SVGs in assets/icons, all in '
         'KIcons, with Lucide’s licence and declared in pubspec', () {
       final files = svgs('assets/icons');
-      expect(files, hasLength(59));
+      expect(files, hasLength(60));
       expect(galleryIcons.values.toList()..sort(), files);
       expect(File('assets/icons/LICENSE.txt').existsSync(), isTrue);
       expect(Directory('assets/icons/lucide').existsSync(), isFalse);

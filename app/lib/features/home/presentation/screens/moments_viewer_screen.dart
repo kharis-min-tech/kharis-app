@@ -246,7 +246,7 @@ class _MomentsViewerScreenState extends ConsumerState<MomentsViewerScreen>
               top: padding.top + KSpace.xs,
               child: KIconButton(
                 key: const Key('moments-viewer-back'),
-                icon: KIcons.chevronLeft,
+                icon: KIcons.back,
                 label: 'Back',
                 color: k.onInk,
                 onPressed: () => Navigator.of(context).maybePop(),

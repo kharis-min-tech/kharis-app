@@ -317,7 +317,7 @@ class _Toolbar extends ConsumerWidget {
     final next = this.next;
     final onNavigate = this.onNavigate;
 
-    return KReaderToolbar(
+    final toolbar = KReaderToolbar(
       key: const Key('bible-toolbar'),
       passage: passage,
       version: version.abbreviation,
@@ -332,6 +332,15 @@ class _Toolbar extends ConsumerWidget {
       onNext: next == null || onNavigate == null
           ? null
           : () => onNavigate(next),
+    );
+    if (!KBackButton.canGoBack(context)) return toolbar;
+    // Back at the top left, before the toolbar.
+    return Row(
+      children: [
+        const KBackButton(),
+        const SizedBox(width: KSpace.xs),
+        Expanded(child: toolbar),
+      ],
     );
   }
 }
