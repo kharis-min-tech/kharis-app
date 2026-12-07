@@ -83,7 +83,8 @@ class _HomeGiveCardState extends ConsumerState<HomeGiveCard> {
             label: _buttonLabel,
             size: KButtonSize.cta,
             expand: true,
-            onPressed: () => context.push('/give'),
+            // Give is a tab: go there rather than stack it over Home.
+            onPressed: () => context.go('/give'),
           ),
           const SizedBox(height: KSpace.md),
           Row(

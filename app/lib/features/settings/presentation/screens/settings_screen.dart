@@ -322,7 +322,8 @@ class _Tiles extends ConsumerWidget {
           icon: KIcons.gift,
           title: 'Give',
           meta: 'Tithes and offerings',
-          onTap: () => context.push('/give'),
+          // Give is a tab: go there rather than stack it over More.
+          onTap: () => context.go('/give'),
         ),
         KMoreTile(
           key: const Key('more-tile-events'),

@@ -39,6 +39,7 @@ const List<KNavItem> kDashboardTabs = [
   KNavItem(label: 'Home', icon: KIcons.home),
   KNavItem(label: 'Messages', icon: KIcons.messages),
   KNavItem(label: 'Bible', icon: KIcons.bible),
+  KNavItem(label: 'Give', icon: KIcons.gift),
   KNavItem(label: 'More', icon: KIcons.more),
 ];
 
@@ -254,6 +255,8 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
       canInterrupt: () => !_giving(),
       child: DashboardNavFrame(
         currentIndex: shell.currentIndex,
+        // No mini player over Give: it crowded the bank details (KA-001).
+        showMiniPlayer: kTabPaths[shell.currentIndex] != '/give',
         onTap: (index) =>
             openDashboardTab(ref, GoRouter.of(context), shell, index),
         child: shell,

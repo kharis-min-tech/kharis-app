@@ -84,7 +84,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const RegisterScreen(),
       ),
 
-      // ── Main app (shell with the floating nav): Home, Messages, Bible, More
+      // ── Main app (shell with the floating nav): Home, Messages, Bible, Give,
+      // More
       // Branch order matches kTabPaths and the nav's items.
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
@@ -129,6 +130,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             observers: [SheetObserver(openSheets)],
+            routes: [giveRoute()],
+          ),
+          StatefulShellBranch(
+            observers: [SheetObserver(openSheets)],
             routes: [
               GoRoute(
                 path: '/more',
@@ -142,8 +147,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // ── Events list (pushed; event pushes and Home's "See all") ───────────
       _navPage('/calendar', (state) => const CalendarScreen()),
 
-      // ── Give (pushed). /giving is the old tab path, kept for saved links ──
-      giveRoute(),
+      // ── /giving is Give's old tab path, kept for saved links ─────────────
       GoRoute(path: '/giving', redirect: (context, state) => '/give'),
 
       // ── Listening history and downloads (pushed) ──────────────────────────
@@ -234,10 +238,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Give (`/give`): the tab nav stays, the mini player does not (KA-001: it
+/// Give (`/give`), a tab. The shell hides the mini player on it (KA-001: it
 /// crowded the bank details).
 GoRoute giveRoute() =>
-    _navPage('/give', (state) => const GivingScreen(), showMiniPlayer: false);
+    GoRoute(path: '/give', builder: (context, state) => const GivingScreen());
 
 /// A page pushed above the tab shell that keeps the shell's nav.
 GoRoute _navPage(

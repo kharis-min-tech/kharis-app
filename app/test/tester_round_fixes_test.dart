@@ -88,19 +88,21 @@ void main() {
             builder: (context, state, shell) =>
                 DashboardShell(navigationShell: shell),
             branches: [
-              for (final path in ['/home', '/messages', '/bible', '/more'])
+              for (final path in kTabPaths)
                 StatefulShellBranch(
                   routes: [
-                    GoRoute(
-                      path: path,
-                      builder: (_, _) => Center(child: Text('page $path')),
-                    ),
+                    // The app's own Give route, a tab: no mini player on it.
+                    if (path == '/give')
+                      giveRoute()
+                    else
+                      GoRoute(
+                        path: path,
+                        builder: (_, _) => Center(child: Text('page $path')),
+                      ),
                   ],
                 ),
             ],
           ),
-          // The app's own Give route: the tab nav over it, no mini player.
-          giveRoute(),
         ],
       );
       addTearDown(router.dispose);
@@ -129,7 +131,7 @@ void main() {
         reason: 'docked on Home',
       );
 
-      unawaited(router.push('/give'));
+      router.go('/give');
       await tester.pumpAndSettle();
       expect(find.byType(GivingScreen), findsOneWidget);
       expect(
@@ -158,13 +160,13 @@ void main() {
       );
       expect(audio.stopCalls, 0);
 
-      router.pop();
+      router.go('/home');
       await tester.pumpAndSettle();
       expect(find.text('page /home'), findsOneWidget);
       expect(
         find.byType(KMiniPlayer),
         findsOneWidget,
-        reason: 'the bar is back once Give is closed',
+        reason: 'the bar is back once the member leaves Give',
       );
 
       router.go('/messages');
