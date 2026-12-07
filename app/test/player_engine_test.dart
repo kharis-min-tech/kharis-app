@@ -148,8 +148,11 @@ void main() {
       await settle();
       expect(native().loads, hasLength(2));
 
+      final reported = service.failureStream
+          .firstWhere((failure) => failure != null)
+          .timeout(const Duration(seconds: 2));
       native().failStream();
-      await settle();
+      await reported;
 
       expect(native().loads, hasLength(2), reason: 'retried only once');
       expect(service.failure?.sermonId, 's2');

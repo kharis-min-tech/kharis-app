@@ -13,6 +13,7 @@ class KMoreTile extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.meta,
+    this.highlight = false,
   });
 
   /// One of the [KIcons] paths.
@@ -22,6 +23,10 @@ class KMoreTile extends StatelessWidget {
   /// A count or a fact. Leave null while it is not known.
   final String? meta;
   final VoidCallback onTap;
+
+  /// Draws the icon in highlight rather than primary text, as the design
+  /// does for Bible plans.
+  final bool highlight;
 
   static const double _minHeight = 96;
 
@@ -58,7 +63,10 @@ class KMoreTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      KIcon(icon, color: k.primaryText),
+                      KIcon(
+                        icon,
+                        color: highlight ? k.highlightText : k.primaryText,
+                      ),
                       const SizedBox(height: KSpace.xxl),
                       Text(
                         title,

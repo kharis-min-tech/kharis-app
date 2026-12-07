@@ -124,7 +124,6 @@ flutter:
     - assets/fonts/OFL.txt
     - assets/hero/
     - assets/icons/
-    - assets/icons/lucide/
     - assets/brand/
     # The public-domain KJV, built by tool/build_kjv_asset.py.
     - assets/bible/

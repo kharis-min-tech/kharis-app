@@ -13,19 +13,22 @@ String _days(int count) => count == 1 ? '1 day' : '$count days';
 
 /// The card overlapping the hero: today's reading with whether it has been
 /// read, then the reading and messages streaks. Without a reading today
-/// (or with [showReading] off, the Studio's switch) the first cell opens
-/// the Bible instead.
+/// (or with [showReading] off, the Studio's switch) the first cell says
+/// there is none today and opens the Bible instead.
 class HomeStatsStrip extends ConsumerWidget {
   const HomeStatsStrip({super.key, this.showReading = true});
 
   final bool showReading;
 
   KStat _readingCell(BuildContext context, WidgetRef ref) {
+    // The tile always leads with today's reading; on a day the Studio has
+    // none it says so and opens the Bible.
     final bible = KStat(
       key: const Key('home-stat-bible'),
-      label: 'Read',
-      value: 'Bible',
-      semanticLabel: 'Open the Bible',
+      label: 'Today’s reading',
+      value: 'None today',
+      caption: 'Open the Bible',
+      semanticLabel: 'No reading today. Open the Bible',
       onTap: () => context.go('/bible'),
     );
     if (!showReading) return bible;

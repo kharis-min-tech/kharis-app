@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/features/home/data/moment_preview_player.dart';
 import 'package:kharis_app/features/feedback/presentation/review_prompt_listener.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/features/player/presentation/widgets/mini_player.dart';
@@ -38,6 +39,7 @@ const List<KNavItem> kDashboardTabs = [
   KNavItem(label: 'Home', icon: KIcons.home),
   KNavItem(label: 'Messages', icon: KIcons.messages),
   KNavItem(label: 'Bible', icon: KIcons.bible),
+  KNavItem(label: 'Give', icon: KIcons.gift),
   KNavItem(label: 'More', icon: KIcons.more),
 ];
 
@@ -135,6 +137,9 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restoreMiniPlayer();
       _promptBranchOnce();
+      // Loads the Moments preview player now, so the first short is
+      // buffered by the time Home scrolls to it.
+      ref.read(momentPreviewPlayerProvider);
       // Rating/feedback prompts are scheduled by ReviewPromptListener (end
       // of a listen), never on launch.
     });
@@ -250,6 +255,8 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
       canInterrupt: () => !_giving(),
       child: DashboardNavFrame(
         currentIndex: shell.currentIndex,
+        // No mini player over Give: it crowded the bank details (KA-001).
+        showMiniPlayer: kTabPaths[shell.currentIndex] != '/give',
         onTap: (index) =>
             openDashboardTab(ref, GoRouter.of(context), shell, index),
         child: shell,
@@ -368,35 +375,61 @@ class _DashboardNavFrameState extends ConsumerState<DashboardNavFrame> {
             bottom: 0,
             child: Visibility(
               visible: !hidden,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: wide ? KSize.maxContentWidth : double.infinity,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.showMiniPlayer && currentSermon != null)
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            KSize.navInsetX,
-                            0,
-                            KSize.navInsetX,
-                            KSpace.md,
+              child: Stack(
+                children: [
+                  // The page fades out behind the bars, so nothing shows
+                  // through the gaps around and below them.
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('dashboard-nav-fade'),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, 0.45],
+                            colors: [
+                              context.k.bg.withValues(alpha: 0),
+                              context.k.bg,
+                            ],
                           ),
-                          child: MiniPlayer(),
                         ),
-                      KFloatingNav(
-                        key: const Key('dashboard-nav'),
-                        items: kDashboardTabs,
-                        currentIndex: widget.currentIndex,
-                        onTap: widget.onTap,
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: wide
+                            ? KSize.maxContentWidth
+                            : double.infinity,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.showMiniPlayer && currentSermon != null)
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                KSize.navInsetX,
+                                0,
+                                KSize.navInsetX,
+                                KSpace.md,
+                              ),
+                              child: MiniPlayer(),
+                            ),
+                          KFloatingNav(
+                            key: const Key('dashboard-nav'),
+                            items: kDashboardTabs,
+                            currentIndex: widget.currentIndex,
+                            onTap: widget.onTap,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

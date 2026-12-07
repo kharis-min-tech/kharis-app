@@ -54,7 +54,6 @@ const _pushedPages = [
   '/history',
   '/downloads',
   '/calendar',
-  '/give',
   '/playlists',
   '/playlists/p1',
   '/favorites',
@@ -78,7 +77,7 @@ class _TabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final links = switch (path) {
-      '/home' => {'Give card': '/give', 'Play': '/player'},
+      '/home' => {'Events card': '/calendar', 'Play': '/player'},
       '/messages' => {'Search': '/messages/search'},
       '/more' => {'Events tile': '/calendar'},
       _ => const <String, String>{},
@@ -190,7 +189,7 @@ void main() {
       );
     });
 
-    testWidgets('Give alone leaves the mini player out (KA-001)', (
+    testWidgets('every pushed page keeps the mini player; Give is a tab', (
       tester,
     ) async {
       await tester.pumpWidget(const SizedBox());
@@ -200,11 +199,13 @@ void main() {
           isA<WithTabNav>().having(
             (w) => w.showMiniPlayer,
             'showMiniPlayer',
-            location != '/give',
+            isTrue,
           ),
           reason: location,
         );
       }
+      final give = config.findMatch(Uri.parse('/give'));
+      expect(give.matches.single, isA<ShellRouteMatch>());
     });
 
     testWidgets('the full player has no nav', (tester) async {
@@ -249,29 +250,31 @@ void main() {
                 StatefulShellBranch(
                   observers: [SheetObserver(openSheets)],
                   routes: [
-                    GoRoute(
-                      path: path,
-                      builder: (_, _) => _TabPage(path),
-                      routes: [
-                        if (path == '/messages')
-                          GoRoute(
-                            path: 'search',
-                            builder: (_, _) => const Scaffold(
-                              body: Center(
-                                child: TextField(
-                                  key: Key('search-field'),
-                                  autofocus: true,
+                    if (path == '/give')
+                      giveRoute()
+                    else
+                      GoRoute(
+                        path: path,
+                        builder: (_, _) => _TabPage(path),
+                        routes: [
+                          if (path == '/messages')
+                            GoRoute(
+                              path: 'search',
+                              builder: (_, _) => const Scaffold(
+                                body: Center(
+                                  child: TextField(
+                                    key: Key('search-field'),
+                                    autofocus: true,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
+                        ],
+                      ),
                   ],
                 ),
             ],
           ),
-          giveRoute(),
           GoRoute(
             path: '/calendar',
             builder: (_, _) => const WithTabNav(
@@ -321,22 +324,22 @@ void main() {
 
       expect(find.text('events page'), findsOneWidget);
       expect(_nav, findsOneWidget);
-      expect(_highlighted(tester), 3, reason: 'More, not a switch to Home');
+      expect(_highlighted(tester), 4, reason: 'More, not a switch to Home');
 
       // Further in, More stays highlighted.
       await tapAndSettle(tester, find.text('Open next'));
       expect(find.text('event e1'), findsOneWidget);
-      expect(_highlighted(tester), 3);
+      expect(_highlighted(tester), 4);
     });
 
-    testWidgets('from Home: Give shows the nav with Home highlighted, and no '
+    testWidgets('the Give tab shows the nav with Give highlighted, and no '
         'mini player (KA-001)', (tester) async {
       await pumpApp(tester, playing: _sermon);
       expect(find.byType(KMiniPlayer), findsOneWidget, reason: 'on Home');
-      await tapAndSettle(tester, find.text('Give card'));
+      await tapAndSettle(tester, _tab('Give'));
 
       expect(find.byType(GivingScreen), findsOneWidget);
-      expect(_highlighted(tester), 0);
+      expect(_highlighted(tester), 3);
       expect(_nav.hitTestable(), findsOneWidget);
       // Not built at all in Give's frame, not merely covered by the page.
       expect(
@@ -377,7 +380,7 @@ void main() {
         'a sheet is open', (tester) async {
       await pumpApp(tester);
       addTearDown(tester.view.reset);
-      await tapAndSettle(tester, find.text('Give card'));
+      await tapAndSettle(tester, find.text('Events card'));
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
@@ -388,7 +391,7 @@ void main() {
 
       unawaited(
         showModalBottomSheet<void>(
-          context: tester.element(find.byType(GivingScreen)),
+          context: tester.element(find.text('events page')),
           useRootNavigator: true,
           builder: (_) => const SizedBox(height: 200, child: Text('a sheet')),
         ),
@@ -402,7 +405,7 @@ void main() {
       // Under Reduce Motion a sheet opens as a dialog route.
       unawaited(
         showGeneralDialog<void>(
-          context: tester.element(find.byType(GivingScreen)),
+          context: tester.element(find.text('events page')),
           pageBuilder: (_, _, _) => const Text('a reduce-motion sheet'),
         ),
       );
@@ -417,10 +420,10 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester);
-      await tapAndSettle(tester, find.text('Give card'));
+      await tapAndSettle(tester, find.text('Events card'));
       await tapAndSettle(tester, _tab('Messages'));
 
-      expect(find.byType(GivingScreen), findsNothing);
+      expect(find.text('events page'), findsNothing);
       expect(find.text('page /messages'), findsOneWidget);
       expect(location(), '/messages');
       expect(_highlighted(tester), 1);
@@ -449,7 +452,7 @@ void main() {
       await tapAndSettle(tester, _tab('More'));
       await tapAndSettle(tester, find.text('Form row'));
       expect(find.text('a form'), findsOneWidget);
-      expect(_highlighted(tester), 3);
+      expect(_highlighted(tester), 4);
 
       await tapAndSettle(tester, _tab('Home'));
       expect(find.text('a form'), findsNothing);

@@ -90,11 +90,7 @@ final _member = User(
   createdAt: DateTime(2024),
 );
 
-const _london = Branch(
-  id: 'london',
-  name: 'London',
-  subtitle: 'England',
-);
+const _london = Branch(id: 'london', name: 'London', subtitle: 'England');
 
 DateTime _at(int daysAhead, int hour, [int minute = 0]) {
   final now = DateTime.now();
@@ -336,16 +332,17 @@ void main() {
   setUp(() => h = _Harness());
 
   group('Events list', () {
-    testWidgets('names the screen and the branch, with three tabs and no '
-        'back button', (tester) async {
+    testWidgets('names the screen and the branch, with Upcoming and Past '
+        'tabs, and no back button when nothing is underneath', (tester) async {
       await h.pump(tester, upcoming: AsyncData([_prayerNight]));
 
       expect(find.text('Events'), findsOneWidget);
       expect(find.text('Your branch \u00b7 London'), findsOneWidget);
       expect(find.byType(KTabs), findsOneWidget);
-      for (final tab in ['Upcoming', 'Past', 'My RSVPs']) {
+      for (final tab in ['Upcoming', 'Past']) {
         expect(find.text(tab), findsOneWidget);
       }
+      expect(find.text('My RSVPs'), findsNothing);
       expect(find.byType(BackButton), findsNothing);
       expect(find.byTooltip('Back'), findsNothing);
     });
@@ -566,48 +563,21 @@ void main() {
       );
     });
 
-    testWidgets('My RSVPs asks a signed-out member to sign in', (tester) async {
+    testWidgets('an event opened from the list has Back at the top left, '
+        'which returns to the list', (tester) async {
       await h.pump(tester, upcoming: AsyncData([_prayerNight]));
-      await _tapTab(tester, h, 'My RSVPs');
-
-      expect(find.text('Sign in to see your RSVPs'), findsOneWidget);
-
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(_card(_prayerNight));
       await h.settle(tester);
-      expect(h.location, '/login');
-    });
 
-    testWidgets('My RSVPs with none leads back to upcoming events', (
-      tester,
-    ) async {
-      await h.pump(tester, upcoming: AsyncData([_prayerNight]), user: _member);
-      await _tapTab(tester, h, 'My RSVPs');
+      final back = find.byKey(const Key('screen-back'));
+      expect(back, findsOneWidget);
+      expect(find.bySemanticsLabel('Back'), findsOneWidget);
+      expect(tester.getTopLeft(back).dx, lessThan(KSpace.gutter));
 
-      expect(find.text('No RSVPs yet'), findsOneWidget);
-
-      await tester.tap(find.text('See upcoming events'));
+      await tester.tap(back);
       await h.settle(tester);
+      expect(back, findsNothing);
       expect(_card(_prayerNight), findsOneWidget);
-    });
-
-    testWidgets('My RSVPs groups events into Upcoming and Past', (
-      tester,
-    ) async {
-      await h.pump(
-        tester,
-        upcoming: const AsyncData([]),
-        user: _member,
-        myRsvps: RsvpEvents(upcoming: [_prayerNight], past: [_carols]),
-      );
-      await _tapTab(tester, h, 'My RSVPs');
-
-      final upcoming = tester.getTopLeft(find.text('Upcoming').last).dy;
-      final prayer = tester.getTopLeft(_card(_prayerNight)).dy;
-      final past = tester.getTopLeft(find.text('Past').last).dy;
-      final carols = tester.getTopLeft(_card(_carols)).dy;
-      expect(upcoming, lessThan(prayer));
-      expect(prayer, lessThan(past));
-      expect(past, lessThan(carols));
     });
 
     testWidgets('the branch line opens the branch list; "All branches" only '

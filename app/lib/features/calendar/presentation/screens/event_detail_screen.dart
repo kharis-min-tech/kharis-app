@@ -136,13 +136,33 @@ class EventDetailScreen extends ConsumerWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: KSize.maxContentWidth),
-            child: event != null
-                ? _EventBody(event: event)
-                : async.isLoading
-                ? const _DetailSkeleton()
-                : _Unavailable(
-                    onRetry: () => ref.invalidate(eventByIdProvider(eventId)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Back at the top left, while loading and when the event is
+                // gone as well. Its glyph lines up with the page edge.
+                if (KBackButton.canGoBack(context))
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: KSpace.gutter - (KSize.touchMin - KSize.icon) / 2,
+                    ),
+                    child: const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: KBackButton(),
+                    ),
                   ),
+                Expanded(
+                  child: event != null
+                      ? _EventBody(event: event)
+                      : async.isLoading
+                      ? const _DetailSkeleton()
+                      : _Unavailable(
+                          onRetry: () =>
+                              ref.invalidate(eventByIdProvider(eventId)),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -11,8 +11,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart';
-import 'package:kharis_app/features/connect/presentation/screens/new_here_screen.dart';
-import 'package:kharis_app/features/connect/presentation/screens/testimony_screen.dart';
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
 import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
@@ -121,9 +119,8 @@ const _routes = [
   '/login',
   '/register',
   '/notes',
+  '/bible/plans',
   '/downloads',
-  '/playlists',
-  '/favorites',
   '/give',
   '/calendar',
   '/branch',
@@ -273,7 +270,7 @@ void main() {
         find.byType(KMoreProfileCard),
       );
       expect(card.name, 'Esther');
-      expect(card.subtitle, 'London · member since 2021');
+      expect(card.subtitle, 'Kharis London · member since 2021');
       expect(find.text('E'), findsOneWidget, reason: 'avatar initial');
       expect(_key('more-sign-in-card'), findsNothing);
     });
@@ -305,7 +302,7 @@ void main() {
       expect(messages.tone, KMoreStreakTone.primary);
     });
 
-    testWidgets('a streak of zero shows no badge', (tester) async {
+    testWidgets('a streak of zero still shows, as 0 days', (tester) async {
       await _pumpMore(
         tester,
         user: _member,
@@ -313,8 +310,8 @@ void main() {
       );
 
       expect(find.text('3-day reading'), findsOneWidget);
-      expect(find.textContaining('messages'), findsNothing);
-      expect(find.byType(KMoreStreakBadge), findsOneWidget);
+      expect(find.text('0-day messages'), findsOneWidget);
+      expect(find.byType(KMoreStreakBadge), findsNWidgets(2));
     });
 
     testWidgets('the profile card opens Edit profile', (tester) async {
@@ -354,9 +351,8 @@ void main() {
   group('tiles', () {
     for (final (title, route) in [
       ('My notes', '/notes'),
+      ('Bible plans', '/bible/plans'),
       ('Downloads', '/downloads'),
-      ('Collections', '/playlists'),
-      ('Favourites', '/favorites'),
       ('Give', '/give'),
       ('Events', '/calendar'),
     ]) {
@@ -367,7 +363,9 @@ void main() {
       });
     }
 
-    testWidgets('there are six, two to a row, in canvas order', (tester) async {
+    testWidgets('they are in the design\'s order, two to a row', (
+      tester,
+    ) async {
       await _pumpMore(tester, user: _member);
 
       expect(
@@ -375,21 +373,12 @@ void main() {
           for (final t in tester.widgetList<KMoreTile>(find.byType(KMoreTile)))
             t.title,
         ],
-        [
-          'My notes',
-          'Downloads',
-          'Collections',
-          'Favourites',
-          'Give',
-          'Events',
-        ],
+        ['Friends', 'My notes', 'Bible plans', 'Downloads', 'Give', 'Events'],
       );
+      final friends = tester.getRect(find.widgetWithText(KMoreTile, 'Friends'));
       final notes = tester.getRect(find.widgetWithText(KMoreTile, 'My notes'));
-      final downloads = tester.getRect(
-        find.widgetWithText(KMoreTile, 'Downloads'),
-      );
-      expect(downloads.top, notes.top);
-      expect(downloads.left, greaterThan(notes.right));
+      expect(notes.top, friends.top);
+      expect(notes.left, greaterThan(friends.right));
     });
 
     testWidgets('each says what is in it', (tester) async {
@@ -399,16 +388,14 @@ void main() {
         data: moreScreenOverrides(
           notes: 62,
           downloads: 12,
-          collections: 3,
-          favourites: 5,
+          activePlans: ['nt-90', 'john-21', 'esther-10'],
           now: _monday,
         ),
       );
 
       expect(_tileMeta(tester, 'My notes'), '62 notes');
       expect(_tileMeta(tester, 'Downloads'), '12 saved');
-      expect(_tileMeta(tester, 'Collections'), '3 collections');
-      expect(_tileMeta(tester, 'Favourites'), '5 messages');
+      expect(_tileMeta(tester, 'Bible plans'), '3 active · 1 challenge');
       expect(_tileMeta(tester, 'Give'), 'Tithes and offerings');
       expect(_tileMeta(tester, 'Events'), 'Midweek · Wed 19:00');
     });
@@ -417,18 +404,11 @@ void main() {
       await _pumpMore(
         tester,
         user: _member,
-        data: moreScreenOverrides(
-          notes: 1,
-          downloads: 1,
-          collections: 1,
-          favourites: 1,
-        ),
+        data: moreScreenOverrides(notes: 1, downloads: 1),
       );
 
       expect(_tileMeta(tester, 'My notes'), '1 note');
       expect(_tileMeta(tester, 'Downloads'), '1 saved');
-      expect(_tileMeta(tester, 'Collections'), '1 collection');
-      expect(_tileMeta(tester, 'Favourites'), '1 message');
     });
 
     testWidgets('with nothing saved each says so plainly', (tester) async {
@@ -436,8 +416,7 @@ void main() {
 
       expect(_tileMeta(tester, 'My notes'), 'No notes yet');
       expect(_tileMeta(tester, 'Downloads'), 'None saved');
-      expect(_tileMeta(tester, 'Collections'), 'None yet');
-      expect(_tileMeta(tester, 'Favourites'), 'None yet');
+      expect(_tileMeta(tester, 'Bible plans'), 'Start a plan');
     });
 
     testWidgets('a count still loading, or that failed, shows no number', (
@@ -475,11 +454,20 @@ void main() {
       expect(_tileMeta(tester, 'Events'), 'Services and events');
     });
 
+    testWidgets('Friends is a placeholder that says it is coming soon', (
+      tester,
+    ) async {
+      await _pumpMore(tester, user: _member);
+      expect(_tileMeta(tester, 'Friends'), 'Coming soon');
+      await _tap(tester, find.widgetWithText(KMoreTile, 'Friends'));
+      expect(find.text('Friends is coming soon.'), findsOneWidget);
+    });
+
     testWidgets('what is left out stays out', (tester) async {
       await _pumpMore(tester, user: _member);
       for (final label in [
-        'Friends',
-        'Bible plans',
+        'Collections',
+        'Favourites',
         'Daily reading',
         'Bible',
         'My Giving History',
@@ -498,7 +486,7 @@ void main() {
       final card = _key('campus-card');
       Finder inCard(Finder f) => find.descendant(of: card, matching: f);
       expect(inCard(find.text('YOUR BRANCH')), findsOneWidget);
-      expect(inCard(find.text('London')), findsOneWidget);
+      expect(inCard(find.text('Kharis London')), findsOneWidget);
       expect(
         inCard(find.text('262–274 Camberwell Rd, London, SE5 0AY')),
         findsOneWidget,
@@ -512,7 +500,10 @@ void main() {
       await _pumpMore(tester, user: _member);
       await _tap(
         tester,
-        find.descendant(of: _key('campus-card'), matching: find.text('London')),
+        find.descendant(
+          of: _key('campus-card'),
+          matching: find.text('Kharis London'),
+        ),
       );
       expect(find.text('route:/branch'), findsOneWidget);
     });
@@ -561,7 +552,7 @@ void main() {
 
       final card = _key('more-choose-branch-card');
       expect(
-        find.descendant(of: card, matching: find.text('London')),
+        find.descendant(of: card, matching: find.text('Kharis London')),
         findsOneWidget,
       );
       expect(
@@ -588,8 +579,6 @@ void main() {
         'Notifications',
         'Appearance',
         'Text size',
-        "I'm new here",
-        'Share a testimony',
         'Help & feedback',
         'Sign out',
       ]);
@@ -715,19 +704,6 @@ void main() {
       expect(prefs.containsKey('settings_text_size'), isFalse);
     });
 
-    testWidgets("I'm new here and Share a testimony open their forms", (
-      tester,
-    ) async {
-      await _pumpMore(tester, user: _member);
-      await _tap(tester, _key('more-row-new-here'));
-      expect(find.byType(NewHereScreen), findsOneWidget);
-
-      Navigator.of(tester.element(find.byType(NewHereScreen))).pop();
-      await tester.pumpAndSettle();
-      await _tap(tester, _key('more-row-testimony'));
-      expect(find.byType(TestimonyScreen), findsOneWidget);
-    });
-
     testWidgets('Help & feedback opens the feedback sheet', (tester) async {
       await _pumpMore(tester, user: _member);
       await _tap(tester, _key('more-row-feedback'));
@@ -759,35 +735,13 @@ void main() {
       expect(find.text('Are you sure you want to sign out?'), findsNothing);
     });
 
-    testWidgets('Contact us opens the live contact page inside the app', (
-      tester,
-    ) async {
-      await _pumpMore(tester, user: _member);
-      await _tap(tester, _key('more-row-contact'));
-      expect(_launched.single['url'], 'https://kharis.org/contact-us/');
-      expect(_launched.single['useSafariVC'], isTrue);
-    });
-
-    testWidgets('Privacy policy opens the live privacy page inside the app', (
-      tester,
-    ) async {
-      await _pumpMore(tester, user: _guest);
-      await _tap(tester, _key('more-row-privacy'));
-      expect(_launched.single['url'], 'https://kharis.org/privacy-policy/');
-      expect(_launched.single['useSafariVC'], isTrue);
-    });
-
-    testWidgets('a member can reach Delete account, below Sign out', (
+    testWidgets('contact, privacy and Delete account are not on More', (
       tester,
     ) async {
       await _pumpMore(tester, user: _member, auth: _FakeAuth());
-      expect(
-        tester.getTopLeft(_key('more-row-delete-account')).dy,
-        greaterThan(tester.getTopLeft(_key('more-row-sign-out')).dy),
-      );
-
-      await _tap(tester, _key('more-row-delete-account'));
-      expect(find.text('Delete account?'), findsOneWidget);
+      expect(_key('more-row-contact'), findsNothing);
+      expect(_key('more-row-privacy'), findsNothing);
+      expect(_key('more-row-delete-account'), findsNothing);
     });
   });
 

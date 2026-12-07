@@ -1,19 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import 'package:kharis_app/features/calendar/data/event_repository.dart';
-import 'package:kharis_app/features/calendar/data/rsvp_repository.dart';
 import 'package:kharis_app/features/calendar/presentation/widgets/event_card.dart';
-import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/notification_feed_provider.dart';
-import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/widgets/branch_picker_sheet.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
-/// The events list (`/calendar`): the branch it lists, Upcoming / Past /
-/// My RSVPs tabs, and one card per event with "Remind me".
+/// The events list (`/calendar`): the branch it lists, Upcoming and
+/// Past tabs, and one card per event with "Remind me".
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
 
@@ -23,8 +19,7 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 enum _EventTab {
   upcoming('Upcoming'),
-  past('Past'),
-  rsvps('My RSVPs');
+  past('Past');
 
   const _EventTab(this.label);
 
@@ -124,8 +119,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         return refreshEventsContent(ref);
       case _EventTab.past:
         return refreshEventsContent(ref, pastEvents: true);
-      case _EventTab.rsvps:
-        return settleRefresh(ref.refresh(myRsvpEventsProvider.future));
     }
   }
 
@@ -160,23 +153,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               'Showing the ${EventRepository.pastEventLimit} most recent '
               'events. Anything older is no longer listed.',
         );
-      case _EventTab.rsvps:
-        if (ref.watch(currentUserProvider).valueOrNull == null) {
-          return _MessageSliver(
-            child: KEmptyState(
-              icon: KIcons.lock,
-              title: 'Sign in to see your RSVPs',
-              hint:
-                  'Your RSVPs are saved to your account so they follow you '
-                  'between devices.',
-              action: KButton(
-                label: 'Sign in',
-                onPressed: () => context.push('/login'),
-              ),
-            ),
-          );
-        }
-        return _rsvpSliver(ref.watch(myRsvpEventsProvider));
     }
   }
 
@@ -205,61 +181,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           children: [
             for (final event in events) EventCard(event: event),
             if (note != null) _CapNote(text: note),
-          ],
-        );
-      },
-    );
-  }
-
-  /// "My RSVPs" is sectioned rather than flat: an RSVP'd event whose date has
-  /// passed belongs under Past, never Upcoming. A group with no events
-  /// contributes no header.
-  ///
-  /// The Past group is capped at [EventRepository.pastEventLimit] by
-  /// [myRsvpEventsProvider]; when it is full, a closing note says so rather
-  /// than letting a truncated list pass for the member's whole RSVP history.
-  Widget _rsvpSliver(AsyncValue<RsvpEvents> async) {
-    return async.when(
-      skipLoadingOnRefresh: true,
-      loading: () => const _LoadingSliver(),
-      error: (_, _) => _MessageSliver(
-        child: KErrorState(
-          message:
-              'Your RSVPs didn\u2019t load. Check your connection and retry.',
-          onRetry: _refresh,
-        ),
-      ),
-      data: (grouped) {
-        if (grouped.isEmpty) {
-          return _MessageSliver(
-            child: KEmptyState(
-              icon: KIcons.check,
-              title: 'No RSVPs yet',
-              hint: 'Events you RSVP to will show up here.',
-              action: KButton(
-                label: 'See upcoming events',
-                variant: KButtonVariant.outline,
-                onPressed: () => _show(_EventTab.upcoming),
-              ),
-            ),
-          );
-        }
-        return _ListSliver(
-          children: [
-            if (grouped.upcoming.isNotEmpty) ...[
-              const _GroupHeader(title: 'Upcoming'),
-              for (final event in grouped.upcoming) EventCard(event: event),
-            ],
-            if (grouped.past.isNotEmpty) ...[
-              const _GroupHeader(title: 'Past'),
-              for (final event in grouped.past) EventCard(event: event),
-            ],
-            if (grouped.past.length >= EventRepository.pastEventLimit)
-              const _CapNote(
-                text:
-                    'Showing your ${EventRepository.pastEventLimit} most '
-                    'recent past RSVPs.',
-              ),
           ],
         );
       },
@@ -325,24 +246,6 @@ class _LoadingSliver extends StatelessWidget {
           radius: KRadius.card,
         ),
         separatorBuilder: (_, _) => const SizedBox(height: KSpace.lg),
-      ),
-    );
-  }
-}
-
-/// "Upcoming" / "Past" above a group of RSVPs.
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      header: true,
-      child: Text(
-        title,
-        style: KharisText.title.copyWith(color: context.k.text),
       ),
     );
   }

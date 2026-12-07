@@ -105,7 +105,7 @@ class KAmountPicker extends StatelessWidget {
                 if (onEdit != null) ...[
                   const SizedBox(width: KSpace.sm),
                   KIcon(
-                    KLucide.pencil,
+                    KIcons.pencil,
                     key: const Key('amount-edit'),
                     size: KSize.iconMd,
                     color: k.muted,
@@ -127,13 +127,13 @@ class KAmountPicker extends StatelessWidget {
     );
     final less = KStepButton(
       key: const Key('amount-less'),
-      icon: KLucide.minus,
+      icon: KIcons.minus,
       label: '${kMoney(step)} less',
       onPressed: amount - step >= min ? () => onChanged(amount - step) : null,
     );
     final more = KStepButton(
       key: const Key('amount-more'),
-      icon: KLucide.plus,
+      icon: KIcons.plus,
       label: '${kMoney(step)} more',
       onPressed: amount + step <= max ? () => onChanged(amount + step) : null,
     );

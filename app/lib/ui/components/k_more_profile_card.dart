@@ -53,7 +53,7 @@ class KMoreStreakBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                KIcon(icon!, size: KSize.iconXs, color: iconColor),
+                KIcon(icon!, size: KSize.iconMd, color: iconColor),
                 const SizedBox(width: KSpace.xs),
               ],
               Flexible(
@@ -85,9 +85,14 @@ class KMoreProfileCard extends StatelessWidget {
     this.subtitle,
     this.streaks = const [],
     this.semanticHint = 'Edit profile',
+    this.hasName = true,
   });
 
   final String name;
+
+  /// False while [name] is a prompt such as "Add your name": the avatar
+  /// shows a person instead of its first letter.
+  final bool hasName;
 
   /// The member's photo. Their initial shows while it loads, if it fails
   /// and when there is none.
@@ -124,7 +129,9 @@ class KMoreProfileCard extends StatelessWidget {
         child: Row(
           children: [
             _Avatar(
-              initial: trimmed.isEmpty ? null : trimmed.characters.first,
+              initial: !hasName || trimmed.isEmpty
+                  ? null
+                  : trimmed.characters.first,
               photo: photo,
             ),
             const SizedBox(width: KSpace.xxl),
@@ -176,7 +183,7 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = context.k;
     final letter = initial == null
-        ? null
+        ? KIcon(KIcons.user, size: KSize.iconLg, color: k.onPrimary)
         : Text(
             initial!.toUpperCase(),
             textScaler: TextScaler.noScaling,
@@ -198,8 +205,8 @@ class _Avatar extends StatelessWidget {
               fit: BoxFit.cover,
               gaplessPlayback: true,
               frameBuilder: (_, child, frame, sync) =>
-                  sync || frame != null ? child : (letter ?? child),
-              errorBuilder: (_, _, _) => letter ?? const SizedBox.shrink(),
+                  sync || frame != null ? child : letter,
+              errorBuilder: (_, _, _) => letter,
             ),
     );
   }

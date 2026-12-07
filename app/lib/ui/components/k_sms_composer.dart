@@ -245,14 +245,14 @@ class _KSmsComposerState extends State<KSmsComposer>
           builder: (context, constraints) {
             final less = KStepButton(
               key: const Key('sms-less'),
-              icon: KLucide.minus,
+              icon: KIcons.minus,
               label: '£1 less',
               onPressed: widget.onLess,
               size: KSize.touchMin,
             );
             final more = KStepButton(
               key: const Key('sms-more'),
-              icon: KLucide.plus,
+              icon: KIcons.plus,
               label: '£1 more',
               onPressed: widget.onMore,
               size: KSize.touchMin,

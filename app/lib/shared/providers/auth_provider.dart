@@ -159,14 +159,21 @@ const String kLastTabKey = 'last_tab';
 
 /// The dashboard's tabs in nav order (see app_router.dart's shell branches
 /// and the dashboard's floating nav).
-const List<String> kTabPaths = ['/home', '/messages', '/bible', '/more'];
+const List<String> kTabPaths = [
+  '/home',
+  '/messages',
+  '/bible',
+  '/give',
+  '/more',
+];
 
 /// The five-tab order from when the preference held the tab's index rather
 /// than its path.
 const List<String> _legacyTabPaths = [
   '/home',
   '/messages',
-  '/giving',
+  // Giving was a tab then and is one again, at /give.
+  '/give',
   '/calendar',
   '/more',
 ];
@@ -174,7 +181,7 @@ const List<String> _legacyTabPaths = [
 /// Where launch reopens for the saved [kLastTabKey] value: its path, or an
 /// index saved by an older version read through that version's order. Home
 /// when there is none, it is unknown, or it names a screen that is no longer
-/// a tab (Giving, Events).
+/// a tab (Events).
 String lastTabLocation(Object? saved) {
   final path = saved is int && saved >= 0 && saved < _legacyTabPaths.length
       ? _legacyTabPaths[saved]

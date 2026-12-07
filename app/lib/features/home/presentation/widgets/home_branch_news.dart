@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -76,6 +77,7 @@ class _NewsCard extends ConsumerWidget {
     final date = event?.startTime ?? item.publishedAt;
     final body = item.body?.trim();
     final cta = item.ctaLabel?.trim();
+    final image = item.imageUrl?.trim();
 
     return KAnnouncementCard(
       key: Key('home-announcement-${item.id}'),
@@ -85,6 +87,9 @@ class _NewsCard extends ConsumerWidget {
       title: item.title,
       snippet: body == null || body.isEmpty ? null : body,
       actionLabel: cta == null || cta.isEmpty ? 'Read more' : cta,
+      image: image == null || image.isEmpty
+          ? null
+          : CachedNetworkImageProvider(image),
       onTap: () => openAnnouncement(context, item),
     );
   }

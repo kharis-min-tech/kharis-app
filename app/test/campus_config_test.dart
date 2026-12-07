@@ -172,7 +172,7 @@ void main() {
         ),
       );
 
-      expect(find.text('London'), findsOneWidget);
+      expect(find.text('Kharis London'), findsOneWidget);
       expect(find.text('Sunday Service'), findsOneWidget);
       expect(find.text('Sundays \u00b7 10:00 \u2013 12:00'), findsOneWidget);
       expect(find.text('Wednesdays \u00b7 19:00'), findsOneWidget);

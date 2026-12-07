@@ -41,7 +41,7 @@ final _member = User(
   createdAt: DateTime(2024),
 );
 
-const _labels = ['Home', 'Messages', 'Bible', 'More'];
+const _labels = ['Home', 'Messages', 'Bible', 'Give', 'More'];
 final _nav = find.byKey(const Key('dashboard-nav'));
 
 Finder _tab(String label) =>
@@ -101,19 +101,19 @@ void main() {
       config = container.read(appRouterProvider).configuration;
     });
 
-    test('the shell branches run Home, Messages, Bible, More', () {
+    test('the shell branches run Home, Messages, Bible, Give, More', () {
       final shell = config.routes.whereType<StatefulShellRoute>().single;
       expect(
         [for (final b in shell.branches) (b.routes.single as GoRoute).path],
-        ['/home', '/messages', '/bible', '/more'],
+        ['/home', '/messages', '/bible', '/give', '/more'],
       );
-      expect(kTabPaths, ['/home', '/messages', '/bible', '/more']);
+      expect(kTabPaths, ['/home', '/messages', '/bible', '/give', '/more']);
       expect([for (final t in kDashboardTabs) t.label], _labels);
     });
 
-    test('Events, Give and an event open as pushed routes above the '
-        'shell, with their deep links intact', () {
-      for (final location in ['/calendar', '/give', '/reading', '/player']) {
+    test('Events and an event open as pushed routes above the shell, with '
+        'their deep links intact', () {
+      for (final location in ['/calendar', '/reading', '/player']) {
         final match = config.findMatch(Uri.parse(location));
         expect(match.matches, hasLength(1), reason: location);
         expect(
@@ -136,7 +136,10 @@ void main() {
         redirectHistory: <RouteMatchList>[],
       );
       expect(redirected.uri.path, '/give');
-      expect((redirected.matches.single.route as GoRoute).path, '/give');
+      // Give is a tab: the match is the shell, with /give inside it.
+      expect(redirected.matches.single, isA<ShellRouteMatch>());
+      final inner = (redirected.matches.single as ShellRouteMatch).matches;
+      expect((inner.single.route as GoRoute).path, '/give');
     });
   });
 
@@ -213,25 +216,28 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('reads Home, Messages, Bible, More and each opens its own '
-        'screen', (tester) async {
-      await pumpShell(tester);
+    testWidgets(
+      'reads Home, Messages, Bible, Give, More and each opens its own '
+      'screen',
+      (tester) async {
+        await pumpShell(tester);
 
-      final xs = [for (final l in _labels) tester.getCenter(_tab(l)).dx];
-      expect(xs, [...xs]..sort(), reason: 'left to right in this order');
-      expect(
-        find.descendant(of: _nav, matching: find.byType(Text)),
-        findsNWidgets(4),
-        reason: 'four tabs: Events and Giving are no longer tabs',
-      );
+        final xs = [for (final l in _labels) tester.getCenter(_tab(l)).dx];
+        expect(xs, [...xs]..sort(), reason: 'left to right in this order');
+        expect(
+          find.descendant(of: _nav, matching: find.byType(Text)),
+          findsNWidgets(5),
+          reason: 'four tabs: Events and Giving are no longer tabs',
+        );
 
-      for (var i = 0; i < _labels.length; i++) {
-        await tester.tap(_tab(_labels[i]));
-        await tester.pumpAndSettle();
-        expect(find.text('page ${kTabPaths[i]}'), findsOneWidget);
-        expect(cache.preferences[kLastTabKey], kTabPaths[i]);
-      }
-    });
+        for (var i = 0; i < _labels.length; i++) {
+          await tester.tap(_tab(_labels[i]));
+          await tester.pumpAndSettle();
+          expect(find.text('page ${kTabPaths[i]}'), findsOneWidget);
+          expect(cache.preferences[kLastTabKey], kTabPaths[i]);
+        }
+      },
+    );
 
     testWidgets('the active tab is announced as selected', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -280,8 +286,8 @@ void main() {
       expect(find.text('page /messages'), findsOneWidget);
     });
 
-    testWidgets('the mini player sits above the nav on every tab and opens '
-        'the player', (tester) async {
+    testWidgets('the mini player sits above the nav on every tab but Give, '
+        'and opens the player', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 800);
       addTearDown(tester.view.reset);
@@ -290,6 +296,11 @@ void main() {
       for (final label in _labels) {
         await tester.tap(_tab(label));
         await tester.pumpAndSettle();
+        if (label == 'Give') {
+          // It crowded the bank details (KA-001).
+          expect(find.byType(KMiniPlayer), findsNothing);
+          continue;
+        }
         final mini = tester.getRect(find.byType(KMiniPlayer));
         final nav = tester.getRect(_nav);
         expect(mini.bottom, lessThanOrEqualTo(nav.top), reason: label);
@@ -377,13 +388,13 @@ void main() {
       for (final path in kTabPaths) {
         expect(lastTabLocation(path), path);
       }
-      // Giving and Events were tabs; they are pushed screens now.
+      // Giving's old path is not a tab path; Events is a pushed screen now.
       expect(lastTabLocation('/giving'), '/home');
       expect(lastTabLocation('/calendar'), '/home');
       // Indexes from the version that saved the tab's position.
       expect(lastTabLocation(0), '/home');
       expect(lastTabLocation(1), '/messages');
-      expect(lastTabLocation(2), '/home', reason: 'was Giving');
+      expect(lastTabLocation(2), '/give', reason: 'Giving, a tab again');
       expect(lastTabLocation(3), '/home', reason: 'was Events');
       expect(lastTabLocation(4), '/more');
       for (final saved in [null, 9, -1, '/nowhere']) {
@@ -420,12 +431,18 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('a member who left on Giving or Events lands on Home', (
-      tester,
-    ) async {
-      for (final saved in ['/giving', '/calendar', 2, 3]) {
+    testWidgets('a member who left on Events, or on Giving\'s old path, '
+        'lands on Home', (tester) async {
+      for (final saved in ['/giving', '/calendar', 3]) {
         await launch(tester, saved);
         expect(find.text('page /home'), findsOneWidget, reason: '$saved');
+      }
+    });
+
+    testWidgets('a member who left on Give lands on Give', (tester) async {
+      for (final saved in ['/give', 2]) {
+        await launch(tester, saved);
+        expect(find.text('page /give'), findsOneWidget, reason: '$saved');
       }
     });
 

@@ -176,7 +176,14 @@ void main() {
 
       final done = repo.download(sermon);
       await host.firstHalfSent.future;
-      await pumpEventQueue();
+      // Dio reports progress only once the bytes are written to the file,
+      // which is real disk I/O: wait for it rather than a fixed number of
+      // turns, which a slow CI disk sometimes outran.
+      for (var i = 0; i < 200; i++) {
+        final status = repo.statusOf(sermon.id);
+        if (status is Downloading && status.total != null) break;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
 
       final midway = repo.statusOf(sermon.id);
       expect(midway, isA<Downloading>());

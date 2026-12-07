@@ -87,19 +87,25 @@ class HomeThisWeek extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(header: true, child: const KOverline('This week')),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: const KOverline('This week'),
+              ),
+            ),
+            KTextLink(
+              key: const Key('home-events-see-all'),
+              label: 'All events',
+              showChevron: true,
+              // Events is a pushed route: swipe back returns to Home.
+              onTap: () => context.push('/calendar'),
+            ),
+          ],
+        ),
         const SizedBox(height: KSpace.lg),
         body,
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: KTextLink(
-            key: const Key('home-events-see-all'),
-            label: 'All events',
-            showChevron: true,
-            // Events is a pushed route: swipe back returns to Home.
-            onTap: () => context.push('/calendar'),
-          ),
-        ),
       ],
     );
   }
