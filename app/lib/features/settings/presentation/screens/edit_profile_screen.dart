@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:kharis_app/core/configs/app_startup.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kharis_app/shared/models/user.dart';
@@ -99,7 +100,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final userAsync = ref.watch(currentUserProvider);
-    final user = userAsync.valueOrNull;
+    final user = getIt.isRegistered<User>() ? getIt<User>() : null;
     final branch = ref.watch(currentBranchProvider).valueOrNull;
 
     final Widget body;
@@ -222,7 +223,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             label: 'Save changes',
             expand: true,
             loading: _saving,
-            onPressed: _save,
+            onPressed: () {
+              //  _save;
+              //TODO: when the branch list is available
+            },
           ),
           const SizedBox(height: KSpace.section),
           // Moved here from More, which keeps to the design's five rows.

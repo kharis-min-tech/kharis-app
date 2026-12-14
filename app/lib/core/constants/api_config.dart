@@ -78,3 +78,30 @@ abstract final class ApiConfig {
     );
   }
 }
+
+class AppConstants {
+  static const String deviceTokenAdded = "deviceTokenAdded";
+  static const String isUserFirstTime = "isUserFirstTime";
+  static const String userObject = "userObject";
+  static const String userToken = "userToken";
+  static const String verificationToken = "verificationToken";
+  static const String cloudinaryUploadPresetName = "faramove-mobile";
+  static const String cloudinaryUrl = "dll2cpmyv";
+
+  static const String documentsFolder = "FARAMOVE/DOCUMENTS";
+
+  static const String identifier = "userIdentifier";
+
+  static const String userPassword = "userPassword";
+
+  static const String tiktokAuthCode = "tiktokAuthCode";
+  static const String tiktokCodeAuthCode = "tiktokCodeAuthCode";
+}
+
+class AppURL {
+  static const String baseUrl =
+      "https://kharis-app-backend.itadmin-a94.workers.dev/api/";
+  static const String registerUser = "auth/register";
+  static const String loginUser = "auth/login";
+  static const String logoutUser = "auth/logout";
+}
