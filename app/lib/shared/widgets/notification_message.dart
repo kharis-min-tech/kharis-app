@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class NotificationMessage {
-  static showError(BuildContext context, {required String message}) {
+  static void showError(BuildContext context, {required String message}) {
     _showMessage(context, message: message, isError: true);
   }
 
-  static showSuccess(BuildContext context, {required String message}) {
+  static void showSuccess(BuildContext context, {required String message}) {
     _showMessage(context, message: message, isError: false);
   }
 
@@ -32,7 +32,7 @@ class NotificationMessage {
 class _Messenger extends StatelessWidget {
   final String message;
   final bool isErrorMessage;
-  _Messenger({required this.message, required this.isErrorMessage});
+  const _Messenger({required this.message, required this.isErrorMessage});
 
   @override
   Widget build(BuildContext context) {

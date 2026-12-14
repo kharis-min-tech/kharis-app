@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:kharis_app/core/configs/app_startup.dart';
 
 class DialogUtil {
   static void showLoadingDialog(BuildContext context, {String? text}) {
@@ -9,7 +8,7 @@ class DialogUtil {
       barrierDismissible: false,
       transitionDuration: const Duration(milliseconds: 200),
       context: context,
-      pageBuilder: (_, __, ___) {
+      pageBuilder: (_, _, _) {
         return Material(
           type: MaterialType.transparency,
           child: Center(
@@ -21,7 +20,7 @@ class DialogUtil {
           ),
         );
       },
-      transitionBuilder: (_, anim, __, child) {
+      transitionBuilder: (_, anim, _, child) {
         return SlideTransition(
           position: Tween(
             begin: const Offset(0, 1),

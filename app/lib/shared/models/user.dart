@@ -30,6 +30,7 @@ class User extends BaseModel {
   final DateTime? dob;
   final DateTime createdAt;
 
+  @override
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,

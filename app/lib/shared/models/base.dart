@@ -1,4 +1,4 @@
 abstract class BaseModel {
   Map<String, dynamic> toJson();
-  static fromJson() {}
+  static void fromJson() {}
 }

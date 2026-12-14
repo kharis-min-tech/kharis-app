@@ -93,7 +93,7 @@ class HttpService {
     return response;
   }
 
-  _interceptorsInit() {
+  void _interceptorsInit() {
     _dio!.interceptors.add(
       HeaderInterceptor(
         hasToken: hasAuthorization,

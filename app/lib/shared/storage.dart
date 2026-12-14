@@ -6,7 +6,7 @@ import 'package:kharis_app/shared/models/base.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LocalStorageUtils<M extends BaseModel> {
-  static write(String key, String value) async {
+  static void write(String key, String value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     prefs.setString(key, value);
   }
@@ -16,12 +16,12 @@ class LocalStorageUtils<M extends BaseModel> {
     return prefs.getString(key);
   }
 
-  static delete(String key) async {
+  static Future<bool> delete(String key) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     return prefs.remove(key);
   }
 
-  static saveList<T extends BaseModel>(String key, T value) async {
+  static void saveList<T extends BaseModel>(String key, T value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     var data = json.encode(value.toJson());
     var list = await readList(key) ?? [];
@@ -34,7 +34,7 @@ class LocalStorageUtils<M extends BaseModel> {
     return prefs.getStringList(key);
   }
 
-  static saveObject<T extends BaseModel>(String key, T value) async {
+  static void saveObject<T extends BaseModel>(String key, T value) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     var data = json.encode(value.toJson());
     prefs.setString(key, data);

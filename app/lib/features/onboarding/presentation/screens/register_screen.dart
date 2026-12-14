@@ -1,11 +1,8 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
 import 'package:kharis_app/features/onboarding/data/onboarding_provider.dart';
 import 'package:kharis_app/shared/models/model.dart/create_user.dart';
-import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/widgets/dialog.dart';
 import 'package:kharis_app/shared/widgets/notification_message.dart';
 import 'package:kharis_app/ui/components/components.dart';
