@@ -93,9 +93,6 @@ class AppConstants {
   static const String identifier = "userIdentifier";
 
   static const String userPassword = "userPassword";
-
-  static const String tiktokAuthCode = "tiktokAuthCode";
-  static const String tiktokCodeAuthCode = "tiktokCodeAuthCode";
 }
 
 class AppURL {

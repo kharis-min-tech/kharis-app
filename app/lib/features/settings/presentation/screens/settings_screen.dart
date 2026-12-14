@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kharis_app/core/configs/app_startup.dart';
 import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/shared/storage.dart';
+import 'package:kharis_app/shared/utils/logout.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart'
@@ -579,7 +580,10 @@ class _SignOutDialog extends StatelessWidget {
                 label: 'Sign out',
                 variant: KButtonVariant.inverse,
                 expand: true,
-                onPressed: () => Navigator.of(context).pop(true),
+                onPressed: () {
+                  LogoutUtil.logoutUser();
+                  GoRouter.of(context).go('/login');
+                },
               ),
               const SizedBox(height: KSpace.md),
               KButton(
