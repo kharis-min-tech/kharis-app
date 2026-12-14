@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
-import 'package:kharis_app/shared/providers/auth_provider.dart';
+import 'package:kharis_app/features/onboarding/data/onboarding_provider.dart';
+import 'package:kharis_app/shared/models/model.dart/create_user.dart';
+import 'package:kharis_app/shared/widgets/dialog.dart';
+import 'package:kharis_app/shared/widgets/notification_message.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -19,9 +21,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
 
-  bool _isLoading = false;
   String? _errorMessage;
-
   @override
   void dispose() {
     _nameController.dispose();
@@ -35,31 +35,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Future<void> _createAccount() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-    try {
-      await ref
-          .read(authRepositoryProvider)
-          .register(
+    ref
+        .read(onboardingProvider.notifier)
+        .createUser(
+          user: CreateUserModel(
             email: _emailController.text.trim(),
             password: _passwordController.text.trim(),
             displayName: _nameController.text.trim(),
-            role: 'new_here',
-          );
-      if (mounted) context.go('/home');
-    } on EmailAlreadyInUseException catch (e) {
-      if (mounted) setState(() => _errorMessage = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _errorMessage = 'Something went wrong. Please try again.',
+            role: "user",
+          ),
         );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
   }
 
   // ── Build ──────────────────────────────────────────────────────────────────
@@ -67,6 +52,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
+    ref.listen(onboardingProvider, (previous, next) {
+      // Loading
+      if (next.isLoading) {
+        DialogUtil.showLoadingDialog(context);
+      }
+      // Error
+      else if (next.hasError) {
+        DialogUtil.dismissLoadingDialog(context);
+        NotificationMessage.showError(context, message: next.error.toString());
+      }
+      // Success
+      else if (previous?.isLoading == true && next.hasValue) {
+        DialogUtil.dismissLoadingDialog(context);
+        context.go('/home');
+      }
+    });
     return Scaffold(
       body: SafeArea(
         child: Align(
@@ -166,7 +167,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             label: 'Create account',
                             size: KButtonSize.cta,
                             expand: true,
-                            loading: _isLoading,
                             onPressed: _createAccount,
                           ),
                           const SizedBox(height: KSpace.x3),

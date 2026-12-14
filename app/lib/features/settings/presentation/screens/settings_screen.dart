@@ -3,6 +3,10 @@ import 'dart:async' show unawaited;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kharis_app/core/configs/app_startup.dart';
+import 'package:kharis_app/core/constants/api_config.dart';
+import 'package:kharis_app/shared/storage.dart';
+import 'package:kharis_app/shared/utils/logout.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart'
@@ -98,12 +102,31 @@ String? _countLabel(
 
 /// The More tab: the member's card, shortcuts to their own things, their
 /// branch, settings, and the installed version.
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(currentUserProvider).valueOrNull;
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  Future<void> loadInitialData() async {
+    String? token = await LocalStorageUtils.read(AppConstants.userToken);
+    dynamic data = await LocalStorageUtils.readObject(AppConstants.userObject);
+
+    if (token != null && data != null) {
+      User user = User.fromJson(data);
+      UserTokenManager.insertAccessToken(token);
+      getIt.registerSingleton<User>(user);
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    //TODO: look for a better way to call this function to prevent trigerring rebuilds all times
+    loadInitialData();
+    final user = getIt.isRegistered<User>() ? getIt<User>() : null;
     final version = ref.watch(appVersionProvider).valueOrNull;
     final signedIn =
         user != null && user.role != 'guest' && user.email.isNotEmpty;
@@ -551,7 +574,10 @@ class _SignOutDialog extends StatelessWidget {
                 label: 'Sign out',
                 variant: KButtonVariant.inverse,
                 expand: true,
-                onPressed: () => Navigator.of(context).pop(true),
+                onPressed: () {
+                  LogoutUtil.logoutUser();
+                  GoRouter.of(context).go('/login');
+                },
               ),
               const SizedBox(height: KSpace.md),
               KButton(
