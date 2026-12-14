@@ -110,14 +110,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
-      loadInitialData();
-    });
-  }
-
   Future<void> loadInitialData() async {
     String? token = await LocalStorageUtils.read(AppConstants.userToken);
     dynamic data = await LocalStorageUtils.readObject(AppConstants.userObject);
@@ -132,6 +124,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    //TODO: look for a better way to call this function to prevent trigerring rebuilds all times
+    loadInitialData();
     final user = getIt.isRegistered<User>() ? getIt<User>() : null;
     final version = ref.watch(appVersionProvider).valueOrNull;
     final signedIn =
