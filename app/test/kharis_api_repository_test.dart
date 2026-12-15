@@ -122,6 +122,20 @@ void main() {
     expect(s.artworkUrl, contains('width=512'));
   });
 
+  test('a message without its own artwork shows the host default image '
+      'until the church adds one', () {
+    expect(
+      biggerSermonImage(
+        'https://yash.b-cdn.net/media/images/Kharis_resized_H6Mr63b.jpeg'
+        '?width=256',
+      ),
+      'https://yash.b-cdn.net/media/images/Kharis_resized_H6Mr63b.jpeg'
+      '?width=512',
+    );
+    expect(biggerSermonImage(''), isNull);
+    expect(biggerSermonImage(null), isNull);
+  });
+
   test('a page maps in a background isolate: records and sermons cross the '
       'isolate boundary intact', () async {
     final results = _fixture['results']! as List;
