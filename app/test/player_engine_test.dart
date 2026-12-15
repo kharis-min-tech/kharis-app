@@ -76,6 +76,8 @@ void main() {
   });
 
   group('a stream that drops mid-playback', () {
+    final defaultBackoff = AudioPlayerService.recoveryBackoff;
+
     Future<void> playAt(Duration at) async {
       await service.play(library[1], queue: library);
       await settle();
@@ -108,6 +110,9 @@ void main() {
 
     test('a failed reload pauses (Play shows) and reports; Retry resumes '
         'from where it stopped', () async {
+      // One attempt, so the first failed reload is the last.
+      AudioPlayerService.recoveryBackoff = const [Duration.zero];
+      addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
       await playAt(const Duration(minutes: 3));
 
       // Android's fatal error: ExoPlayer idles while the flag says playing.
@@ -138,6 +143,70 @@ void main() {
         const Duration(minutes: 3),
       );
       expect(service.failure, isNull);
+      expect(native().playing, isTrue);
+    });
+
+    test('a reload that fails is tried again after a pause, and the message '
+        'carries on from where it dropped (a Wi-Fi to mobile handover)', () async {
+      AudioPlayerService.recoveryBackoff = const [
+        Duration.zero,
+        Duration(milliseconds: 20),
+      ];
+      addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+      await playAt(const Duration(minutes: 3));
+
+      platform.failNextLoad = true;
+      native().failStream(idle: true);
+      await settle();
+      expect(service.recovering, isTrue, reason: 'waiting to try again');
+      expect(service.failure, isNull);
+
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(service.recovering, isFalse);
+      expect(service.failure, isNull, reason: 'no banner for a ridden-out drop');
+      expect(
+        platform.allLoads,
+        hasLength(3),
+        reason: 'play, failed reload, reload',
+      );
+      expectNear(native().loads.last.initialPosition, const Duration(minutes: 3));
+      expect(native().playing, isTrue);
+      expectNear(
+        PlaybackHistory(cache).savedPosition(library[1]),
+        const Duration(minutes: 3),
+      );
+    });
+
+    test('Pause while a drop is being recovered calls the recovery off, and '
+        'Play picks up from where it dropped', () async {
+      AudioPlayerService.recoveryBackoff = const [
+        Duration.zero,
+        Duration(milliseconds: 20),
+      ];
+      addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+      await playAt(const Duration(minutes: 3));
+
+      platform.failNextLoad = true;
+      native().failStream(idle: true);
+      await settle();
+      expect(service.recovering, isTrue);
+
+      await service.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(service.recovering, isFalse);
+      expect(
+        platform.allLoads,
+        hasLength(2),
+        reason: 'play, failed reload; none after Pause',
+      );
+      expect(await playingFlag(), isFalse);
+      expect(service.failure, isNull);
+
+      await service.resume();
+      await settle();
+      expectNear(native().loads.last.initialPosition, const Duration(minutes: 3));
       expect(native().playing, isTrue);
     });
 

@@ -341,16 +341,29 @@ class AudioPlayerService {
     unawaited(_recoverFromStreamError(sermon, queue, at));
   }
 
-  /// A dropped stream gets one silent reload of the same message, in the
-  /// same queue, from where it stopped. If that reload fails, or the stream
-  /// drops again before the reload has proven itself, the player is paused
-  /// and the member told; [retry] picks up from the saved position.
+  /// Waits before each silent reload of a dropped stream: the first at once,
+  /// the rest spaced out so a Wi-Fi to mobile handover or a train between
+  /// stations (often 10-60 s) is ridden out instead of reported.
+  @visibleForTesting
+  static List<Duration> recoveryBackoff = const [
+    Duration.zero,
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+  ];
+
+  /// A dropped stream is reloaded silently, in the same queue, from where
+  /// it stopped, retrying on [recoveryBackoff]. If every reload fails, or the
+  /// stream drops again before a reload has proven itself, the player is
+  /// paused and the member told; [retry] picks up from the saved position.
   ///
-  /// While the reload runs, [recovering] is set and the OS controls read as
+  /// While this runs, [recovering] is set and the OS controls read as
   /// buffering, never paused: on Android a paused edge demotes the media
   /// foreground service and drops its wake lock, and promoting it again from
   /// the lock screen is refused on Android 12+. The next blip then stopped
   /// playback for good, minutes after the screen locked.
+  ///
+  /// A member action (play, pause, stop, skip) supersedes the recovery.
   ///
   /// The pause matters on Android: a fatal error idles ExoPlayer while
   /// just_audio still reports `playing`, which left Pause showing over a
@@ -364,18 +377,25 @@ class AudioPlayerService {
       _recoveredFrom = at;
       final token = ++_loadToken;
       _setRecovering(true);
-      final loaded = await _loadSource(
-        queue,
-        token,
-        initialPosition: at,
-        report: false,
-      );
-      if (token != _loadToken) return;
-      if (loaded) {
-        // Cleared only once just_audio says playing again (its play()
-        // raises the flag synchronously), so the OS never sees a pause.
-        if (await _startEngine(token)) _setRecovering(false);
-        return;
+      for (final wait in recoveryBackoff) {
+        if (wait > Duration.zero) {
+          await Future<void>.delayed(wait);
+          if (token != _loadToken) return;
+        }
+        final loaded = await _loadSource(
+          queue,
+          token,
+          initialPosition: at,
+          report: false,
+        );
+        // Superseded: the member's own action owns the player now.
+        if (token != _loadToken) return;
+        if (loaded) {
+          // Cleared only once just_audio says playing again (its play()
+          // raises the flag synchronously), so the OS never sees a pause.
+          if (await _startEngine(token)) _setRecovering(false);
+          return;
+        }
       }
       _setRecovering(false);
     }
@@ -910,7 +930,17 @@ class AudioPlayerService {
   }
 
   /// Pauses playback; position is saved via the [playerStateStream] listener.
-  Future<void> pause() => _player.pause();
+  ///
+  /// A silent recovery in progress is called off: its reload must not start
+  /// the message again behind the member's back. The point the stream
+  /// stopped at is saved, so Play reloads from there.
+  Future<void> pause() async {
+    if (_recovering) {
+      _loadToken++;
+      _setRecovering(false);
+    }
+    await _player.pause();
+  }
 
   /// Resumes after a [pause], reloading first when there is nothing live to
   /// resume (a failed load, or a native player that was released). A message

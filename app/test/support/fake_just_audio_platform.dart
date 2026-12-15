@@ -32,6 +32,10 @@ class FakeJustAudioPlatform extends JustAudioPlatform {
   /// by that one load.
   bool failNextLoad = false;
 
+  /// Every load across every native player: just_audio creates a new one
+  /// after a release, and [FakeAudioPlatformPlayer.loads] only has its own.
+  final List<LoadRequest> allLoads = [];
+
   /// Installs the fake platform and silences the audio_session channel.
   static FakeJustAudioPlatform install() {
     final platform = FakeJustAudioPlatform();
@@ -170,6 +174,7 @@ class FakeAudioPlatformPlayer extends AudioPlayerPlatform {
   Future<LoadResponse> load(LoadRequest request) async {
     final serial = ++_loadSerial;
     loads.add(request);
+    _platform?.allLoads.add(request);
     final source = request.audioSourceMessage;
     // A fresh load starts clean, as the native players do.
     _errorCode = null;
