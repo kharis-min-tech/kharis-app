@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
@@ -14,6 +13,7 @@ import 'package:kharis_app/features/player/data/audio_player_service.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
 import 'package:kharis_app/features/player/presentation/media_mode.dart';
 import 'package:kharis_app/features/player/presentation/message_video_engine.dart';
+import 'package:kharis_app/features/player/presentation/player_explore.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart'
     show startAudioPlayback;
 import 'package:kharis_app/features/player/presentation/widgets/media_mode_toggle.dart';
@@ -177,69 +177,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     final top = viewport.localToGlobal(Offset.zero).dy;
     final compact = bottom < top;
     if (compact != _compact) setState(() => _compact = compact);
-  }
-
-  /// Closes the player and opens Messages filtered by [apply] alone (any
-  /// earlier filter is cleared; the list goes back to page 1).
-  void _exploreMessages(void Function(WidgetRef ref) apply) {
-    ref.read(selectedCategoryProvider.notifier).state = 'All';
-    ref.read(selectedSeriesProvider.notifier).state = null;
-    ref.read(selectedSpeakerProvider.notifier).state = null;
-    ref.read(selectedArchiveYearProvider.notifier).state = null;
-    apply(ref);
-    final router = GoRouter.of(context);
-    Navigator.of(context).pop();
-    router.go('/messages');
-  }
-
-  /// "Explore" tiles for the message on screen: its series, its speaker,
-  /// its topic; each opens Messages filtered to it.
-  List<ExploreTile> _exploreTiles() {
-    final series = _sermon.series?.trim() ?? '';
-    final speaker = _sermon.speaker.trim();
-    final topic = sermonTopic(_sermon);
-    return [
-      if (series.isNotEmpty)
-        (
-          id: 'series',
-          label: 'More from $series',
-          onTap: () => _exploreMessages(
-            (ref) => ref.read(selectedSeriesProvider.notifier).state = series,
-          ),
-        ),
-      if (speaker.isNotEmpty)
-        (
-          id: 'speaker',
-          label: 'More from $speaker',
-          onTap: () => _exploreMessages(
-            (ref) => ref.read(selectedSpeakerProvider.notifier).state = speaker,
-          ),
-        ),
-      if (topic.isNotEmpty && topic != 'All')
-        (
-          id: 'topic',
-          label: topic,
-          onTap: () => _exploreMessages(
-            (ref) => ref.read(selectedCategoryProvider.notifier).state = topic,
-          ),
-        ),
-    ];
-  }
-
-  /// Opens the series or topic a player label names: Messages filtered to
-  /// that series, else to the message's topic. Null when it names neither.
-  VoidCallback? _openCollection(String label) {
-    final series = _sermon.series?.trim() ?? '';
-    if (series.isNotEmpty && label == series) {
-      return () => _exploreMessages(
-        (ref) => ref.read(selectedSeriesProvider.notifier).state = series,
-      );
-    }
-    final topic = sermonTopic(_sermon);
-    if (label.isEmpty || topic.isEmpty || topic == 'All') return null;
-    return () => _exploreMessages(
-      (ref) => ref.read(selectedCategoryProvider.notifier).state = topic,
-    );
   }
 
   @override
@@ -617,7 +554,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final upNext = _upNext();
     final related = ref.watch(relatedMessagesProvider(_sermon));
-    final explore = _exploreTiles();
+    final explore = PlayerExplore(context: context, ref: ref, sermon: _sermon);
+    final exploreTiles = explore.tiles();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -702,7 +640,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                         PlayerHeader(
                                           sermon: _sermon,
                                           downloadable: _audioTwin() ?? _sermon,
-                                          openCollection: _openCollection,
+                                          openCollection: explore.collection,
                                         ),
                                         const SizedBox(height: KSpace.x3),
                                         MediaModeToggle(
@@ -747,19 +685,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                 child: PlayerDiscoveryPanel(
                                   child: AboutMessageCard(
                                     sermon: _sermon,
-                                    onSeries:
-                                        (_sermon.series?.trim() ?? '').isEmpty
-                                        ? null
-                                        : () => _exploreMessages(
-                                            (ref) =>
-                                                ref
-                                                    .read(
-                                                      selectedSeriesProvider
-                                                          .notifier,
-                                                    )
-                                                    .state = _sermon.series!
-                                                    .trim(),
-                                          ),
+                                    onSeries: explore.series(),
                                   ),
                                 ),
                               ),
@@ -771,15 +697,18 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                     sermons: related,
                                     onOpen: (target) =>
                                         _openRelated(target, related),
-                                    onSeeAll: () => _exploreMessages((_) {}),
+                                    onSeeAll: () =>
+                                        explore.openMessages((_) {}),
                                   ),
                                 ),
                               ),
-                            if (explore.isNotEmpty)
+                            if (exploreTiles.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: KSpace.xl),
                                 child: PlayerDiscoveryPanel(
-                                  child: ExploreMessagesRow(tiles: explore),
+                                  child: ExploreMessagesRow(
+                                    tiles: exploreTiles,
+                                  ),
                                 ),
                               ),
                             if (upNext != null)
