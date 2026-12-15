@@ -1,12 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
-import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:just_audio/just_audio.dart' show ProcessingState;
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
@@ -16,26 +14,26 @@ import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_shee
     show NoteTimelineBinding;
 import 'package:kharis_app/features/player/data/audio_player_service.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
-import 'package:kharis_app/features/player/data/time_skip.dart';
 import 'package:kharis_app/features/player/presentation/media_mode.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart'
     show startAudioPlayback;
-import 'package:kharis_app/features/player/presentation/widgets/download_button.dart';
-import 'package:kharis_app/features/player/presentation/widgets/like_button.dart';
 import 'package:kharis_app/features/player/presentation/widgets/media_mode_toggle.dart';
+import 'package:kharis_app/features/player/presentation/widgets/compact_player_bar.dart';
 import 'package:kharis_app/features/player/presentation/widgets/playback_error_banner.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_discovery.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_grab_handle.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_header.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_video_surface.dart';
 import 'package:kharis_app/features/player/presentation/widgets/seek_bar.dart';
-import 'package:kharis_app/features/player/presentation/widgets/youtube_web_embed.dart';
+import 'package:kharis_app/features/player/presentation/widgets/video_error_banner.dart';
+import 'package:kharis_app/features/player/presentation/widgets/video_transport.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/providers/sound_focus_provider.dart';
-import 'package:kharis_app/shared/widgets/artwork_image.dart';
 import 'package:kharis_app/ui/components/components.dart';
 import 'package:kharis_app/ui/components/k_layout.dart' show kClear;
 
@@ -128,9 +126,6 @@ class MediaPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<MediaPlayerScreen> createState() => _MediaPlayerScreenState();
 }
 
-/// Why the video engine is showing its error banner.
-enum _VideoProblem { notEmbeddable, unavailable, failed, stalled, stopped }
-
 class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   late MediaMode _mode;
 
@@ -176,7 +171,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   /// Whether the video has played at all since the engine started, which
   /// decides the watchdog's limit and message.
   bool _videoPlayed = false;
-  _VideoProblem? _videoProblem;
+  VideoProblem? _videoProblem;
 
   /// Position handed to the web iframe embed, which takes it as a URL
   /// parameter rather than a controller call.
@@ -255,17 +250,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     ];
   }
 
-  /// Taps on the series or topic named under the title.
-  final TapGestureRecognizer _extraRecognizer = TapGestureRecognizer();
-
-  /// [_extraRecognizer] aimed at [label]'s messages; null when it names
-  /// nothing to open.
-  TapGestureRecognizer? _extraTap(String label) {
-    final open = _openCollection(label);
-    if (open == null) return null;
-    return _extraRecognizer..onTap = open;
-  }
-
   /// Opens the series or topic a player label names: Messages filtered to
   /// that series, else to the message's topic. Null when it names neither.
   VoidCallback? _openCollection(String label) {
@@ -333,7 +317,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     scheduleMicrotask(() => focus.release(owner));
     _scroll.dispose();
     _lifecycle.dispose();
-    _extraRecognizer.dispose();
     super.dispose();
   }
 
@@ -470,8 +453,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
         if (!mounted || _videoProblem != null) return;
         setState(
           () => _videoProblem = played
-              ? _VideoProblem.stopped
-              : _VideoProblem.stalled,
+              ? VideoProblem.stopped
+              : VideoProblem.stalled,
         );
       },
     );
@@ -536,10 +519,10 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       final problem = switch (value.error) {
         YoutubeError.notEmbeddable ||
         YoutubeError.sameAsNotEmbeddable ||
-        YoutubeError.sameAsNotEmbeddable2 => _VideoProblem.notEmbeddable,
+        YoutubeError.sameAsNotEmbeddable2 => VideoProblem.notEmbeddable,
         YoutubeError.videoNotFound ||
-        YoutubeError.cannotFindVideo => _VideoProblem.unavailable,
-        _ => _VideoProblem.failed,
+        YoutubeError.cannotFindVideo => VideoProblem.unavailable,
+        _ => VideoProblem.failed,
       };
       if (mounted && _videoProblem != problem) {
         setState(() => _videoProblem = problem);
@@ -979,7 +962,11 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                         KSpace.gutter,
                         0,
                       ),
-                      child: _buildVideoSurface(context),
+                      child: PlayerVideoSurface(
+                        videoId: _sermon.videoId!,
+                        controller: _youtubeController,
+                        webStartSeconds: _webStartSeconds,
+                      ),
                     ),
                 ],
               ),
@@ -1023,10 +1010,14 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                           CrossAxisAlignment.stretch,
                                       children: [
                                         if (!isVideo) ...[
-                                          _buildArtwork(),
+                                          PlayerArtwork(sermon: _sermon),
                                           const SizedBox(height: KSpace.gutter),
                                         ],
-                                        _buildInfo(context),
+                                        PlayerHeader(
+                                          sermon: _sermon,
+                                          downloadable: _audioTwin() ?? _sermon,
+                                          openCollection: _openCollection,
+                                        ),
                                         const SizedBox(height: KSpace.x3),
                                         MediaModeToggle(
                                           sermon: isVideo
@@ -1135,7 +1126,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                             duration: MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
                                 : KMotion.fast,
-                            child: _CompactPlayerBar(
+                            child: CompactPlayerBar(
                               sermon: _sermon,
                               onTap: _scrollToTop,
                             ),
@@ -1149,50 +1140,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildVideoSurface(BuildContext context) {
-    final Widget player;
-    if (kIsWeb) {
-      // Keyed on the start position: a timestamp seek bumps
-      // _webStartSeconds, and the fresh key rebuilds the iframe at that
-      // moment — the embed has no JS bridge to seek in place.
-      player = YoutubeWebEmbed(
-        key: ValueKey('yt-web-${_sermon.videoId}-$_webStartSeconds'),
-        videoId: _sermon.videoId!,
-        startSeconds: _webStartSeconds,
-      );
-    } else if (_youtubeController != null) {
-      player = YoutubePlayer(
-        key: ValueKey('yt-${_sermon.videoId}'),
-        controller: _youtubeController!,
-      );
-    } else {
-      // debugDisableVideoEngine: chrome renders, no engine runs.
-      player = ColoredBox(color: context.k.ink);
-    }
-    // The embed is a NATIVE platform view (WebView). Android composites those
-    // outside the Flutter layer, so neither ClipRRect nor
-    // Clip.antiAliasWithSaveLayer rounds it - verified on device, the corners
-    // stayed hard, which is what made the video read as "slapped on" beside
-    // the rounded artwork (tester feedback).
-    // So the rounding is painted ON TOP instead: four corner slivers in the
-    // page colour behind the video, over the video.
-    // Flat, like _buildArtwork: no glow under the frame.
-    final pageColor = context.k.bg;
-    return Stack(
-      children: [
-        AspectRatio(aspectRatio: 16 / 9, child: player),
-        // Never steal taps from the player controls underneath.
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: KCornerMask(radius: KRadius.card, color: pageColor),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -1222,7 +1169,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     final problem = _videoProblem;
     final banner = problem == null
         ? null
-        : _VideoErrorBanner(
+        : VideoErrorBanner(
             problem: problem,
             onListen: _audioTwin() == null
                 ? null
@@ -1244,7 +1191,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?banner,
-        _VideoTransport(
+        VideoTransport(
           controller: controller,
           queue: queue,
           speed: speed,
@@ -1260,335 +1207,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           onOpen: _openInVideoMode,
         ),
       ],
-    );
-  }
-
-  /// The series or topic as an overline (a tap opens its messages), the
-  /// title with the save actions beside it, then who preached it.
-  Widget _buildInfo(BuildContext context) {
-    final k = context.k;
-    final label = (_sermon.series ?? _sermon.category ?? '').trim();
-    final overline = (label.isEmpty ? 'Now playing' : label).toUpperCase();
-    final open = _openCollection(label);
-    final speaker = _sermon.speaker.trim();
-    // The overline already names the series, so the topic trails the speaker.
-    final extra = (_sermon.category ?? _sermon.series ?? '').trim();
-    final hasExtra = extra.isNotEmpty && extra != speaker;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          button: open != null,
-          label: open == null ? null : 'Open $label',
-          excludeSemantics: open != null,
-          child: GestureDetector(
-            key: const Key('player-header-collection'),
-            onTap: open,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
-              child: Text(
-                overline,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: KharisText.overline.copyWith(color: k.muted),
-              ),
-            ),
-          ),
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                _sermon.title,
-                style: KharisText.headline.copyWith(color: k.text),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: KSpace.md),
-            DownloadButton(sermon: _audioTwin() ?? _sermon),
-            LikeButton(sermon: _sermon),
-          ],
-        ),
-        if (speaker.isNotEmpty || hasExtra)
-          // One line: the speaker, then the series or topic.
-          Text.rich(
-            TextSpan(
-              children: [
-                if (speaker.isNotEmpty) TextSpan(text: speaker),
-                if (speaker.isNotEmpty && hasExtra) const TextSpan(text: ' · '),
-                if (hasExtra)
-                  TextSpan(text: extra, recognizer: _extraTap(extra)),
-              ],
-            ),
-            style: KharisText.meta.copyWith(color: k.muted),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-      ],
-    );
-  }
-
-  /// Square, as wide as the page allows, but never so tall that it pushes
-  /// the transport off a short or wide screen.
-  Widget _buildArtwork() {
-    final side = MediaQuery.sizeOf(context).height * _artworkMaxHeightFraction;
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: side),
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: ArtworkImage(
-            url: _sermon.artworkUrl,
-            gradientIndex: _sermon.artworkColor ?? 0,
-            radius: KRadius.card,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The most of the screen's height the artwork may take.
-  static const double _artworkMaxHeightFraction = 0.45;
-}
-
-// ── Video error ───────────────────────────────────────────────────────────────
-
-/// Why the video will not play, with the two ways forward: hear the same
-/// message instead, or watch it in the YouTube app.
-class _VideoErrorBanner extends StatelessWidget {
-  const _VideoErrorBanner({
-    required this.problem,
-    required this.onRetry,
-    this.onListen,
-  });
-
-  final _VideoProblem problem;
-
-  /// Tries the video again in the app (it never leaves for YouTube).
-  final VoidCallback onRetry;
-  final VoidCallback? onListen;
-
-  String get _message => switch (problem) {
-    _VideoProblem.notEmbeddable =>
-      'This video can\u2019t be played inside the app.',
-    _VideoProblem.unavailable => 'This video is no longer on YouTube.',
-    _VideoProblem.failed => 'This video couldn\u2019t be played.',
-    _VideoProblem.stalled => 'This video is taking too long to start.',
-    _VideoProblem.stopped => 'This video stopped loading.',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KSpace.x3),
-      child: KErrorBanner(
-        message: _message,
-        actions: [
-          if (onListen != null)
-            KBannerAction(label: 'Listen instead', onPressed: onListen),
-          KBannerAction(label: 'Try again', onPressed: onRetry),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Video transport ───────────────────────────────────────────────────────────
-
-/// Seek bar + transport row bound to the YouTube engine.
-///
-/// Position comes from the controller's own [YoutubePlayerController
-/// .videoStateStream] — the package's existing update channel, mirroring how
-/// audio leans on just_audio's streams; no polling timer is added.
-class _VideoTransport extends StatelessWidget {
-  const _VideoTransport({
-    required this.controller,
-    required this.queue,
-    required this.speed,
-    required this.repeatOn,
-    required this.pins,
-    required this.onSetSpeed,
-    required this.onToggleRepeat,
-    required this.onRestart,
-    required this.onOpen,
-  });
-
-  final YoutubePlayerController controller;
-  final PlaybackQueue queue;
-  final double speed;
-  final bool repeatOn;
-
-  /// Note pins, already on the video timeline.
-  final List<Duration> pins;
-  final ValueChanged<double> onSetSpeed;
-  final VoidCallback onToggleRepeat;
-  final VoidCallback onRestart;
-  final ValueChanged<Sermon> onOpen;
-
-  void _seek(Duration target) {
-    unawaited(
-      controller.seekTo(
-        seconds: target.inMilliseconds / 1000,
-        allowSeekAhead: true,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<YoutubePlayerValue>(
-      stream: controller.stream,
-      initialData: controller.value,
-      builder: (context, valueSnapshot) {
-        final value = valueSnapshot.data ?? controller.value;
-        final state = value.playerState;
-        final duration = value.metaData.duration;
-
-        return StreamBuilder<YoutubeVideoState>(
-          stream: controller.videoStateStream,
-          builder: (context, stateSnapshot) {
-            final position = stateSnapshot.data?.position ?? Duration.zero;
-            final skips = queueSkips(
-              queue: queue,
-              position: position,
-              onRestart: onRestart,
-              onPrevious: () => onOpen(queue.previous!),
-              onNext: () => onOpen(queue.next!),
-            );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SeekBar(
-                  position: position,
-                  duration: duration,
-                  onSeek: _seek,
-                  pins: pins,
-                  seed:
-                      queue.items.elementAtOrNull(queue.index)?.id.hashCode ??
-                      0,
-                ),
-                const SizedBox(height: KSpace.x3),
-                PlayerControls(
-                  transport: TransportBinding(
-                    isPlaying: state == PlayerState.playing,
-                    // unStarted is NOT buffering: an embed that never starts
-                    // is the watchdog's job, not an endless spinner.
-                    isBuffering: state == PlayerState.buffering,
-                    speed: speed,
-                    repeatOn: repeatOn,
-                    onPlay: controller.playVideo,
-                    onPause: controller.pauseVideo,
-                    onSetSpeed: onSetSpeed,
-                    onToggleRepeat: onToggleRepeat,
-                    onPrevious: skips.previous,
-                    onNext: skips.next,
-                    onSeekBy: (offset) =>
-                        _seek(TimeSkip.target(position, offset, duration)),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-/// The player's top bar once the transport has scrolled away (audio): the
-/// message and who preached it, play/pause, and a thin progress line.
-/// Tapping it returns to the full player.
-class _CompactPlayerBar extends ConsumerWidget {
-  const _CompactPlayerBar({required this.sermon, required this.onTap});
-
-  final Sermon sermon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final k = context.k;
-    final service = ref.read(audioPlayerServiceProvider);
-    final state = ref.watch(playerStateProvider).valueOrNull;
-    // Idle counts as stopped: see PlayerControls.
-    final playing =
-        (state?.playing ?? false) &&
-        state?.processingState != ProcessingState.completed &&
-        state?.processingState != ProcessingState.idle;
-    final position = ref.watch(positionProvider).valueOrNull ?? Duration.zero;
-    final duration = ref.watch(durationProvider).valueOrNull ?? Duration.zero;
-    final progress = duration.inMilliseconds <= 0
-        ? 0.0
-        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
-    return Material(
-      key: const Key('player-compact-bar'),
-      color: k.surface,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KSpace.gutter,
-                KSpace.md,
-                KSpace.md,
-                KSpace.md,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          sermon.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: KharisText.itemTitle.copyWith(color: k.text),
-                        ),
-                        if (sermon.speaker.trim().isNotEmpty)
-                          Text(
-                            sermon.speaker,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: KharisText.meta.copyWith(color: k.muted),
-                          ),
-                      ],
-                    ),
-                  ),
-                  KIconButton(
-                    key: const Key('player-compact-play'),
-                    icon: playing ? KIcons.pause : KIcons.play,
-                    label: playing ? 'Pause' : 'Play',
-                    onPressed: () =>
-                        unawaited(playing ? service.pause() : service.resume()),
-                  ),
-                ],
-              ),
-            ),
-            ColoredBox(
-              color: k.surface2,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: progress,
-                  child: ColoredBox(
-                    color: k.primary,
-                    child: const SizedBox(height: KSize.tabUnderline),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
