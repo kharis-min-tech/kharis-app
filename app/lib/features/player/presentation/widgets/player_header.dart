@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 
@@ -7,19 +9,26 @@ import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/widgets/artwork_image.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
-/// The message's artwork: square, as wide as the page allows, but never so
-/// tall that it pushes the transport off a short or wide screen.
+/// The message's artwork: square and centred, sized so the controls and the
+/// top of the About card below still fit on the first screen.
 class PlayerArtwork extends StatelessWidget {
   const PlayerArtwork({super.key, required this.sermon});
 
   final Sermon sermon;
 
+  /// The most of the screen's width the artwork may take.
+  static const double maxWidthFraction = 0.7;
+
   /// The most of the screen's height the artwork may take.
-  static const double maxHeightFraction = 0.45;
+  static const double maxHeightFraction = 0.32;
 
   @override
   Widget build(BuildContext context) {
-    final side = MediaQuery.sizeOf(context).height * maxHeightFraction;
+    final screen = MediaQuery.sizeOf(context);
+    final side = math.min(
+      screen.width * maxWidthFraction,
+      screen.height * maxHeightFraction,
+    );
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: side),

@@ -1,6 +1,8 @@
 // The full player and its sheets at the 390 design width, in light and dark,
 // at 100% and 130% text size: nothing overflows, the player has no back
 // button (a grab handle closes it), and the transport meets the touch target.
+import 'dart:math' as math;
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:kharis_app/features/player/presentation/widgets/download_button.
 import 'package:kharis_app/features/player/presentation/widgets/media_mode_toggle.dart';
 import 'package:kharis_app/features/player/presentation/widgets/playback_error_banner.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_header.dart';
 import 'package:kharis_app/features/player/presentation/widgets/seek_bar.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
 import 'package:kharis_app/features/playlists/data/playlist_repository.dart';
@@ -424,7 +427,15 @@ void main() {
     );
     final size = tester.getSize(art.first);
     expect(size.width, size.height);
-    expect(size.width, KSize.designWidth - KSpace.gutter * 2);
+    // At most 70% of the width and 32% of the height, so the controls and
+    // the top of the About card below fit on the first screen.
+    expect(
+      size.width,
+      math.min(
+        KSize.designWidth * PlayerArtwork.maxWidthFraction,
+        844 * PlayerArtwork.maxHeightFraction,
+      ),
+    );
     expect(
       tester.widget<ClipRRect>(art.first).borderRadius,
       BorderRadius.circular(KRadius.card),
