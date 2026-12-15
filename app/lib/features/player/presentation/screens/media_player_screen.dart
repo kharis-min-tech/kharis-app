@@ -640,18 +640,17 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                         sermon: _sermon,
                                         downloadable: _audioTwin() ?? _sermon,
                                         openCollection: explore.collection,
-                                      ),
-                                      const SizedBox(height: KSpace.x3),
-                                      MediaModeToggle(
-                                        sermon: isVideo
-                                            ? _sermon.copyWith(
-                                                audioUrl:
-                                                    _audioTwin()?.audioUrl,
-                                              )
-                                            : _sermon,
-                                        activeMode: _mode,
-                                        onSelect: (mode) =>
-                                            unawaited(_switchMode(mode)),
+                                        action: MediaModeToggle(
+                                          sermon: isVideo
+                                              ? _sermon.copyWith(
+                                                  audioUrl:
+                                                      _audioTwin()?.audioUrl,
+                                                )
+                                              : _sermon,
+                                          activeMode: _mode,
+                                          onSelect: (mode) =>
+                                              unawaited(_switchMode(mode)),
+                                        ),
                                       ),
                                       const SizedBox(height: KSpace.x3),
                                       if (isVideo)

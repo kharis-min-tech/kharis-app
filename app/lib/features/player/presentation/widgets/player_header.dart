@@ -54,9 +54,14 @@ class PlayerHeader extends StatefulWidget {
     required this.sermon,
     required this.downloadable,
     required this.openCollection,
+    this.action,
   });
 
   final Sermon sermon;
+
+  /// Sits at the end of the speaker line: the switch to the message's other
+  /// medium (Watch or Listen).
+  final Widget? action;
 
   /// What Download saves: the message's audio recording when it has one.
   final Sermon downloadable;
@@ -116,20 +121,34 @@ class _PlayerHeaderState extends State<PlayerHeader> {
             LikeButton(sermon: sermon),
           ],
         ),
-        if (speaker.isNotEmpty || hasExtra)
-          // One line: the speaker, then the series or topic.
-          Text.rich(
-            TextSpan(
+        if (speaker.isNotEmpty || hasExtra || widget.action != null)
+          Padding(
+            padding: const EdgeInsets.only(top: KSpace.xs),
+            child: Row(
               children: [
-                if (speaker.isNotEmpty) TextSpan(text: speaker),
-                if (speaker.isNotEmpty && hasExtra) const TextSpan(text: ' · '),
-                if (hasExtra)
-                  TextSpan(text: extra, recognizer: _extraTap(extra)),
+                Expanded(
+                  // One line: the speaker, then the series or topic.
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (speaker.isNotEmpty) TextSpan(text: speaker),
+                        if (speaker.isNotEmpty && hasExtra)
+                          const TextSpan(text: ' · '),
+                        if (hasExtra)
+                          TextSpan(text: extra, recognizer: _extraTap(extra)),
+                      ],
+                    ),
+                    style: KharisText.meta.copyWith(color: k.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (widget.action != null) ...[
+                  const SizedBox(width: KSpace.md),
+                  widget.action!,
+                ],
               ],
             ),
-            style: KharisText.meta.copyWith(color: k.muted),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
       ],
     );

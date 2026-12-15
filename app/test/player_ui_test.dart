@@ -294,7 +294,7 @@ void main() {
       audio.positionValue = const Duration(minutes: 2);
       await open(tester, MediaMode.audio);
 
-      await tapChip(tester, 'Video');
+      await tapChip(tester, 'Watch');
 
       expect(MediaPlayerScreen.debugLastVideoStart, const Duration(minutes: 2));
       expect(audio.stopCalls, 1, reason: 'audio fully released for video');
@@ -307,7 +307,7 @@ void main() {
       videoPositions.add(const Duration(minutes: 5, seconds: 15));
       await tester.pump();
 
-      await tapChip(tester, 'Audio');
+      await tapChip(tester, 'Listen');
 
       final call = audio.calls.last;
       expect(call.sermon.id, both.id);
@@ -371,7 +371,7 @@ void main() {
         audio.positionValue = const Duration(minutes: 10);
         await open(tester, MediaMode.audio, sermon: service);
 
-        await tapChip(tester, 'Video');
+        await tapChip(tester, 'Watch');
 
         expect(
           MediaPlayerScreen.debugLastVideoStart,
@@ -384,7 +384,7 @@ void main() {
         videoPositions.add(const Duration(minutes: 30));
         await tester.pump();
 
-        await tapChip(tester, 'Audio');
+        await tapChip(tester, 'Listen');
 
         expect(
           audio.calls.last.startAt,
@@ -465,11 +465,11 @@ void main() {
       await open(tester, MediaMode.video);
       expect(audio.stopCalls, 1);
 
-      await tapChip(tester, 'Audio');
+      await tapChip(tester, 'Listen');
       expect(audio.calls, hasLength(1), reason: 'audio load in flight');
       MediaPlayerScreen.debugLastVideoStart = null;
 
-      await tapChip(tester, 'Video');
+      await tapChip(tester, 'Watch');
 
       expect(audio.stopCalls, 2, reason: 'switched back to video');
       expect(MediaPlayerScreen.debugLastVideoStart, isNotNull);
@@ -497,7 +497,7 @@ void main() {
         );
         await tester.pump();
 
-        await tapChip(tester, 'Audio');
+        await tapChip(tester, 'Listen');
 
         final call = audio.calls.last;
         expect(call.sermon.id, 's2');
@@ -507,8 +507,8 @@ void main() {
 
         // Back to video and audio again: the video-only entry survived the
         // audio engine's filtered queue.
-        await tapChip(tester, 'Video');
-        await tapChip(tester, 'Audio');
+        await tapChip(tester, 'Watch');
+        await tapChip(tester, 'Listen');
         expect(audio.calls.last.queue?.map((s) => s.id), [
           's1',
           's2',
@@ -579,7 +579,7 @@ void main() {
         );
         await tester.pump();
         MediaPlayerScreen.debugLastVideoStart = null;
-        await tapChip(tester, 'Video');
+        await tapChip(tester, 'Watch');
         expect(
           MediaPlayerScreen.debugLastVideoStart,
           const Duration(minutes: 5, seconds: 15),
