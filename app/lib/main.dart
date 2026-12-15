@@ -178,6 +178,8 @@ class KharisApp extends ConsumerWidget {
     ref.watch(anonymousSignInProvider);
     // One sound at a time: message audio yields to any other player.
     ref.watch(audioSoundFocusProvider);
+    // Continue listening / History pick up artwork added after a play.
+    ref.watch(playbackSnapshotRefreshProvider);
     return ScreenUtilInit(
       designSize: const Size(375, 812),
       builder: (BuildContext context, child) => MaterialApp.router(

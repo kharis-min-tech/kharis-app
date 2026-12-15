@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:kharis_app/core/services/cache_service.dart';
@@ -241,6 +243,34 @@ class PlaybackHistory {
       'durationSeconds': duration.inSeconds,
     };
     _cache.cachePreference(snapshotsKey, snapshots);
+  }
+
+  /// Brings the snapshots up to date with [catalogue]. A snapshot is the
+  /// message as it was when last played, and the church often adds artwork
+  /// days after uploading (a new message goes up with the host's default
+  /// image). Without this, Continue listening and History kept the old
+  /// image for that message until it was played again. A length a player
+  /// learned is kept when the catalogue has none.
+  void refreshSnapshots(Iterable<Sermon> catalogue) {
+    final snapshots = _rawSnapshots();
+    if (snapshots.isEmpty) return;
+    final byId = {for (final s in catalogue) s.id: s};
+    var changed = false;
+    for (var i = 0; i < snapshots.length; i++) {
+      final live = byId[snapshots[i]['id']];
+      if (live == null) continue;
+      final json = live.toJson();
+      final known = snapshots[i]['durationSeconds'];
+      if (json['durationSeconds'] == null && known != null) {
+        json['durationSeconds'] = known;
+      }
+      if (jsonEncode(json) == jsonEncode(snapshots[i])) continue;
+      snapshots[i] = json;
+      changed = true;
+    }
+    if (!changed) return;
+    _cache.cachePreference(snapshotsKey, snapshots);
+    changes.value++;
   }
 
   /// Moves [sermon]'s snapshot to the front of [snapshots] and persists them.

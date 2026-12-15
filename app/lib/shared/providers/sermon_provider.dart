@@ -582,6 +582,17 @@ final sermonLibraryProvider =
       ),
     );
 
+/// Keeps the playback snapshots behind Continue listening and History in
+/// step with the library, so artwork added upstream after a message was
+/// played shows up there. Kept alive by the app root.
+final playbackSnapshotRefreshProvider = Provider<void>((ref) {
+  ref.listen<AsyncValue<List<Sermon>>>(sermonsProvider, (_, next) {
+    final sermons = next.valueOrNull;
+    if (sermons == null || sermons.isEmpty) return;
+    ref.read(playbackHistoryProvider).refreshSnapshots(sermons);
+  }, fireImmediately: true);
+});
+
 /// The member library: hand-added CMS sermons layered over the public API
 /// archive, newest source first.
 ///
