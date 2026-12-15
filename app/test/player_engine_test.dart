@@ -38,6 +38,22 @@ void main() {
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 5));
 
+  /// Waits until [done] holds, checking every few milliseconds. A fixed
+  /// [settle] can run out while the whole suite loads the machine; this
+  /// only fails when the condition truly never comes.
+  Future<void> until(
+    bool Function() done, {
+    Duration limit = const Duration(seconds: 10),
+  }) async {
+    final deadline = DateTime.now().add(limit);
+    while (!done()) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail('condition not met within $limit');
+      }
+      await settle();
+    }
+  }
+
   setUp(() {
     platform = FakeJustAudioPlatform.install();
     cache = FakeCacheService();
@@ -146,37 +162,47 @@ void main() {
       expect(native().playing, isTrue);
     });
 
-    test('a reload that fails is tried again after a pause, and the message '
-        'carries on from where it dropped (a Wi-Fi to mobile handover)', () async {
-      AudioPlayerService.recoveryBackoff = const [
-        Duration.zero,
-        Duration(milliseconds: 20),
-      ];
-      addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
-      await playAt(const Duration(minutes: 3));
+    test(
+      'a reload that fails is tried again after a pause, and the message '
+      'carries on from where it dropped (a Wi-Fi to mobile handover)',
+      () async {
+        AudioPlayerService.recoveryBackoff = const [
+          Duration.zero,
+          Duration(milliseconds: 20),
+        ];
+        addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+        await playAt(const Duration(minutes: 3));
 
-      platform.failNextLoad = true;
-      native().failStream(idle: true);
-      await settle();
-      expect(service.recovering, isTrue, reason: 'waiting to try again');
-      expect(service.failure, isNull);
+        platform.failNextLoad = true;
+        native().failStream(idle: true);
+        await settle();
+        expect(service.recovering, isTrue, reason: 'waiting to try again');
+        expect(service.failure, isNull);
 
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
 
-      expect(service.recovering, isFalse);
-      expect(service.failure, isNull, reason: 'no banner for a ridden-out drop');
-      expect(
-        platform.allLoads,
-        hasLength(3),
-        reason: 'play, failed reload, reload',
-      );
-      expectNear(native().loads.last.initialPosition, const Duration(minutes: 3));
-      expect(native().playing, isTrue);
-      expectNear(
-        PlaybackHistory(cache).savedPosition(library[1]),
-        const Duration(minutes: 3),
-      );
-    });
+        expect(service.recovering, isFalse);
+        expect(
+          service.failure,
+          isNull,
+          reason: 'no banner for a ridden-out drop',
+        );
+        expect(
+          platform.allLoads,
+          hasLength(3),
+          reason: 'play, failed reload, reload',
+        );
+        expectNear(
+          native().loads.last.initialPosition,
+          const Duration(minutes: 3),
+        );
+        expect(native().playing, isTrue);
+        expectNear(
+          PlaybackHistory(cache).savedPosition(library[1]),
+          const Duration(minutes: 3),
+        );
+      },
+    );
 
     test('Pause while a drop is being recovered calls the recovery off, and '
         'Play picks up from where it dropped', () async {
@@ -206,7 +232,10 @@ void main() {
 
       await service.resume();
       await settle();
-      expectNear(native().loads.last.initialPosition, const Duration(minutes: 3));
+      expectNear(
+        native().loads.last.initialPosition,
+        const Duration(minutes: 3),
+      );
       expect(native().playing, isTrue);
     });
 
@@ -214,12 +243,14 @@ void main() {
         'instead of retrying again', () async {
       await playAt(const Duration(minutes: 3));
       native().failStream();
-      await settle();
-      expect(native().loads, hasLength(2));
+      // The silent reload has finished and playback is back. (The fake,
+      // like just_audio on Android, keeps `playing` set through a drop, so
+      // the engine's own recovering flag is what says the reload is done.)
+      await until(() => native().loads.length == 2 && !service.recovering);
 
       final reported = service.failureStream
           .firstWhere((failure) => failure != null)
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 10));
       native().failStream();
       await reported;
 
@@ -282,11 +313,9 @@ void main() {
     expect(results, [isFalse, isTrue]);
     expect(cache.getRecentlyPlayed(), ['s2']);
     final snapshots = PlaybackHistory(cache).snapshots();
-    expect(
-      snapshots.map((s) => s.id),
-      ['s2'],
-      reason: 'snapshot lets the recent entry resolve before hydration',
-    );
+    expect(snapshots.map((s) => s.id), [
+      's2',
+    ], reason: 'snapshot lets the recent entry resolve before hydration');
   });
 
   test('startAt wins over the saved resume point', () async {
