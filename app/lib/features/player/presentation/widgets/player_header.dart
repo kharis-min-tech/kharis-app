@@ -45,8 +45,9 @@ class PlayerArtwork extends StatelessWidget {
   }
 }
 
-/// The series or topic as an overline (a tap opens its messages), the title
-/// with the save actions beside it, then who preached it.
+/// The title with the save actions beside it, then who preached it and the
+/// series or topic (a tap opens its messages). The series also names the
+/// player's top bar ([PlayerTopBar]).
 class PlayerHeader extends StatefulWidget {
   const PlayerHeader({
     super.key,
@@ -90,11 +91,8 @@ class _PlayerHeaderState extends State<PlayerHeader> {
   Widget build(BuildContext context) {
     final k = context.k;
     final sermon = widget.sermon;
-    final label = (sermon.series ?? sermon.category ?? '').trim();
-    final overline = (label.isEmpty ? 'Now playing' : label).toUpperCase();
-    final open = widget.openCollection(label);
     final speaker = sermon.speaker.trim();
-    // The overline already names the series, so the topic trails the speaker.
+    // The top bar already names the series, so the topic trails the speaker.
     final extra = (sermon.category ?? sermon.series ?? '').trim();
     final hasExtra = extra.isNotEmpty && extra != speaker;
 
@@ -102,25 +100,6 @@ class _PlayerHeaderState extends State<PlayerHeader> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          button: open != null,
-          label: open == null ? null : 'Open $label',
-          excludeSemantics: open != null,
-          child: GestureDetector(
-            key: const Key('player-header-collection'),
-            onTap: open,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: KSpace.xs),
-              child: Text(
-                overline,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: KharisText.overline.copyWith(color: k.muted),
-              ),
-            ),
-          ),
-        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -22,8 +22,8 @@ import 'package:kharis_app/features/player/presentation/widgets/playback_error_b
 import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_discovery.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
-import 'package:kharis_app/features/player/presentation/widgets/player_grab_handle.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_header.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_top_bar.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_video_surface.dart';
 import 'package:kharis_app/features/player/presentation/widgets/seek_bar.dart';
 import 'package:kharis_app/features/player/presentation/widgets/video_error_banner.dart';
@@ -571,9 +571,11 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
               bottom: false,
               child: Column(
                 children: [
-                  // No back button: the handle shows the player closes with
-                  // a swipe down, like a sheet.
-                  PlayerGrabHandle(onClose: () => Navigator.of(context).pop()),
+                  PlayerTopBar(
+                    onClose: () => Navigator.of(context).pop(),
+                    sermon: _sermon,
+                    openCollection: explore.collection,
+                  ),
                   // The video stays pinned outside the scrollable so a
                   // swipe on the picture never scrolls the page out from
                   // under playback (tester feedback); everything below

@@ -1,6 +1,6 @@
 // The full player and its sheets at the 390 design width, in light and dark,
-// at 100% and 130% text size: nothing overflows, the player has no back
-// button (a grab handle closes it), and the transport meets the touch target.
+// at 100% and 130% text size: nothing overflows, the player closes from a
+// visible ⌄ (no back arrow), and the transport meets the touch target.
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -275,33 +275,39 @@ void main() {
       expect(find.byType(MediaPlayerScreen), findsOneWidget);
     }
 
-    testWidgets('there is no back button; the grab handle is a "Close '
-        'player" button at least 44 tall', (tester) async {
+    testWidgets('a visible Close (⌄) closes it: no back arrow, a "Close '
+        'player" button at least 44 square', (tester) async {
       final semantics = tester.ensureSemantics();
       await open(tester);
 
       expect(find.byType(BackButton), findsNothing);
+      final close = find.byKey(const Key('player-close'));
       expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w is KIcon &&
-              (w.asset == KIcons.chevronLeft || w.asset == KIcons.chevronDown),
+        find.descendant(
+          of: close,
+          matching: find.byWidgetPredicate(
+            (w) => w is KIcon && w.asset == KIcons.chevronDown,
+          ),
         ),
-        findsNothing,
+        findsOneWidget,
       );
-      final handle = find.byKey(const Key('player-grab-handle'));
-      expect(
-        tester.getSize(handle).height,
-        greaterThanOrEqualTo(KSize.touchMin),
-      );
+      final size = tester.getSize(close);
+      expect(size.height, greaterThanOrEqualTo(KSize.touchMin));
+      expect(size.width, greaterThanOrEqualTo(KSize.touchMin));
       expect(
         tester.getSemantics(find.bySemanticsLabel('Close player')),
         matchesSemantics(
           label: 'Close player',
           isButton: true,
           hasTapAction: true,
+          hasEnabledState: true,
+          isEnabled: true,
         ),
       );
+
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaPlayerScreen), findsNothing);
       semantics.dispose();
     });
 
@@ -318,11 +324,11 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('a swipe down on the handle closes it', (tester) async {
+    testWidgets('a swipe down on the top bar closes it', (tester) async {
       await open(tester);
 
       await tester.fling(
-        find.byKey(const Key('player-grab-handle')),
+        find.byKey(const Key('player-header-collection')),
         const Offset(0, 200),
         800,
       );
