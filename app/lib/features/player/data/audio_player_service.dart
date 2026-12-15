@@ -10,10 +10,12 @@ import 'package:just_audio/just_audio.dart';
 import 'package:kharis_app/core/constants/http_constants.dart';
 import 'package:kharis_app/core/services/cache_service.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
+import 'package:kharis_app/features/player/data/playback_network_lock.dart';
 import 'package:kharis_app/features/player/data/playback_queue.dart';
 import 'package:kharis_app/features/player/data/time_skip.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 
+export 'package:kharis_app/features/player/data/playback_network_lock.dart';
 export 'package:kharis_app/features/player/data/playback_queue.dart';
 
 /// A playback load that failed, carried with the sermon it belongs to so a
@@ -67,8 +69,16 @@ class AudioPlayerService {
   /// [localAudio] names the file a message's audio was downloaded to, or null
   /// when it was not: a downloaded message plays from that file, the rest
   /// stream.
-  AudioPlayerService(this._cache, {PlaybackHistory? history, this._localAudio})
-    : _history = history ?? PlaybackHistory(_cache),
+  ///
+  /// [networkLock] keeps the Wi-Fi radio awake while a stream plays; the
+  /// platform one by default.
+  AudioPlayerService(
+    this._cache, {
+    PlaybackHistory? history,
+    this._localAudio,
+    PlaybackNetworkLock? networkLock,
+  }) : _history = history ?? PlaybackHistory(_cache),
+      _networkLock = networkLock ?? PlaybackNetworkLock.platform(),
       _player = AudioPlayer(
         // Send the Cloudflare-passing browser UA natively — ExoPlayer's
         // setUserAgent on Android, AVURLAssetHTTPUserAgentKey on iOS — by
@@ -130,6 +140,9 @@ class AudioPlayerService {
   final StreamController<bool> _recoveringController =
       StreamController<bool>.broadcast();
 
+  /// Holds the Wi-Fi radio awake while a stream plays (Android).
+  final PlaybackNetworkLock _networkLock;
+
   /// The last position the engine reported while it held a live source, the
   /// message it belongs to and that message's length. A fatal error idles
   /// the player and just_audio's idle stand-in reports 0:00, so recovery
@@ -190,6 +203,7 @@ class AudioPlayerService {
     _subscriptions.add(
       _player.playerStateStream.listen((state) {
         _watchForStall(state);
+        _updateNetworkLock(state);
         final sermon = _currentSermon;
         if (sermon == null) return;
         if (state.processingState == ProcessingState.completed) {
@@ -287,9 +301,22 @@ class AudioPlayerService {
       duration > Duration.zero &&
       position >= duration - finishWindow;
 
+  /// Holds the Wi-Fi lock while a stream (not a downloaded file) is playing
+  /// or being recovered, and releases it otherwise.
+  void _updateNetworkLock([PlayerState? state]) {
+    final sermon = _currentSermon;
+    final streaming = sermon != null && _localAudio?.call(sermon) == null;
+    final playing =
+        (state?.playing ?? _player.playing) &&
+        (state?.processingState ?? _player.processingState) !=
+            ProcessingState.completed;
+    _networkLock.hold(streaming && (playing || _recovering));
+  }
+
   void _setRecovering(bool recovering) {
     if (_recovering == recovering) return;
     _recovering = recovering;
+    _updateNetworkLock();
     if (!_recoveringController.isClosed) {
       _recoveringController.add(recovering);
     }
@@ -1017,6 +1044,7 @@ class AudioPlayerService {
     for (final sub in _subscriptions) {
       await sub.cancel();
     }
+    _networkLock.hold(false);
     await _recoveringController.close();
     await _failureController.close();
     await _queueController.close();

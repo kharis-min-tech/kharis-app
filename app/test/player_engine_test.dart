@@ -609,6 +609,38 @@ void main() {
     });
   });
 
+  test('the Wi-Fi lock is held while a stream plays and through a recovery, '
+      'released on pause, and never taken for a downloaded file', () async {
+    final held = <bool>[];
+    final lock = PlaybackNetworkLock((h) async => held.add(h));
+    final downloaded = library[3];
+    await service.dispose();
+    service = AudioPlayerService(
+      cache,
+      networkLock: lock,
+      localAudio: (s) =>
+          s.id == downloaded.id ? Uri.file('/downloads/s4.mp3') : null,
+    );
+
+    await service.play(library[1], queue: library);
+    await settle();
+    expect(lock.held, isTrue, reason: 'streaming');
+
+    native().failStream(idle: true);
+    await settle();
+    expect(lock.held, isTrue, reason: 'kept through the silent reload');
+
+    await service.pause();
+    await settle();
+    expect(lock.held, isFalse, reason: 'paused');
+
+    await service.play(downloaded, queue: library);
+    await settle();
+    expect(native().playing, isTrue);
+    expect(lock.held, isFalse, reason: 'a local file needs no network');
+    expect(held, isNot(contains(isNull)));
+  });
+
   test('speed persists across service instances', () async {
     await service.setSpeed(1.5);
     expect(
