@@ -123,6 +123,7 @@ class KharisAudioHandler extends BaseAudioHandler
       service.playerStateStream.listen(refresh, onError: _ignore),
       service.queueStream.listen(refresh),
       service.failureStream.listen(refresh),
+      service.recoveringStream.listen(refresh),
       service.durationStream.listen(refresh, onError: _ignore),
       service.speedStream.listen(refresh, onError: _ignore),
     ]);
@@ -198,13 +199,25 @@ class KharisAudioHandler extends BaseAudioHandler
     final hasNext = playbackQueue?.hasNext ?? false;
     final failed = service.failure != null;
     final engine = service.processingState;
+    // A dropped stream on its way back: the service is reloading it
+    // silently, or (Android) ExoPlayer has just idled on the error while
+    // just_audio still says playing and the service has yet to react. Both
+    // read as buffering, never paused: audio_service demotes the foreground
+    // service and drops its wake lock on a paused edge, and Android 12+
+    // refuses to promote it again from the background, so playback then
+    // died on the next blip with the screen locked.
+    final reconnecting =
+        !failed &&
+        (service.recovering ||
+            (service.playing && engine == ProcessingState.idle));
     // As the in-app button: a failed, finished or released engine offers
     // Play, whatever just_audio's playing flag says.
     final playing =
-        service.playing &&
-        !failed &&
-        engine != ProcessingState.completed &&
-        engine != ProcessingState.idle;
+        reconnecting ||
+        (service.playing &&
+            !failed &&
+            engine != ProcessingState.completed &&
+            engine != ProcessingState.idle);
     final first = hasPrevious ? 1 : 0;
     return PlaybackState(
       controls: [
@@ -221,7 +234,9 @@ class KharisAudioHandler extends BaseAudioHandler
         MediaAction.stop,
       },
       androidCompactActionIndices: [first, first + 1, first + 2],
-      processingState: _processingOf(engine, failed: failed),
+      processingState: reconnecting
+          ? AudioProcessingState.buffering
+          : _processingOf(engine, failed: failed),
       playing: playing,
       updatePosition: service.position,
       bufferedPosition: service.bufferedPosition,

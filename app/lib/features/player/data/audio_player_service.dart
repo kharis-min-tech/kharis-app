@@ -120,10 +120,15 @@ class AudioPlayerService {
   /// mid-stream error channel stays quiet meanwhile.
   int _loadsInFlight = 0;
 
-  /// Where the one silent reload after a mid-stream failure started, while
-  /// that reload is on probation: a second failure before playback has run
+  /// Where the silent recovery after a mid-stream failure started, while it
+  /// is on probation: a second failure before playback has run
   /// [_recoveryProof] past it is reported instead of retried again.
   Duration? _recoveredFrom;
+
+  /// Set while a dropped stream is being reloaded silently ([recovering]).
+  bool _recovering = false;
+  final StreamController<bool> _recoveringController =
+      StreamController<bool>.broadcast();
 
   /// The last position the engine reported while it held a live source, the
   /// message it belongs to and that message's length. A fatal error idles
@@ -282,7 +287,18 @@ class AudioPlayerService {
       duration > Duration.zero &&
       position >= duration - finishWindow;
 
+  void _setRecovering(bool recovering) {
+    if (_recovering == recovering) return;
+    _recovering = recovering;
+    if (!_recoveringController.isClosed) {
+      _recoveringController.add(recovering);
+    }
+  }
+
   void _saveCurrentPosition() {
+    // Mid-recovery the engine is idle and its position is not the member's;
+    // the point the stream stopped at is already saved.
+    if (_recovering) return;
     final sermon = _onAir;
     if (sermon == null) return;
     // An ended message is already marked finished, with no resume point.
@@ -310,6 +326,7 @@ class AudioPlayerService {
   }
 
   void _onStreamError(Object error, [StackTrace? _]) {
+    if (_recovering) return;
     if (_loadsInFlight > 0 || error is PlayerInterruptedException) return;
     if (error is PlayerException && error.code == _interruptedErrorCode) {
       return;
@@ -329,6 +346,12 @@ class AudioPlayerService {
   /// drops again before the reload has proven itself, the player is paused
   /// and the member told; [retry] picks up from the saved position.
   ///
+  /// While the reload runs, [recovering] is set and the OS controls read as
+  /// buffering, never paused: on Android a paused edge demotes the media
+  /// foreground service and drops its wake lock, and promoting it again from
+  /// the lock screen is refused on Android 12+. The next blip then stopped
+  /// playback for good, minutes after the screen locked.
+  ///
   /// The pause matters on Android: a fatal error idles ExoPlayer while
   /// just_audio still reports `playing`, which left Pause showing over a
   /// stopped player under the banner.
@@ -340,6 +363,7 @@ class AudioPlayerService {
     if (_recoveredFrom == null) {
       _recoveredFrom = at;
       final token = ++_loadToken;
+      _setRecovering(true);
       final loaded = await _loadSource(
         queue,
         token,
@@ -348,9 +372,12 @@ class AudioPlayerService {
       );
       if (token != _loadToken) return;
       if (loaded) {
-        await _startEngine(token);
+        // Cleared only once just_audio says playing again (its play()
+        // raises the flag synchronously), so the OS never sees a pause.
+        if (await _startEngine(token)) _setRecovering(false);
         return;
       }
+      _setRecovering(false);
     }
     await _safely(_player.pause());
     // Pin the resume point to where the stream stopped (a failed engine's
@@ -389,6 +416,13 @@ class AudioPlayerService {
 
   /// Emits on every failure transition, including the clear back to null.
   Stream<PlaybackFailure?> get failureStream => _failureController.stream;
+
+  /// Whether a dropped stream is being reloaded silently. Playback is still
+  /// on as far as the member is concerned: the OS controls show buffering.
+  bool get recovering => _recovering;
+
+  /// Emits on every [recovering] transition.
+  Stream<bool> get recoveringStream => _recoveringController.stream;
 
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
   Stream<Duration> get positionStream => _player.positionStream;
@@ -731,6 +765,7 @@ class AudioPlayerService {
     _currentSermon = sermon;
     _expectedIndex = null;
     _recoveredFrom = null;
+    _setRecovering(false);
     _setFailure(null);
     _emitQueue();
 
@@ -903,6 +938,7 @@ class AudioPlayerService {
     _loadToken++;
     _saveCurrentPosition();
     _recoveredFrom = null;
+    _setRecovering(false);
     _setFailure(null);
     _hasWindow = false;
     try {
@@ -951,6 +987,7 @@ class AudioPlayerService {
     for (final sub in _subscriptions) {
       await sub.cancel();
     }
+    await _recoveringController.close();
     await _failureController.close();
     await _queueController.close();
     await _player.dispose();

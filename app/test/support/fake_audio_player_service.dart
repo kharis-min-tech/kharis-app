@@ -76,6 +76,12 @@ class FakeAudioPlayerService implements AudioPlayerService {
   Stream<PlaybackFailure?> get failureStream => const Stream.empty();
 
   @override
+  bool get recovering => false;
+
+  @override
+  Stream<bool> get recoveringStream => const Stream.empty();
+
+  @override
   Stream<PlayerState> get playerStateStream => playerStates.stream;
 
   @override

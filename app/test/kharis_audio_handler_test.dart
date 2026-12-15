@@ -231,6 +231,37 @@ void main() {
     expect(controls(), contains(MediaAction.play));
   });
 
+  test('a dropped stream that reloads silently never reads as paused to the '
+      'OS (Android would demote the foreground service, then refuse to '
+      'promote it again from the lock screen)', () async {
+    await service.play(library[1], queue: library);
+    await settle();
+    await native().seek(SeekRequest(position: const Duration(minutes: 3)));
+    await settle();
+    expect(state().playing, isTrue);
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    // Android's fatal error: ExoPlayer idles; the service reloads silently.
+    native().failStream(idle: true);
+    await settle();
+    await settle();
+    await sub.cancel();
+
+    expect(service.failure, isNull, reason: 'the reload succeeded');
+    expect(native().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.ready);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service and drops its wake '
+          'lock on every playing -> paused edge; promoting it again from the '
+          'background throws ForegroundServiceStartNotAllowedException on '
+          'Android 12+',
+    );
+  });
+
   test(
     'follows a hand-off from video: the new message, at its point',
     () async {
