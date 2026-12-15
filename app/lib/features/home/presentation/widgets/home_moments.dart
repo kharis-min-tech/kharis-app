@@ -325,8 +325,9 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
   void _launch(Moment moment, List<Moment> shown) => unawaited(
     // Root navigator: full screen, over the tab shell and its nav.
     Navigator.of(context, rootNavigator: true).push(
-      // A page, not a dialog: iOS swipes back from the left edge.
-      MaterialPageRoute<void>(
+      // Rises over Home like the player; a pull down from the first moment
+      // closes it (the moments themselves page up and down).
+      KRisingRoute<void>(
         builder: (_) => MomentsViewerScreen(
           moments: shown,
           initialIndex: shown.indexOf(moment),

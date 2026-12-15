@@ -37,6 +37,7 @@ export 'k_more_tile.dart';
 export 'k_option_card.dart';
 export 'k_player_controls.dart';
 export 'k_progress_bar.dart';
+export 'k_rising_route.dart';
 export 'k_reader_toolbar.dart';
 export 'k_screen_header.dart';
 export 'k_search_field.dart';

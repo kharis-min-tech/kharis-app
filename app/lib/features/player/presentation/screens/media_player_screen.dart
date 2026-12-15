@@ -993,146 +993,129 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                   key: _viewportKey,
                   children: [
                     LayoutBuilder(
-                      builder: (context, viewport) => NotificationListener<ScrollNotification>(
-                        onNotification: _onPageScroll,
-                        child: SingleChildScrollView(
-                          key: const Key('player-scroll'),
-                          controller: _scroll,
-                          physics: const ClampingScrollPhysics(),
-                          padding: const EdgeInsets.only(
-                            bottom: KSpace.section,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // The player stands alone on the first screen; the
-                              // suggestions start below it, never beside playback.
-                              ConstrainedBox(
-                                key: const Key('player-main'),
-                                constraints: BoxConstraints(
-                                  minHeight: viewport.maxHeight,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        KSpace.gutter,
-                                        KSpace.md,
-                                        KSpace.gutter,
-                                        KSpace.x3,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          if (!isVideo) ...[
-                                            _buildArtwork(),
-                                            const SizedBox(
-                                              height: KSpace.gutter,
-                                            ),
-                                          ],
-                                          _buildInfo(context),
-                                          const SizedBox(height: KSpace.x3),
-                                          MediaModeToggle(
-                                            sermon: isVideo
-                                                ? _sermon.copyWith(
-                                                    audioUrl:
-                                                        _audioTwin()?.audioUrl,
-                                                  )
-                                                : _sermon,
-                                            activeMode: _mode,
-                                            onSelect: (mode) =>
-                                                unawaited(_switchMode(mode)),
-                                          ),
-                                          const SizedBox(height: KSpace.x3),
-                                          if (isVideo)
-                                            _buildVideoTransport()
-                                          else
-                                            KeyedSubtree(
-                                              key: _transportKey,
-                                              child: _buildAudioTransport(),
-                                            ),
+                      builder: (context, viewport) => SingleChildScrollView(
+                        key: const Key('player-scroll'),
+                        controller: _scroll,
+                        physics: const ClampingScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: KSpace.section),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // The player stands alone on the first screen; the
+                            // suggestions start below it, never beside playback.
+                            ConstrainedBox(
+                              key: const Key('player-main'),
+                              constraints: BoxConstraints(
+                                minHeight: viewport.maxHeight,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      KSpace.gutter,
+                                      KSpace.md,
+                                      KSpace.gutter,
+                                      KSpace.x3,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (!isVideo) ...[
+                                          _buildArtwork(),
+                                          const SizedBox(height: KSpace.gutter),
                                         ],
-                                      ),
+                                        _buildInfo(context),
+                                        const SizedBox(height: KSpace.x3),
+                                        MediaModeToggle(
+                                          sermon: isVideo
+                                              ? _sermon.copyWith(
+                                                  audioUrl:
+                                                      _audioTwin()?.audioUrl,
+                                                )
+                                              : _sermon,
+                                          activeMode: _mode,
+                                          onSelect: (mode) =>
+                                              unawaited(_switchMode(mode)),
+                                        ),
+                                        const SizedBox(height: KSpace.x3),
+                                        if (isVideo)
+                                          _buildVideoTransport()
+                                        else
+                                          KeyedSubtree(
+                                            key: _transportKey,
+                                            child: _buildAudioTransport(),
+                                          ),
+                                      ],
                                     ),
-                                    // Full width: the chips scroll to the
-                                    // screen's edge.
-                                    PlayerActions(
-                                      sermon: _sermon,
-                                      timeline: _videoNoteBinding(),
-                                      asVideo: isVideo,
-                                      positionOf: _sharePosition,
-                                    ),
-                                    const SizedBox(height: KSpace.x3),
-                                  ],
+                                  ),
+                                  // Full width: the chips scroll to the
+                                  // screen's edge.
+                                  PlayerActions(
+                                    sermon: _sermon,
+                                    timeline: _videoNoteBinding(),
+                                    asVideo: isVideo,
+                                    positionOf: _sharePosition,
+                                  ),
+                                  const SizedBox(height: KSpace.x3),
+                                ],
+                              ),
+                            ),
+                            // Below the player, Spotify-style panels: about the
+                            // message, more like it, where to explore, up next.
+                            if ((_sermon.description?.trim() ?? '').isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: KSpace.md),
+                                child: PlayerDiscoveryPanel(
+                                  child: AboutMessageCard(
+                                    sermon: _sermon,
+                                    onSeries:
+                                        (_sermon.series?.trim() ?? '').isEmpty
+                                        ? null
+                                        : () => _exploreMessages(
+                                            (ref) =>
+                                                ref
+                                                    .read(
+                                                      selectedSeriesProvider
+                                                          .notifier,
+                                                    )
+                                                    .state = _sermon.series!
+                                                    .trim(),
+                                          ),
+                                  ),
                                 ),
                               ),
-                              // Below the player, Spotify-style panels: about the
-                              // message, more like it, where to explore, up next.
-                              if ((_sermon.description?.trim() ?? '')
-                                  .isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: KSpace.md,
-                                  ),
-                                  child: PlayerDiscoveryPanel(
-                                    child: AboutMessageCard(
-                                      sermon: _sermon,
-                                      onSeries:
-                                          (_sermon.series?.trim() ?? '').isEmpty
-                                          ? null
-                                          : () => _exploreMessages(
-                                              (ref) =>
-                                                  ref
-                                                      .read(
-                                                        selectedSeriesProvider
-                                                            .notifier,
-                                                      )
-                                                      .state = _sermon.series!
-                                                      .trim(),
-                                            ),
-                                    ),
+                            if (related.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: KSpace.xl),
+                                child: PlayerDiscoveryPanel(
+                                  child: RelatedMessagesRail(
+                                    sermons: related,
+                                    onOpen: (target) =>
+                                        _openRelated(target, related),
+                                    onSeeAll: () => _exploreMessages((_) {}),
                                   ),
                                 ),
-                              if (related.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: KSpace.xl,
-                                  ),
-                                  child: PlayerDiscoveryPanel(
-                                    child: RelatedMessagesRail(
-                                      sermons: related,
-                                      onOpen: (target) =>
-                                          _openRelated(target, related),
-                                      onSeeAll: () => _exploreMessages((_) {}),
-                                    ),
+                              ),
+                            if (explore.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: KSpace.xl),
+                                child: PlayerDiscoveryPanel(
+                                  child: ExploreMessagesRow(tiles: explore),
+                                ),
+                              ),
+                            if (upNext != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: KSpace.xl),
+                                child: PlayerDiscoveryPanel(
+                                  child: UpNextCard(
+                                    sermon: upNext,
+                                    onTap: () => _playUpNext(upNext),
                                   ),
                                 ),
-                              if (explore.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: KSpace.xl,
-                                  ),
-                                  child: PlayerDiscoveryPanel(
-                                    child: ExploreMessagesRow(tiles: explore),
-                                  ),
-                                ),
-                              if (upNext != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: KSpace.xl,
-                                  ),
-                                  child: PlayerDiscoveryPanel(
-                                    child: UpNextCard(
-                                      sermon: upNext,
-                                      onTap: () => _playUpNext(upNext),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
@@ -1371,30 +1354,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
 
   /// The most of the screen's height the artwork may take.
   static const double _artworkMaxHeightFraction = 0.45;
-
-  /// How far the page is pulled down past its top in the drag under way.
-  double _pullDown = 0;
-
-  /// Closes the player when the page is pulled down from its top and let go,
-  /// the swipe the grab handle advertises.
-  bool _onPageScroll(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-    switch (notification) {
-      case OverscrollNotification(:final overscroll, :final dragDetails)
-          when dragDetails != null && overscroll < 0:
-        _pullDown -= overscroll;
-      case ScrollUpdateNotification(:final dragDetails)
-          when dragDetails != null:
-        _pullDown = 0;
-      case ScrollEndNotification():
-        final close = _pullDown >= KSize.cta;
-        _pullDown = 0;
-        if (close) unawaited(Navigator.of(context).maybePop());
-      default:
-        break;
-    }
-    return false;
-  }
 }
 
 // ── Video error ───────────────────────────────────────────────────────────────

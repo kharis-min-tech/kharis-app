@@ -159,10 +159,13 @@ void main() {
       final match = config.findMatch(Uri.parse(location));
       expect(match.isError, isFalse, reason: location);
       final leaf = match.last;
-      return leaf.route.builder!(
-        tester.element(find.byType(SizedBox)),
-        leaf.buildState(config, match),
-      );
+      final context = tester.element(find.byType(SizedBox));
+      final state = leaf.buildState(config, match);
+      final builder = leaf.route.builder;
+      if (builder != null) return builder(context, state);
+      // A route with its own transition (the player rises).
+      final built = leaf.route.pageBuilder!(context, state);
+      return (built as KRisingPage<void>).child;
     }
 
     testWidgets('every pushed page is built with the tab nav', (tester) async {
@@ -210,6 +213,7 @@ void main() {
 
     testWidgets('the full player has no nav', (tester) async {
       await tester.pumpWidget(const SizedBox());
+      // page() also requires /player to rise (a KRisingPage).
       expect(page(tester, '/player'), isNot(isA<WithTabNav>()));
     });
   });

@@ -33,6 +33,7 @@ import '../../features/settings/presentation/screens/edit_profile_screen.dart';
 import '../../features/settings/presentation/screens/notifications_settings_screen.dart';
 import '../../features/shared_links/presentation/shared_link_screens.dart';
 import '../../shared/providers/auth_provider.dart';
+import '../../ui/components/k_rising_route.dart';
 import '../../ui/gallery/component_gallery_screen.dart';
 
 /// Central router as a Riverpod provider so [RouterNotifier] can drive
@@ -155,9 +156,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       _navPage('/downloads', (state) => const DownloadsScreen()),
 
       // ── Full player (a full-screen sheet over the shell, no nav) ──────────
+      // Rises from the mini player and drags down to close.
       GoRoute(
         path: '/player',
-        builder: (context, state) => const FullPlayerScreen(),
+        pageBuilder: (context, state) => KRisingPage<void>(
+          key: state.pageKey,
+          child: const FullPlayerScreen(),
+        ),
       ),
 
       // ── /reading and /highlights land in the Bible tab ────────────────────

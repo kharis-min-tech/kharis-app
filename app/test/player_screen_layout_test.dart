@@ -252,7 +252,8 @@ void main() {
               child: KButton(
                 label: 'Open',
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                  // As the app opens it (playback_launcher).
+                  KRisingRoute<void>(
                     builder: (_) => MediaPlayerScreen(
                       sermon: sermon,
                       mode: MediaMode.audio,
