@@ -272,6 +272,96 @@ void main() {
     });
   });
 
+  group('interruptions (a call, an alarm, a message chime)', () {
+    late StreamController<AudioInterruptionEvent> interruptions;
+    late StreamController<void> noisy;
+
+    setUp(() async {
+      await service.dispose();
+      interruptions = StreamController<AudioInterruptionEvent>.broadcast();
+      noisy = StreamController<void>.broadcast();
+      service = AudioPlayerService(
+        cache,
+        interruptions: interruptions.stream,
+        becomingNoisy: noisy.stream,
+      );
+      await settle();
+    });
+
+    tearDown(() async {
+      await interruptions.close();
+      await noisy.close();
+    });
+
+    Future<void> interrupt({
+      required bool begin,
+      AudioInterruptionType type = AudioInterruptionType.pause,
+    }) async {
+      interruptions.add(AudioInterruptionEvent(begin, type));
+      await settle();
+    }
+
+    test('pauses for as long as it lasts, then hands playback back; the '
+        'engine says "interrupted" meanwhile', () async {
+      await service.play(library[0]);
+      await settle();
+
+      await interrupt(begin: true);
+      expect(native().playing, isFalse);
+      expect(service.interrupted, isTrue);
+
+      await interrupt(begin: false);
+      expect(native().playing, isTrue);
+      expect(service.interrupted, isFalse);
+    });
+
+    test('another app taking the sound for good is a real pause', () async {
+      await service.play(library[0]);
+      await settle();
+
+      await interrupt(begin: true, type: AudioInterruptionType.unknown);
+      expect(native().playing, isFalse);
+      expect(service.interrupted, isFalse);
+
+      await interrupt(begin: false, type: AudioInterruptionType.unknown);
+      expect(native().playing, isFalse, reason: 'nothing hands it back');
+    });
+
+    test('pausing during an interruption keeps it paused afterwards', () async {
+      await service.play(library[0]);
+      await settle();
+      await interrupt(begin: true);
+
+      await service.pause();
+      expect(service.interrupted, isFalse);
+
+      await interrupt(begin: false);
+      expect(native().playing, isFalse);
+    });
+
+    test('an interruption while paused changes nothing', () async {
+      await service.play(library[0]);
+      await settle();
+      await service.pause();
+      await settle();
+
+      await interrupt(begin: true);
+      expect(service.interrupted, isFalse);
+      await interrupt(begin: false);
+      expect(native().playing, isFalse);
+    });
+
+    test('unplugging headphones pauses for real', () async {
+      await service.play(library[0]);
+      await settle();
+
+      noisy.add(null);
+      await settle();
+      expect(native().playing, isFalse);
+      expect(service.interrupted, isFalse);
+    });
+  });
+
   test('every start and resume re-applies the speech audio session, so '
       'the Home wall video\'s mixWithOthers cannot keep it', () async {
     final configured = <MethodCall>[];

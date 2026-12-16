@@ -124,6 +124,7 @@ class KharisAudioHandler extends BaseAudioHandler
       service.queueStream.listen(refresh),
       service.failureStream.listen(refresh),
       service.recoveringStream.listen(refresh),
+      service.interruptedStream.listen(refresh),
       service.durationStream.listen(refresh, onError: _ignore),
       service.speedStream.listen(refresh, onError: _ignore),
     ]);
@@ -199,16 +200,19 @@ class KharisAudioHandler extends BaseAudioHandler
     final hasNext = playbackQueue?.hasNext ?? false;
     final failed = service.failure != null;
     final engine = service.processingState;
-    // A dropped stream on its way back: the service is reloading it
-    // silently, or (Android) ExoPlayer has just idled on the error while
-    // just_audio still says playing and the service has yet to react. Both
-    // read as buffering, never paused: audio_service demotes the foreground
-    // service and drops its wake lock on a paused edge, and Android 12+
-    // refuses to promote it again from the background, so playback then
-    // died on the next blip with the screen locked.
+    // Playback that will come back by itself: a dropped stream the service
+    // is reloading silently, (Android) ExoPlayer just idled on an error
+    // while just_audio still says playing and the service has yet to react,
+    // or a call / another app's short sound holding the message
+    // ([AudioPlayerService.interrupted]). All read as buffering, never
+    // paused: audio_service demotes the foreground service and drops its
+    // wake lock on a paused edge, and Android 12+ refuses to promote it
+    // again from the background, so playback then died with the screen
+    // locked.
     final reconnecting =
         !failed &&
         (service.recovering ||
+            service.interrupted ||
             (service.playing && engine == ProcessingState.idle));
     // As the in-app button: a failed, finished or released engine offers
     // Play, whatever just_audio's playing flag says.

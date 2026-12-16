@@ -72,11 +72,16 @@ class AudioPlayerService {
   ///
   /// [networkLock] keeps the Wi-Fi radio awake while a stream plays; the
   /// platform one by default.
+  ///
+  /// [interruptions] and [becomingNoisy] stand in for the audio session's
+  /// own streams (tests); see [interrupted].
   AudioPlayerService(
     this._cache, {
     PlaybackHistory? history,
     this._localAudio,
     PlaybackNetworkLock? networkLock,
+    Stream<AudioInterruptionEvent>? interruptions,
+    Stream<void>? becomingNoisy,
   }) : _history = history ?? PlaybackHistory(_cache),
       _networkLock = networkLock ?? PlaybackNetworkLock.platform(),
       _player = AudioPlayer(
@@ -89,9 +94,13 @@ class AudioPlayerService {
         // device. Native headers keep the request HTTPS end to end.
         userAgent: kBrowserUserAgent,
         useProxyForRequestHeaders: false,
+        // Handled here instead ([_onInterruption]), so a short interruption
+        // never reads as a pause to the OS.
+        handleInterruptions: false,
       ) {
     _setupListeners();
     unawaited(_configureSession());
+    unawaited(_listenToSession(interruptions, becomingNoisy));
     final speed = _savedSpeed();
     if (speed != 1.0) unawaited(_player.setSpeed(speed));
   }
@@ -138,6 +147,12 @@ class AudioPlayerService {
   /// Set while a dropped stream is being reloaded silently ([recovering]).
   bool _recovering = false;
   final StreamController<bool> _recoveringController =
+      StreamController<bool>.broadcast();
+
+  /// Set while a call, an alarm or another app's short sound has paused
+  /// playback and will hand it back ([interrupted]).
+  bool _interrupted = false;
+  final StreamController<bool> _interruptedController =
       StreamController<bool>.broadcast();
 
   /// Holds the Wi-Fi radio awake while a stream plays (Android).
@@ -276,6 +291,83 @@ class AudioPlayerService {
     }
   }
 
+  Future<void> _listenToSession(
+    Stream<AudioInterruptionEvent>? interruptions,
+    Stream<void>? becomingNoisy,
+  ) async {
+    if (interruptions == null || becomingNoisy == null) {
+      try {
+        final session = await AudioSession.instance;
+        interruptions ??= session.interruptionEventStream;
+        becomingNoisy ??= session.becomingNoisyEventStream;
+      } catch (_) {
+        // No audio session on this platform (tests, web).
+      }
+    }
+    if (_interruptedController.isClosed) return;
+    if (interruptions != null) {
+      _subscriptions.add(interruptions.listen(_onInterruption));
+    }
+    if (becomingNoisy != null) {
+      _subscriptions.add(becomingNoisy.listen((_) => _onBecomingNoisy()));
+    }
+  }
+
+  /// A phone call, an alarm or another app's short sound pauses playback
+  /// for as long as it lasts, then hands it back. (A message chime asks
+  /// other apps to duck; the speech session pauses instead, so the words
+  /// are not lost under it.)
+  ///
+  /// While such an interruption holds the message, [interrupted] is set and
+  /// the OS keeps reading it as playing (buffering), never paused:
+  /// audio_service takes the foreground service down on a paused edge and
+  /// Android 12+ refuses to bring it back from the background. The message
+  /// then played on as an ordinary background app until Android froze it,
+  /// a minute or two after the first chime with the screen locked, and only
+  /// opening the app unfroze it (tester report, Dec 2026).
+  ///
+  /// A permanent loss (another app starts playing) is a real pause.
+  void _onInterruption(AudioInterruptionEvent event) {
+    if (event.begin) {
+      switch (event.type) {
+        case AudioInterruptionType.pause:
+          if (!_player.playing) return;
+          // Before the pause, so the OS never sees it without the flag.
+          _setInterrupted(true);
+          unawaited(_safely(_player.pause()));
+        case AudioInterruptionType.unknown:
+          _setInterrupted(false);
+          if (_player.playing) unawaited(_safely(_player.pause()));
+        case AudioInterruptionType.duck:
+          // The speech session turns ducks into pauses; nothing to do.
+          break;
+      }
+      return;
+    }
+    if (event.type == AudioInterruptionType.duck) return;
+    if (event.type == AudioInterruptionType.pause && _interrupted) {
+      // play() raises the playing flag synchronously, so clearing the flag
+      // after it leaves no paused moment either.
+      unawaited(_safely(_player.play()));
+    }
+    _setInterrupted(false);
+  }
+
+  /// Headphones unplugged or Bluetooth gone: pause, so the message does not
+  /// carry on out of the phone's speaker.
+  void _onBecomingNoisy() {
+    if (_player.playing) unawaited(pause());
+  }
+
+  void _setInterrupted(bool interrupted) {
+    if (_interrupted == interrupted) return;
+    _interrupted = interrupted;
+    _updateNetworkLock();
+    if (!_interruptedController.isClosed) {
+      _interruptedController.add(interrupted);
+    }
+  }
+
   double _savedSpeed() {
     final value = _cache.getPreference<Object?>(speedPreferenceKey, null);
     return value is num && value > 0 ? value.toDouble() : 1.0;
@@ -310,7 +402,7 @@ class AudioPlayerService {
         (state?.playing ?? _player.playing) &&
         (state?.processingState ?? _player.processingState) !=
             ProcessingState.completed;
-    _networkLock.hold(streaming && (playing || _recovering));
+    _networkLock.hold(streaming && (playing || _recovering || _interrupted));
   }
 
   void _setRecovering(bool recovering) {
@@ -470,6 +562,14 @@ class AudioPlayerService {
 
   /// Emits on every [recovering] transition.
   Stream<bool> get recoveringStream => _recoveringController.stream;
+
+  /// Whether a call, an alarm or another app's short sound has paused the
+  /// message and will hand it back; see [_onInterruption]. The OS keeps
+  /// reading the message as playing meanwhile.
+  bool get interrupted => _interrupted;
+
+  /// Emits [interrupted] whenever it changes.
+  Stream<bool> get interruptedStream => _interruptedController.stream;
 
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
   Stream<Duration> get positionStream => _player.positionStream;
@@ -783,6 +883,7 @@ class AudioPlayerService {
     Duration? startAt,
     List<Sermon>? queue,
   }) async {
+    _setInterrupted(false);
     if (_isLive(sermon)) {
       if (queue != null) {
         final next = PlaybackQueue.from(sermon, queue);
@@ -962,6 +1063,7 @@ class AudioPlayerService {
   /// the message again behind the member's back. The point the stream
   /// stopped at is saved, so Play reloads from there.
   Future<void> pause() async {
+    _setInterrupted(false);
     if (_recovering) {
       _loadToken++;
       _setRecovering(false);
@@ -973,6 +1075,7 @@ class AudioPlayerService {
   /// resume (a failed load, or a native player that was released). A message
   /// that played to the end starts over instead of sitting on its last frame.
   Future<void> resume() async {
+    _setInterrupted(false);
     final sermon = _currentSermon;
     if (sermon == null) return;
     if (_failure != null ||
@@ -996,6 +1099,7 @@ class AudioPlayerService {
     _saveCurrentPosition();
     _recoveredFrom = null;
     _setRecovering(false);
+    _setInterrupted(false);
     _setFailure(null);
     _hasWindow = false;
     try {
@@ -1046,6 +1150,7 @@ class AudioPlayerService {
     }
     _networkLock.hold(false);
     await _recoveringController.close();
+    await _interruptedController.close();
     await _failureController.close();
     await _queueController.close();
     await _player.dispose();
