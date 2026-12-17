@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,6 +87,17 @@ Future<void> main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
+      // The OS media controls fail natively and out of sight: a Now Playing
+      // update the platform rejects leaves the message playing with no
+      // notification and no foreground service (Android then freezes the
+      // app). audio_service hands those failures here; report them.
+      AudioService.asyncError.listen((error) {
+        FirebaseCrashlytics.instance.recordError(
+          error,
+          null,
+          reason: 'audio_service rejected a Now Playing update',
+        );
+      });
       runApp(
         ProviderScope(
           overrides: [
