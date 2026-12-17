@@ -829,6 +829,12 @@ void main() {
       expect(aasa['headers'], [
         {'key': 'Content-Type', 'value': 'application/json'},
       ]);
+      // A dotfile ignore ("**/.*") also skips the .well-known folder: the
+      // site then served no assetlinks.json and shared links opened the
+      // browser instead of the app.
+      final ignored = (hosting['ignore'] as List).cast<String>();
+      expect(ignored, isNot(contains('**/.*')));
+      expect(ignored.where((p) => p.contains('.well-known')), isEmpty);
     });
 
     test('native config: entitlement and verified intent filter', () {
