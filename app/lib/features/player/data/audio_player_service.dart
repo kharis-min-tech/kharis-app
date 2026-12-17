@@ -97,6 +97,15 @@ class AudioPlayerService {
         // Handled here instead ([_onInterruption]), so a short interruption
         // never reads as a pause to the OS.
         handleInterruptions: false,
+        // Android: hand decoding to the device's low-power audio DSP where it
+        // can take it, so the CPU sleeps between large buffers. Without it a
+        // Galaxy S21 spent about 27% of a core decoding a 64 kbps MP3 in the
+        // background, and Samsung killed the app for excessive CPU. Speed
+        // changes must still work, or ExoPlayer stays off offload.
+        androidAudioOffloadPreferences: const AndroidAudioOffloadPreferences(
+          audioOffloadMode: AndroidAudioOffloadMode.enabled,
+          isSpeedChangeSupportRequired: true,
+        ),
       ) {
     _setupListeners();
     unawaited(_configureSession());
