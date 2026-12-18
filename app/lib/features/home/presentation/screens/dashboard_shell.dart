@@ -259,7 +259,8 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
         showMiniPlayer: kTabPaths[shell.currentIndex] != '/give',
         onTap: (index) =>
             openDashboardTab(ref, GoRouter.of(context), shell, index),
-        child: shell,
+        // The nav and mini player stay put; the page moves.
+        child: KTabMotion(index: shell.currentIndex, child: shell),
       ),
     );
   }

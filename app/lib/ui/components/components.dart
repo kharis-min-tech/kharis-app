@@ -51,6 +51,7 @@ export 'k_states.dart';
 export 'k_stats_strip.dart';
 export 'k_streak_dots.dart';
 export 'k_switch.dart';
+export 'k_tab_motion.dart';
 export 'k_tabs.dart';
 export 'k_text_field.dart';
 export 'k_text_link.dart';
