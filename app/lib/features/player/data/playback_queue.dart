@@ -80,6 +80,73 @@ class PlaybackQueue {
     return PlaybackQueue._(items, newIndex);
   }
 
+  /// The messages after the current one, in play order.
+  List<Sermon> get upNext => items.sublist(index + 1);
+
+  /// The messages before the current one, oldest first.
+  List<Sermon> get earlier => items.sublist(0, index);
+
+  /// [sermon] placed straight after the current message ("Play next").
+  ///
+  /// A message already elsewhere in the queue moves rather than appearing
+  /// twice. The current message itself is left where it is.
+  PlaybackQueue playNext(Sermon sermon) {
+    if (sermon.id == current.id) return this;
+    final rest = [
+      for (final s in items)
+        if (s.id != sermon.id) s,
+    ];
+    final at = rest.indexWhere((s) => s.id == current.id);
+    rest.insert(at + 1, sermon);
+    return PlaybackQueue._(List.unmodifiable(rest), at);
+  }
+
+  /// [sermon] at the end of the queue ("Add to queue").
+  ///
+  /// A message already coming up keeps its place. One already played (or the
+  /// current one) is left alone if current, otherwise moved to the end so it
+  /// plays again.
+  PlaybackQueue add(Sermon sermon) {
+    if (sermon.id == current.id || upNext.any((s) => s.id == sermon.id)) {
+      return this;
+    }
+    final rest = [
+      for (final s in items)
+        if (s.id != sermon.id) s,
+      sermon,
+    ];
+    return PlaybackQueue._(
+      List.unmodifiable(rest),
+      rest.indexWhere((s) => s.id == current.id),
+    );
+  }
+
+  /// The queue without the entry at [at]. The current message cannot be
+  /// removed; asking to returns the queue unchanged.
+  PlaybackQueue removeAt(int at) {
+    RangeError.checkValidIndex(at, items, 'at');
+    if (at == index) return this;
+    final rest = [...items]..removeAt(at);
+    return PlaybackQueue._(
+      List.unmodifiable(rest),
+      at < index ? index - 1 : index,
+    );
+  }
+
+  /// The queue with the entry at [from] moved to [to] (both indexes into
+  /// [items]). The current message stays current wherever it ends up.
+  PlaybackQueue move(int from, int to) {
+    RangeError.checkValidIndex(from, items, 'from');
+    RangeError.checkValidIndex(to, items, 'to');
+    if (from == to) return this;
+    final reordered = [...items];
+    reordered.insert(to, reordered.removeAt(from));
+    return PlaybackQueue._(
+      List.unmodifiable(reordered),
+      reordered.indexWhere((s) => s.id == current.id),
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PlaybackQueue &&

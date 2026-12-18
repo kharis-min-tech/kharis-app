@@ -1,0 +1,110 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:kharis_app/features/player/data/playback_queue.dart';
+import 'package:kharis_app/shared/models/sermon.dart';
+
+/// Play next, Add to queue, Remove and Move on the pure queue: the rules the
+/// queue sheet and the engine both rely on.
+void main() {
+  Sermon sermon(int n) => Sermon(
+    id: 's$n',
+    title: 'Message $n',
+    speaker: 'Pastor A',
+    audioUrl: 'https://cdn.example/s$n.mp3',
+  );
+  final library = [for (var n = 1; n <= 5; n++) sermon(n)];
+  List<String> ids(PlaybackQueue q) => [for (final s in q.items) s.id];
+
+  // s1 s2 [s3] s4 s5
+  final queue = PlaybackQueue.from(library[2], library);
+
+  test('earlier and upNext split the queue around the current message', () {
+    expect([for (final s in queue.earlier) s.id], ['s1', 's2']);
+    expect([for (final s in queue.upNext) s.id], ['s4', 's5']);
+  });
+
+  group('playNext', () {
+    test('puts a new message straight after the current one', () {
+      final q = queue.playNext(sermon(9));
+      expect(ids(q), ['s1', 's2', 's3', 's9', 's4', 's5']);
+      expect(q.current.id, 's3');
+      expect(q.next?.id, 's9');
+    });
+
+    test('moves a message already coming up instead of repeating it', () {
+      final q = queue.playNext(library[4]);
+      expect(ids(q), ['s1', 's2', 's3', 's5', 's4']);
+      expect(q.current.id, 's3');
+    });
+
+    test('moves an earlier message forward, keeping the current one', () {
+      final q = queue.playNext(library[0]);
+      expect(ids(q), ['s2', 's3', 's1', 's4', 's5']);
+      expect(q.current.id, 's3');
+      expect(q.index, 1);
+    });
+
+    test('the current message is left alone', () {
+      expect(queue.playNext(library[2]), same(queue));
+    });
+  });
+
+  group('add', () {
+    test('appends a new message', () {
+      final q = queue.add(sermon(9));
+      expect(ids(q), ['s1', 's2', 's3', 's4', 's5', 's9']);
+      expect(q.current.id, 's3');
+    });
+
+    test('a message already coming up keeps its place', () {
+      expect(queue.add(library[3]), same(queue));
+    });
+
+    test('an earlier message moves to the end to play again', () {
+      final q = queue.add(library[0]);
+      expect(ids(q), ['s2', 's3', 's4', 's5', 's1']);
+      expect(q.current.id, 's3');
+    });
+
+    test('the current message is left alone', () {
+      expect(queue.add(library[2]), same(queue));
+    });
+  });
+
+  group('removeAt', () {
+    test('removing an upcoming message keeps the current one', () {
+      final q = queue.removeAt(3);
+      expect(ids(q), ['s1', 's2', 's3', 's5']);
+      expect(q.current.id, 's3');
+    });
+
+    test('removing an earlier message shifts the index', () {
+      final q = queue.removeAt(0);
+      expect(q.index, 1);
+      expect(q.current.id, 's3');
+    });
+
+    test('the current message cannot be removed', () {
+      expect(queue.removeAt(2), same(queue));
+    });
+  });
+
+  group('move', () {
+    test('reorders Up next', () {
+      final q = queue.move(4, 3);
+      expect(ids(q), ['s1', 's2', 's3', 's5', 's4']);
+      expect(q.current.id, 's3');
+    });
+
+    test('the current message stays current when others move around it', () {
+      final q = queue.move(0, 4);
+      expect(ids(q), ['s2', 's3', 's4', 's5', 's1']);
+      expect(q.current.id, 's3');
+      expect(q.index, 1);
+    });
+  });
+
+  test('edits never change equality rules: same ids and index are equal', () {
+    expect(queue.playNext(sermon(9)).removeAt(3), queue);
+  });
+}
