@@ -12,6 +12,7 @@ import '../../features/giving/presentation/screens/giving_screen.dart';
 import '../../features/home/presentation/screens/branch_screen.dart';
 import '../../features/home/presentation/screens/dashboard_shell.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/messages/presentation/message_list.dart';
 import '../../features/messages/presentation/screens/messages_screen.dart';
 import '../../features/messages/presentation/screens/downloads_screen.dart';
 import '../../features/messages/presentation/screens/listening_history_screen.dart';
@@ -114,6 +115,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: 'search',
                     builder: (context, state) => MessageSearchScreen(
                       filtering: state.uri.queryParameters['filters'] == '1',
+                    ),
+                  ),
+                  // One series, speaker or theme (the player's Explore
+                  // links). An unknown query falls back to Messages.
+                  GoRoute(
+                    path: 'collection',
+                    redirect: (context, state) =>
+                        messageCollectionFrom(state.uri.queryParameters) ==
+                            null
+                        ? '/messages'
+                        : null,
+                    builder: (context, state) => MessageCollectionScreen(
+                      collection: messageCollectionFrom(
+                        state.uri.queryParameters,
+                      )!,
                     ),
                   ),
                   sharedMessageRoute,

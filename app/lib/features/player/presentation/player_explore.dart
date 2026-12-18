@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/features/messages/presentation/message_list.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_discovery.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 
 /// Where the player's links to more messages go: its series, its speaker,
-/// its topic. Each closes the player and opens Messages filtered to that one
-/// thing (any earlier filter is cleared; the list goes back to page 1).
+/// its topic. Each closes the player and opens that collection's page inside
+/// the Messages tab, so Back lands on Messages.
 class PlayerExplore {
   const PlayerExplore({
     required this.context,
@@ -32,18 +33,24 @@ class PlayerExplore {
     ref.read(selectedSpeakerProvider.notifier).state = null;
     ref.read(selectedArchiveYearProvider.notifier).state = null;
     apply(ref);
+    _closeAndGo('/messages');
+  }
+
+  /// Closes the player and opens [collection]'s page.
+  void openCollection(MessageCollectionKind kind, String name) =>
+      _closeAndGo(messageCollectionLocation((kind: kind, name: name)));
+
+  void _closeAndGo(String location) {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
-    router.go('/messages');
+    router.go(location);
   }
 
   /// Opens the message's series; null when it has none.
   VoidCallback? series() {
     final series = _series;
     if (series.isEmpty) return null;
-    return () => openMessages(
-      (ref) => ref.read(selectedSeriesProvider.notifier).state = series,
-    );
+    return () => openCollection(MessageCollectionKind.series, series);
   }
 
   /// "Explore" tiles: its series, its speaker, its topic.
@@ -58,30 +65,24 @@ class PlayerExplore {
         (
           id: 'speaker',
           label: 'More from $speaker',
-          onTap: () => openMessages(
-            (ref) => ref.read(selectedSpeakerProvider.notifier).state = speaker,
-          ),
+          onTap: () => openCollection(MessageCollectionKind.speaker, speaker),
         ),
       if (topic.isNotEmpty && topic != 'All')
         (
           id: 'topic',
           label: topic,
-          onTap: () => openMessages(
-            (ref) => ref.read(selectedCategoryProvider.notifier).state = topic,
-          ),
+          onTap: () => openCollection(MessageCollectionKind.topic, topic),
         ),
     ];
   }
 
-  /// Opens the series or topic a player label names: Messages filtered to
-  /// that series, else to the message's topic. Null when it names neither.
+  /// Opens the series or topic a player label names: that series' page,
+  /// else the message's topic's page. Null when it names neither.
   VoidCallback? collection(String label) {
     final series = _series;
     if (series.isNotEmpty && label == series) return this.series();
     final topic = sermonTopic(sermon);
     if (label.isEmpty || topic.isEmpty || topic == 'All') return null;
-    return () => openMessages(
-      (ref) => ref.read(selectedCategoryProvider.notifier).state = topic,
-    );
+    return () => openCollection(MessageCollectionKind.topic, topic);
   }
 }
