@@ -6,7 +6,8 @@ import '../constants/api_config.dart';
 import 'cache_service.dart';
 
 /// Reads the public Kharis Content Studio tables over Supabase REST
-/// (`GET {supabaseUrl}/rest/v1/{table}`) with the publishable key.
+/// (`GET {supabaseUrl}/rest/v1/{table}`) with the publishable key, and the
+/// branches from the Kharis API ([fetchBranches]).
 ///
 /// Plain Dio rather than the Supabase SDK: the app only ever reads a handful
 /// of public tables, and the SDK would add realtime, auth and storage code to
@@ -58,6 +59,43 @@ class ContentApi {
     _write(cacheKey ?? table, rows);
     return rows;
   }
+
+  /// The active branches from the Kharis API
+  /// (`GET {apiBaseUrl}/api/branches`), which replies
+  /// `{status, message, data: [...]}` with camelCase keys. The rows are
+  /// returned and cached under `branches` with the Studio's snake_case column
+  /// names, so they read like every other table and a copy saved by an older
+  /// version of the app still loads. Throws when the request fails or the
+  /// reply is not a branch list.
+  Future<List<Map<String, dynamic>>> fetchBranches() async {
+    final res = await _dio.get<Object?>(
+      '${ApiConfig.apiBaseUrl}/api/branches',
+      options: Options(
+        headers: const {'Accept': 'application/json'},
+        responseType: ResponseType.plain,
+      ),
+    );
+    final body = res.data;
+    final decoded = body is String ? jsonDecode(body) : body;
+    final data = decoded is Map && decoded['status'] == true
+        ? decoded['data']
+        : null;
+    if (data is! List) {
+      throw const FormatException('Expected a branch list from the Kharis API');
+    }
+    final rows = [
+      for (final branch in data.whereType<Map<String, dynamic>>())
+        {for (final e in branch.entries) _snakeCase(e.key): e.value},
+    ];
+    _write('branches', rows);
+    return rows;
+  }
+
+  static final RegExp _upper = RegExp('[A-Z]');
+
+  /// `heroImageUrl` → `hero_image_url`.
+  static String _snakeCase(String key) =>
+      key.replaceAllMapped(_upper, (m) => '_${m[0]!.toLowerCase()}');
 
   /// The last good rows saved on this device under [key] (a table name or a
   /// `cacheKey`), or null.
