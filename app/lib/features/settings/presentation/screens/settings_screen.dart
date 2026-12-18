@@ -315,7 +315,7 @@ class _Tiles extends ConsumerWidget {
           icon: KIcons.download,
           title: 'Downloads',
           meta: downloads == 0 ? 'None saved' : '$downloads saved',
-          onTap: () => context.push('/downloads'),
+          onTap: () => context.go('/downloads'),
         ),
         KMoreTile(
           key: const Key('more-tile-give'),

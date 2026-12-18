@@ -14,7 +14,6 @@ import '../../features/home/presentation/screens/dashboard_shell.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/messages/presentation/message_list.dart';
 import '../../features/messages/presentation/screens/messages_screen.dart';
-import '../../features/messages/presentation/screens/downloads_screen.dart';
 import '../../features/messages/presentation/screens/listening_history_screen.dart';
 import '../../features/messages/presentation/screens/message_search_screen.dart';
 import '../../features/onboarding/presentation/screens/branch_selection_screen.dart';
@@ -167,9 +166,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // ── /giving is Give's old tab path, kept for saved links ─────────────
       GoRoute(path: '/giving', redirect: (context, state) => '/give'),
 
-      // ── Listening history and downloads (pushed) ──────────────────────────
+      // ── Listening history (pushed) ────────────────────────────────────────
       _navPage('/history', (state) => const ListeningHistoryScreen()),
-      _navPage('/downloads', (state) => const DownloadsScreen()),
+
+      // ── Downloads: Messages' Downloads tab, the one Downloads place ──────
+      GoRoute(
+        path: '/downloads',
+        redirect: (context, state) {
+          ref.read(messagesTabRequestProvider.notifier).state =
+              MessagesTab.downloads;
+          return '/messages';
+        },
+      ),
 
       // ── Full player (a full-screen sheet over the shell, no nav) ──────────
       // Rises from the mini player and drags down to close.

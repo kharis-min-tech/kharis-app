@@ -401,7 +401,7 @@ void main() {
       await pump(
         tester,
         app(
-          const DownloadsScreen(),
+          const Scaffold(body: CustomScrollView(slivers: [DownloadsList()])),
           extra: [
             downloadsProvider.overrideWithValue([
               DownloadedMessage(
@@ -425,6 +425,35 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('40 MB'), findsOneWidget);
+    });
+
+    testWidgets('a request for the Downloads tab (More, /downloads) opens '
+        "Messages on it, and is used up", (tester) async {
+      await pump(
+        tester,
+        app(
+          const MessagesScreen(),
+          extra: [
+            messagesTabRequestProvider.overrideWith(
+              (ref) => MessagesTab.downloads,
+            ),
+          ],
+        ),
+      );
+      expect(find.byKey(const Key('downloads-empty')), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MessagesScreen)),
+      );
+      expect(container.read(messagesTabRequestProvider), isNull);
+
+      // Asked again while Messages is open on another tab.
+      await tester.tap(find.text('Series'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('downloads-empty')), findsNothing);
+      container.read(messagesTabRequestProvider.notifier).state =
+          MessagesTab.downloads;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('downloads-empty')), findsOneWidget);
     });
 
     test('formatBytes', () {
