@@ -179,6 +179,9 @@ class FakeAudioPlatformPlayer extends AudioPlayerPlatform {
     // A fresh load starts clean, as the native players do.
     _errorCode = null;
     _errorMessage = null;
+    // ...and, until it is ready, reports the start (seen on device: a
+    // reloaded stream read 0:00 before it reached its point).
+    _position = Duration.zero;
     _length = source is ConcatenatingAudioSourceMessage
         ? source.children.length
         : 1;

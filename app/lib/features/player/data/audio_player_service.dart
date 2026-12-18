@@ -148,6 +148,12 @@ class AudioPlayerService {
   /// mid-stream error channel stays quiet meanwhile.
   int _loadsInFlight = 0;
 
+  /// Where the load in flight is taking the message. The engine reads 0:00
+  /// until a load is ready, so the player showed the start for a moment
+  /// whenever a dropped stream reloaded or a message reopened mid-way.
+  /// [position] and [positionStream] report this instead meanwhile.
+  Duration? _loadingTo;
+
   /// Where the silent recovery after a mid-stream failure started, while it
   /// is on probation: a second failure before playback has run
   /// [_recoveryProof] past it is reported instead of retried again.
@@ -550,7 +556,7 @@ class AudioPlayerService {
   Sermon? get currentSermon => _currentSermon;
 
   /// Current playback position, for handing the timeline to another engine.
-  Duration get position => _player.position;
+  Duration get position => _loadingTo ?? _player.position;
 
   /// The queue playback was launched from, or null when nothing is loaded.
   PlaybackQueue? get queue => _queue;
@@ -581,7 +587,8 @@ class AudioPlayerService {
   Stream<bool> get interruptedStream => _interruptedController.stream;
 
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
-  Stream<Duration> get positionStream => _player.positionStream;
+  Stream<Duration> get positionStream =>
+      _player.positionStream.map((engine) => _loadingTo ?? engine);
   Stream<Duration?> get durationStream => _player.durationStream;
 
   /// Raw engine events, for mirroring playback onto the OS media controls.
@@ -782,6 +789,7 @@ class AudioPlayerService {
     _windowStart = start;
 
     _loadsInFlight++;
+    _loadingTo = initialPosition;
     final load = _player.setAudioSources(
       [for (var i = start; i < end; i++) _child(queue.items[i])],
       initialIndex: queue.index - start,
@@ -811,6 +819,7 @@ class AudioPlayerService {
       return false;
     } finally {
       _loadsInFlight--;
+      if (_loadsInFlight == 0) _loadingTo = null;
     }
   }
 

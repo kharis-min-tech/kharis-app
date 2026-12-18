@@ -124,6 +124,30 @@ void main() {
       expect(native().playing, isTrue);
     });
 
+    test('while the reload runs, the player shows where it stopped, not '
+        '0:00', () async {
+      await playAt(const Duration(minutes: 3));
+      final shown = <Duration>[];
+      final sub = service.positionStream.listen(shown.add);
+      addTearDown(sub.cancel);
+      final gate = Completer<void>();
+      platform.holdNextLoad = gate.future;
+
+      native().failStream();
+      await settle();
+      expect(native().loads, hasLength(2), reason: 'reload held open');
+      expectNear(service.position, const Duration(minutes: 3));
+      expect(
+        shown.where((p) => p < const Duration(minutes: 2)),
+        isEmpty,
+        reason: 'no flash back to the start',
+      );
+
+      gate.complete();
+      await until(() => !service.recovering);
+      expectNear(service.position, const Duration(minutes: 3));
+    });
+
     test('a failed reload pauses (Play shows) and reports; Retry resumes '
         'from where it stopped', () async {
       // One attempt, so the first failed reload is the last.
