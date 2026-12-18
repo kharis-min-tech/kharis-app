@@ -10,6 +10,19 @@ import 'package:kharis_app/features/player/presentation/widgets/seek_bar.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
+/// Whether the big button shows the spinner for a video in [state]: while
+/// it buffers, and while the embed is still loading before its first frame.
+/// Watch takes a few seconds to load YouTube, and a Play button there read
+/// as paused. An embed that never starts gets the engine's "taking too long"
+/// banner after its start timeout, so this never spins for good.
+bool videoLoading(PlayerState state) => switch (state) {
+  PlayerState.buffering || PlayerState.unknown || PlayerState.unStarted => true,
+  PlayerState.playing ||
+  PlayerState.paused ||
+  PlayerState.ended ||
+  PlayerState.cued => false,
+};
+
 /// Seek bar + transport row bound to the YouTube engine.
 ///
 /// Position comes from the controller's own [YoutubePlayerController
@@ -87,9 +100,7 @@ class VideoTransport extends StatelessWidget {
                 PlayerControls(
                   transport: TransportBinding(
                     isPlaying: state == PlayerState.playing,
-                    // unStarted is NOT buffering: an embed that never starts
-                    // is the watchdog's job, not an endless spinner.
-                    isBuffering: state == PlayerState.buffering,
+                    isBuffering: videoLoading(state),
                     speed: speed,
                     repeatOn: repeatOn,
                     onPlay: controller.playVideo,
