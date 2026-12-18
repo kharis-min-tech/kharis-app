@@ -248,7 +248,25 @@ Future<void> moreMenuJourney(Journey j) async {
 
   // The tiles.
   await opens('My notes', find.byType(NotesScreen));
-  await opens('Downloads', find.byType(DownloadsScreen));
+  // Downloads is Messages' Downloads tab, so the nav (not Back) returns.
+  await openMoreRow(t, 'Downloads');
+  j.check(
+    await pumpUntil(
+      t,
+      () => find.byType(DownloadsList).hitTestable().evaluate().isNotEmpty,
+      timeout: const Duration(seconds: 20),
+    ),
+    '"Downloads" opens Messages on its Downloads tab',
+  );
+  await j.shot('Downloads');
+  await tapNav(t, 'More');
+  j.check(
+    await pumpUntil(
+      t,
+      () => find.byType(SettingsScreen).hitTestable().evaluate().isNotEmpty,
+    ),
+    'the nav returns to More from Downloads',
+  );
   await opens('Collections', find.byType(PlaylistsScreen));
   await opens('Favourites', find.byType(FavoritesScreen));
   await opens('Give', find.byType(GivingScreen));
