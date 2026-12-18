@@ -61,7 +61,9 @@ class _MomentsViewerScreenState extends ConsumerState<MomentsViewerScreen>
 
   late int _index = widget.initialIndex;
   bool _settled = true;
-  bool _playing = false;
+  /// Whether the short on screen has started playing. Once it has, its video
+  /// stays on screen, paused or buffering, instead of the still.
+  bool _started = false;
   bool _paused = false;
   bool _hint = false;
 
@@ -141,9 +143,9 @@ class _MomentsViewerScreenState extends ConsumerState<MomentsViewerScreen>
       unawaited(_video?.playVideo());
       return;
     }
-    final playing = state == PlayerState.playing;
-    if (playing) hideYoutubeCaptions(_video!);
-    if (playing != _playing && mounted) setState(() => _playing = playing);
+    if (state != PlayerState.playing) return;
+    hideYoutubeCaptions(_video!);
+    if (!_started && mounted) setState(() => _started = true);
   }
 
   void _hideHint() {
@@ -158,7 +160,7 @@ class _MomentsViewerScreenState extends ConsumerState<MomentsViewerScreen>
     setState(() {
       _index = index;
       _paused = false;
-      _playing = false;
+      _started = false;
     });
     unawaited(_video?.loadVideoById(videoId: widget.moments[index].videoId));
   }
@@ -213,9 +215,10 @@ class _MomentsViewerScreenState extends ConsumerState<MomentsViewerScreen>
                   onPageChanged: _onPage,
                   itemBuilder: (context, i) => _ShortPage(
                     moment: widget.moments[i],
-                    // The video shows through once it plays and the swipe
-                    // has settled; until then, and while moving, the still.
-                    showStill: !(i == _index && _settled && _playing),
+                    // The video shows through once it has started and the
+                    // swipe has settled, and stays when paused; until then,
+                    // and while moving, the still.
+                    showStill: !(i == _index && _settled && _started),
                     bottomInset: padding.bottom,
                   ),
                 ),
