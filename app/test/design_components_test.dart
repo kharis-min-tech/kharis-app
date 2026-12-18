@@ -392,6 +392,35 @@ void main() {
       expect(text.overflow, isNot(TextOverflow.ellipsis));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('the title sits at the same height whatever the actions, so '
+        'it does not jump between tabs', (tester) async {
+      Future<double> titleTop(List<Widget> actions) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: KharisTheme.light(),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: KScreenHeader(title: 'Tab', actions: actions),
+              ),
+            ),
+          ),
+        );
+        return tester.getTopLeft(find.text('Tab')).dy;
+      }
+
+      // Give and More: none. Messages: two icon buttons. Bible: a picker
+      // shorter than a touch target.
+      final none = await titleTop(const []);
+      final icons = await titleTop([
+        KIconButton(icon: KIcons.search, label: 'Search', onPressed: () {}),
+        KIconButton(icon: KIcons.filter, label: 'Filter', onPressed: () {}),
+      ]);
+      final picker = await titleTop(const [SizedBox(width: 72, height: 36)]);
+      expect(icons, none);
+      expect(picker, none);
+    });
   });
 
   group('KScreenHeader Back', () {

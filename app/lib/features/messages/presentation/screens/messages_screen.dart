@@ -132,6 +132,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             key: const PageStorageKey('messages-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
+              // The same space above the title as Bible, Give and More.
+              const SliverToBoxAdapter(child: SizedBox(height: KSpace.md)),
               SliverToBoxAdapter(
                 child: KScreenHeader(
                   title: 'Messages',

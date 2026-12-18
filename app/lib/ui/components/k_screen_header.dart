@@ -66,12 +66,19 @@ class KScreenHeader extends StatelessWidget {
                 heading,
               ],
             )
-          : Row(
-              children: [
-                Expanded(child: heading),
-                if (buttons.isNotEmpty) const SizedBox(width: KSpace.md),
-                ...buttons,
-              ],
+          // At least a touch target tall, whatever the actions: the title
+          // then sits at the same height on every tab (Messages' icons,
+          // Bible's version picker, none on Give and More), so it does not
+          // jump as tabs change.
+          : ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: KSize.touchMin),
+              child: Row(
+                children: [
+                  Expanded(child: heading),
+                  if (buttons.isNotEmpty) const SizedBox(width: KSpace.md),
+                  ...buttons,
+                ],
+              ),
             ),
     );
     if (!back) return header;
