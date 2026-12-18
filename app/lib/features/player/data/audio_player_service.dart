@@ -561,8 +561,16 @@ class AudioPlayerService {
   /// The queue playback was launched from, or null when nothing is loaded.
   PlaybackQueue? get queue => _queue;
 
-  /// Emits on every queue move and replacement, including the clear to null.
+  /// Emits on every queue move, edit and replacement, including the clear to
+  /// null.
   Stream<PlaybackQueue?> get queueStream => _queueController.stream;
+
+  /// The ids the native player holds right now, in order: the window of the
+  /// queue it can advance through on its own.
+  @visibleForTesting
+  List<Object?> get nativeWindow => [
+    for (final source in _player.sequence) source.tag,
+  ];
 
   /// The load failure the member still needs to see, or null when the last
   /// load succeeded. Read this to seed a widget that mounts after the failure.
@@ -726,6 +734,35 @@ class AudioPlayerService {
     }
   }
 
+  /// Whether the native window is still a contiguous slice of [_queue] (it
+  /// may not be after a queue edit). Re-derives [_windowStart] when it is.
+  bool _windowMatchesQueue() {
+    final queue = _queue;
+    final sequence = _player.sequence;
+    if (queue == null || sequence.isEmpty) return false;
+    final start = queue.items.indexWhere((s) => s.id == sequence.first.tag);
+    if (start < 0 || start + sequence.length > queue.items.length) {
+      return false;
+    }
+    for (var i = 0; i < sequence.length; i++) {
+      if (queue.items[start + i].id != sequence[i].tag) return false;
+    }
+    _windowStart = start;
+    return true;
+  }
+
+  /// Brings the native window in line with [_queue] after an edit: grows it
+  /// when it is still a slice of the queue, else rebuilds the neighbours.
+  /// The message on air is never reloaded.
+  Future<void> _syncWindow() async {
+    if (!_hasWindow || _player.currentIndex == null) return;
+    if (_windowMatchesQueue()) {
+      await _extendWindow();
+    } else {
+      await _rebuildWindow();
+    }
+  }
+
   /// Replaces the neighbours around the message on air with those of a new
   /// queue, without reloading it. Used when the member re-taps the playing
   /// message from a different list.
@@ -800,7 +837,11 @@ class AudioPlayerService {
     unawaited(load.catchError((Object _) => null));
     try {
       await load.timeout(_loadTimeout);
-      return token == _loadToken;
+      if (token != _loadToken) return false;
+      // The member edited the queue while this loaded: the window was cut
+      // from the queue as it was.
+      if (!identical(_queue, queue)) await _safely(_syncWindow());
+      return true;
     } catch (error) {
       if (token != _loadToken || error is PlayerInterruptedException) {
         return false;
@@ -1021,6 +1062,56 @@ class AudioPlayerService {
       _queue = null;
       _emitQueue();
     }
+  }
+
+  // ── Queue edits ────────────────────────────────────────────────────────────
+
+  /// Puts [sermon] straight after the message playing ("Play next").
+  ///
+  /// With nothing loaded, [sermon] is loaded paused instead, so the mini
+  /// player offers it. Returns false for a message with no audio recording,
+  /// which the audio queue cannot hold.
+  Future<bool> playNext(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.playNext(sermon));
+
+  /// Puts [sermon] at the end of the queue ("Add to queue"); see [playNext].
+  Future<bool> addToQueue(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.add(sermon));
+
+  Future<bool> _addToQueue(
+    Sermon sermon,
+    PlaybackQueue Function(PlaybackQueue queue) edit,
+  ) async {
+    if (!sermon.hasAudio) return false;
+    if (_queue == null) {
+      await loadPaused(sermon);
+      return _currentSermon?.id == sermon.id;
+    }
+    await _editQueue(edit);
+    return true;
+  }
+
+  /// Takes the entry at [index] (into [PlaybackQueue.items]) out of the
+  /// queue. The message playing cannot be removed.
+  Future<void> removeFromQueue(int index) =>
+      _editQueue((queue) => queue.removeAt(index));
+
+  /// Moves the queue entry at [from] to [to] (indexes into
+  /// [PlaybackQueue.items]).
+  Future<void> moveInQueue(int from, int to) =>
+      _editQueue((queue) => queue.move(from, to));
+
+  Future<void> _editQueue(
+    PlaybackQueue Function(PlaybackQueue queue) edit,
+  ) async {
+    final queue = _queue;
+    if (queue == null) return;
+    final edited = edit(queue);
+    if (identical(edited, queue)) return;
+    _queue = edited;
+    _emitQueue();
+    // Mid-load the load re-syncs the window itself once it lands.
+    if (_loadsInFlight == 0) await _safely(_syncWindow());
   }
 
   /// Moves to the next message in the queue. No-op at the end.

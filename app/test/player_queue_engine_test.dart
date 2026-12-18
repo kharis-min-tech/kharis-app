@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:kharis_app/features/player/data/audio_player_service.dart';
+import 'package:kharis_app/shared/models/sermon.dart';
+
+import 'support/fake_cache_service.dart';
+import 'support/fake_just_audio_platform.dart';
+
+/// Play next, Add to queue, Remove and Move on the REAL engine: the queue
+/// changes, the native window follows it, and the message on air is never
+/// reloaded.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Sermon sermon(int n) => Sermon(
+    id: 's$n',
+    title: 'Message $n',
+    speaker: 'Pastor A',
+    audioUrl: 'https://cdn.example/s$n.mp3',
+  );
+  final library = [for (var n = 1; n <= 5; n++) sermon(n)];
+  final extra = sermon(9);
+
+  late FakeJustAudioPlatform platform;
+  late AudioPlayerService service;
+
+  FakeAudioPlatformPlayer native() => platform.player!;
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 5));
+  List<String> queueIds() => [for (final s in service.queue!.items) s.id];
+
+  setUp(() {
+    platform = FakeJustAudioPlatform.install();
+    service = AudioPlayerService(FakeCacheService());
+  });
+
+  tearDown(() => service.dispose());
+
+  /// s2 playing out of s1..s5; the native window is s1, s2, s3.
+  Future<void> playSecond() async {
+    await service.play(library[1], queue: library);
+    await settle();
+    expect(service.nativeWindow, ['s1', 's2', 's3']);
+  }
+
+  void expectOnAirUntouched() {
+    expect(native().loads, hasLength(1), reason: 'never reloaded');
+    expect(service.currentSermon?.id, 's2');
+    expect(service.nativeWindow[native().index!], 's2');
+  }
+
+  test('Play next goes straight after the message playing, and the native '
+      'player can advance into it', () async {
+    await playSecond();
+
+    expect(await service.playNext(extra), isTrue);
+    await settle();
+
+    expect(queueIds(), ['s1', 's2', 's9', 's3', 's4', 's5']);
+    expect(service.nativeWindow, ['s1', 's2', 's9']);
+    expectOnAirUntouched();
+
+    await service.skipToNext();
+    await settle();
+    expect(service.currentSermon?.id, 's9');
+  });
+
+  test('Add to queue goes at the end; the window is left as it is', () async {
+    await playSecond();
+
+    await service.addToQueue(extra);
+    await settle();
+
+    expect(queueIds(), ['s1', 's2', 's3', 's4', 's5', 's9']);
+    expect(service.nativeWindow, ['s1', 's2', 's3']);
+    expectOnAirUntouched();
+  });
+
+  test('removing the next message swaps in the one after it', () async {
+    await playSecond();
+
+    await service.removeFromQueue(2);
+    await settle();
+
+    expect(queueIds(), ['s1', 's2', 's4', 's5']);
+    expect(service.nativeWindow, ['s1', 's2', 's4']);
+    expectOnAirUntouched();
+  });
+
+  test('the message playing cannot be removed', () async {
+    await playSecond();
+    final before = service.queue;
+
+    await service.removeFromQueue(1);
+
+    expect(service.queue, same(before));
+  });
+
+  test('moving a message up to next puts it in the window', () async {
+    await playSecond();
+
+    await service.moveInQueue(4, 2);
+    await settle();
+
+    expect(queueIds(), ['s1', 's2', 's5', 's3', 's4']);
+    expect(service.nativeWindow, ['s1', 's2', 's5']);
+    expectOnAirUntouched();
+  });
+
+  test('every edit is announced on the queue stream', () async {
+    await playSecond();
+    final seen = <List<String>>[];
+    final sub = service.queueStream.listen(
+      (q) => seen.add([for (final s in q!.items) s.id]),
+    );
+
+    await service.playNext(extra);
+    await service.removeFromQueue(3);
+    await settle();
+    await sub.cancel();
+
+    expect(seen, [
+      ['s1', 's2', 's9', 's3', 's4', 's5'],
+      ['s1', 's2', 's9', 's4', 's5'],
+    ]);
+  });
+
+  test('an edit made while a message loads reaches the window once it '
+      'lands', () async {
+    await service.play(library[4]);
+    await settle();
+    final gate = Completer<void>();
+    platform.holdNextLoad = gate.future;
+    final pending = service.play(library[1], queue: library);
+    await settle();
+
+    await service.playNext(extra);
+    gate.complete();
+    expect(await pending, isTrue);
+    await settle();
+
+    expect(queueIds(), ['s1', 's2', 's9', 's3', 's4', 's5']);
+    expect(service.nativeWindow, ['s1', 's2', 's9']);
+  });
+
+  test('with nothing loaded, Add to queue loads the message paused', () async {
+    expect(await service.addToQueue(extra), isTrue);
+    await settle();
+
+    expect(service.currentSermon?.id, 's9');
+    expect(queueIds(), ['s9']);
+    expect(native().playing, isFalse);
+  });
+
+  test('a message with no audio cannot join the audio queue', () async {
+    await playSecond();
+    const videoOnly = Sermon(
+      id: 'v1',
+      title: 'Video only',
+      speaker: 'Pastor A',
+      audioUrl: '',
+      videoId: 'abc',
+    );
+
+    expect(await service.playNext(videoOnly), isFalse);
+    expect(await service.addToQueue(videoOnly), isFalse);
+    expect(queueIds(), ['s1', 's2', 's3', 's4', 's5']);
+  });
+}

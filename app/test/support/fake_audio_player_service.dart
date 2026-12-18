@@ -150,6 +150,46 @@ class FakeAudioPlayerService implements AudioPlayerService {
   @override
   Future<void> loadPaused(Sermon sermon) async {}
 
+  Future<bool> _addToQueue(
+    Sermon sermon,
+    PlaybackQueue Function(PlaybackQueue queue) edit,
+  ) async {
+    if (!sermon.hasAudio) return false;
+    final queue = _queue;
+    if (queue == null) {
+      current = sermon;
+      _setQueue(PlaybackQueue.from(sermon));
+    } else {
+      _setQueue(edit(queue));
+    }
+    return true;
+  }
+
+  @override
+  List<Object?> get nativeWindow => [
+    for (final s in _queue?.items ?? const <Sermon>[]) s.id,
+  ];
+
+  @override
+  Future<bool> playNext(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.playNext(sermon));
+
+  @override
+  Future<bool> addToQueue(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.add(sermon));
+
+  @override
+  Future<void> removeFromQueue(int index) async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.removeAt(index));
+  }
+
+  @override
+  Future<void> moveInQueue(int from, int to) async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.move(from, to));
+  }
+
   @override
   Future<void> skipToNext() async {
     nextCalls++;
