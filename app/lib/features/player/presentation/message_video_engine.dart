@@ -98,7 +98,16 @@ class MessageVideoEngine extends ChangeNotifier {
   bool _playing = false;
   VideoProblem? _problem;
   Duration _offset = Duration.zero;
+
+  /// Whether [_offset] was checked against the video's length (see
+  /// [_checkOffset]) since it was last read from the catalogue.
+  bool _offsetChecked = false;
   int _webStartSeconds = 0;
+
+  /// How far past the video's end a message may seem to run before its
+  /// start time is judged impossible: the mp3 and the video are encoded
+  /// separately, so their lengths differ a little.
+  static const Duration offsetSlack = Duration(minutes: 1);
 
   /// The device engine; null when stopped, on the web and in tests.
   YoutubePlayerController? get controller => _controller;
@@ -131,7 +140,9 @@ class MessageVideoEngine extends ChangeNotifier {
   /// its audio twin, and the offset it carries, once the library loads.
   void refreshOffset() {
     final sermon = _sermon;
-    if (sermon != null) _offset = offsetFor(sermon);
+    if (sermon == null) return;
+    _offset = offsetFor(sermon);
+    _offsetChecked = false;
   }
 
   /// A video-timeline position mapped onto the audio timeline.
@@ -148,6 +159,7 @@ class MessageVideoEngine extends ChangeNotifier {
     debugLastStart = startAt;
     _sermon = sermon;
     _offset = offsetFor(sermon);
+    _offsetChecked = false;
     _position = startAt;
     _recorded = false;
     _played = false;
@@ -367,7 +379,45 @@ class MessageVideoEngine extends ChangeNotifier {
     }
   }
 
+  /// The message's start inside the video comes from the `t=` of a YouTube
+  /// link pasted into the catalogue by hand, and it can be wrong: "Getting
+  /// Christmas Right" said 49:46 for a 47-minute message in a 65-minute
+  /// video, so Watch opened near the end of the service. Once the video's
+  /// length is known, a start the message cannot fit after is pulled back
+  /// to the latest one it fits, and the video moves to the same point in
+  /// the message. Returns whether it moved.
+  bool _checkOffset(Duration videoLength) {
+    if (_offsetChecked || videoLength <= Duration.zero) return false;
+    _offsetChecked = true;
+    final sermon = _sermon;
+    if (sermon == null) return false;
+    final messageLength = (_audioTwinOf(sermon) ?? sermon).duration;
+    if (messageLength == null || messageLength <= Duration.zero) return false;
+    final latest = videoLength - messageLength;
+    if (_offset <= latest + offsetSlack) return false;
+    final inMessage = toAudio(_position);
+    _offset = latest.isNegative ? Duration.zero : latest;
+    _position = toVideo(inMessage);
+    final controller = _controller;
+    if (controller != null) {
+      unawaited(
+        controller.seekTo(
+          seconds: _position.inMilliseconds / 1000,
+          allowSeekAhead: true,
+        ),
+      );
+    }
+    _notify();
+    return true;
+  }
+
   void _onValue(YoutubePlayerValue value) {
+    // A start past the end can make YouTube report the video ended; that
+    // must not mark the message finished.
+    if (_checkOffset(value.metaData.duration) &&
+        value.playerState == PlayerState.ended) {
+      return;
+    }
     _syncWakelock(value);
     _playing =
         !value.hasError &&
