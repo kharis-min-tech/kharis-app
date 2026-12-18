@@ -364,6 +364,36 @@ void main() {
     });
   });
 
+  group('KScreenHeader title', () {
+    Future<Text> pumpTitle(WidgetTester tester, String title) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KharisTheme.light(),
+          home: Scaffold(body: KScreenHeader(title: title)),
+        ),
+      );
+      return tester.widget<Text>(find.text(title));
+    }
+
+    testWidgets('a short title keeps the screen title size', (tester) async {
+      final text = await pumpTitle(tester, 'Messages');
+      expect(text.style?.fontSize, KharisText.screenTitle.fontSize);
+    });
+
+    testWidgets('a long collection name shows in full at the smaller size, '
+        'never cut off with an ellipsis', (tester) async {
+      const name = 'Within The Veil And Outside The Camp – Dr David Antwi';
+      final text = await pumpTitle(tester, name);
+      expect(text.style?.fontSize, KharisText.pageTitle.fontSize);
+      expect(text.maxLines, isNull);
+      expect(text.overflow, isNot(TextOverflow.ellipsis));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('KScreenHeader Back', () {
     testWidgets('no arrow on a screen with nothing underneath; an arrow at '
         'the top left once pushed, and it pops', (tester) async {

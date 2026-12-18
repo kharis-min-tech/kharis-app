@@ -42,12 +42,7 @@ class KScreenHeader extends StatelessWidget {
 
     final heading = Semantics(
       header: true,
-      child: Text(
-        title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: KharisText.screenTitle.copyWith(color: context.k.text),
-      ),
+      child: _FittedTitle(title, color: context.k.text),
     );
     final back = showBack ?? (onBack != null || KBackButton.canGoBack(context));
     final buttons = [
@@ -98,6 +93,40 @@ class KScreenHeader extends StatelessWidget {
         ),
         header,
       ],
+    );
+  }
+}
+
+/// A screen title shown in full: the screen title size when it fits on two
+/// lines, otherwise the smaller sub-page title size on as many lines as it
+/// needs. A long collection name ("Within The Veil And Outside The Camp – Dr
+/// David Antwi") used to end in "…", hiding which collection was open.
+class _FittedTitle extends StatelessWidget {
+  const _FittedTitle(this.title, {required this.color});
+
+  final String title;
+  final Color color;
+
+  static const int _largeMaxLines = 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = KharisText.screenTitle.copyWith(color: color);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: title, style: large),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: _largeMaxLines,
+        )..layout(maxWidth: constraints.maxWidth);
+        final fits = !painter.didExceedMaxLines;
+        painter.dispose();
+        return Text(
+          title,
+          style: fits ? large : KharisText.pageTitle.copyWith(color: color),
+        );
+      },
     );
   }
 }
