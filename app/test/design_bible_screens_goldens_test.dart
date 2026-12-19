@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kharis_app/features/bible/presentation/screens/bible_screen.dart';
 import 'package:kharis_app/features/bible/presentation/screens/reading_screen.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
 import 'package:kharis_app/features/home/data/daily_content_repository.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
@@ -85,6 +86,8 @@ Future<ProviderContainer> _container() async {
       sharedPreferencesProvider.overrideWithValue(prefs),
       cacheServiceProvider.overrideWithValue(FakeCacheService()),
       bibleRepositoryProvider.overrideWithValue(_Bible()),
+      // Friends is off, so no sample friends' notes mark the verses.
+      friendsEnabledProvider.overrideWithValue(false),
       // The streak dots read the clock: pin it to the same day so the
       // goldens never depend on the day the test runs.
       clockProvider.overrideWithValue(() => DateTime(2026, 11, 13)),
