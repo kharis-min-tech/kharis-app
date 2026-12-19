@@ -412,7 +412,7 @@ class _TimelinePainter extends CustomPainter {
     required this.pinHalo,
     required this.seed,
     this.lit = const [],
-    this.outline = const Color(0x00000000),
+    required this.outline,
     this.open,
   });
 
