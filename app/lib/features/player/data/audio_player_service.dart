@@ -779,9 +779,10 @@ class AudioPlayerService {
     final queue = _queue;
     if (!_hasWindow || queue == null) return;
     final end = _windowStart + _player.audioSources.length;
-    // With Autoplay off the next message is not lined up, so the engine
-    // stops at the end of this one. Next still reaches it with a fresh load.
-    if (_autoplay &&
+    // With Autoplay off (or the sleep timer holding at the end) the next
+    // message is not lined up, so the engine stops at the end of this one.
+    // Next still reaches it with a fresh load.
+    if (_linesUpNext &&
         queue.hasNext &&
         queue.index + 1 >= end &&
         end < queue.items.length) {
@@ -886,7 +887,7 @@ class AudioPlayerService {
     final start = math.max(0, queue.index - 1);
     final end = math.min(
       queue.items.length,
-      queue.index + (_autoplay ? 2 : 1),
+      queue.index + (_linesUpNext ? 2 : 1),
     );
     _hasWindow = true;
     _windowStart = start;
@@ -1319,10 +1320,32 @@ class AudioPlayerService {
     if (_autoplay == enabled) return;
     _autoplay = enabled;
     if (!_autoplayController.isClosed) _autoplayController.add(enabled);
+    await _lineUpChanged();
+  }
+
+  /// Set by the sleep timer's "End of this message": the engine stops at the
+  /// end of the message playing whatever Autoplay says. Not persisted.
+  bool _stopAtEnd = false;
+
+  /// Whether the next message is lined up in the native window, so the
+  /// engine rolls on to it by itself.
+  bool get _linesUpNext => _autoplay && !_stopAtEnd;
+
+  /// Makes the engine stop at the end of the message playing ([hold]), or
+  /// lets it roll on again as Autoplay says. For the sleep timer.
+  Future<void> stopAtEndOfMessage(bool hold) async {
+    if (_stopAtEnd == hold) return;
+    _stopAtEnd = hold;
+    await _lineUpChanged();
+  }
+
+  /// Lines the next message up, or takes it out of the native window, after
+  /// [_linesUpNext] changed. The message on air is never touched.
+  Future<void> _lineUpChanged() async {
     if (_loadsInFlight > 0 || !_hasWindow) return;
     final nativeIndex = _player.currentIndex;
     if (nativeIndex == null) return;
-    if (enabled) {
+    if (_linesUpNext) {
       await _safely(_syncWindow());
       return;
     }
@@ -1331,6 +1354,12 @@ class AudioPlayerService {
       await _safely(_player.removeAudioSourceRange(nativeIndex + 1, length));
     }
   }
+
+  /// The playback volume, 0 to 1. Only the sleep timer's fade changes it.
+  double get volume => _player.volume;
+
+  Future<void> setVolume(double volume) =>
+      _safely(_player.setVolume(volume.clamp(0.0, 1.0)));
 
   /// Repeats the current message when it ends (lock screen included).
   Future<void> setRepeatOne(bool enabled) =>

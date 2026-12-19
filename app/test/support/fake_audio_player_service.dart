@@ -165,6 +165,19 @@ class FakeAudioPlayerService implements AudioPlayerService {
     return true;
   }
 
+  /// The sleep timer's hold at the end of the message, and its fade.
+  bool stoppingAtEnd = false;
+  double _volume = 1.0;
+
+  @override
+  Future<void> stopAtEndOfMessage(bool hold) async => stoppingAtEnd = hold;
+
+  @override
+  double get volume => _volume;
+
+  @override
+  Future<void> setVolume(double volume) async => _volume = volume;
+
   bool _autoplay = true;
   final List<bool> autoplayCalls = [];
 

@@ -280,9 +280,16 @@ class FakeAudioPlatformPlayer extends AudioPlayerPlatform {
     return DisposeResponse();
   }
 
+  /// The last volume set, and every one in order (the sleep timer's fade).
+  double volume = 1.0;
+  final List<double> volumes = [];
+
   @override
-  Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async =>
-      SetVolumeResponse();
+  Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async {
+    volume = request.volume;
+    volumes.add(request.volume);
+    return SetVolumeResponse();
+  }
 
   @override
   Future<SetSpeedResponse> setSpeed(SetSpeedRequest request) async {
