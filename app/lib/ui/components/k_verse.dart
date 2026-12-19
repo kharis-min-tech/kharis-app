@@ -24,6 +24,7 @@ class KVersePart {
     this.highlight,
     this.marked = false,
     this.related = false,
+    this.friendNoted = false,
     this.onTap,
     this.footnotes = const [],
   });
@@ -44,6 +45,11 @@ class KVersePart {
   /// Ends the text with the soundwave marker: this verse has related
   /// messages. Set it on the verse's last part only.
   final bool related;
+
+  /// Ends the text with a small speech bubble: friends wrote notes on this
+  /// verse. Tapping it opens the verse, like the words. Set it on the
+  /// verse's last part only.
+  final bool friendNoted;
 
   /// Opens the verse sheet.
   final VoidCallback? onTap;
@@ -111,8 +117,7 @@ class _KVerseState extends State<KVerse> {
     // One tint over every part fills the block; otherwise each tinted verse
     // is tinted behind its own words.
     final first = parts.isEmpty ? null : _tint(k, parts.first);
-    final blockTint =
-        first != null && parts.every((p) => _tint(k, p) == first)
+    final blockTint = first != null && parts.every((p) => _tint(k, p) == first)
         ? first
         : null;
 
@@ -164,7 +169,7 @@ class _KVerseState extends State<KVerse> {
       spans.add(
         TextSpan(
           // The no-break space keeps the marker with the last word.
-          text: part.related && part.footnotes.isEmpty
+          text: (part.related || part.friendNoted) && part.footnotes.isEmpty
               ? '${part.text.trimRight()}\u00A0'
               : part.text,
           semanticsLabel:
@@ -202,6 +207,30 @@ class _KVerseState extends State<KVerse> {
           ),
         );
       }
+      if (part.friendNoted) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: GestureDetector(
+              key: Key('verse-friend-notes-${verse ?? spans.length}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: part.onTap,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: KSpace.xxs,
+                  end: KSpace.xxs,
+                ),
+                child: KIcon(
+                  KIcons.chat,
+                  size: KSize.iconXs,
+                  color: k.muted,
+                  semanticLabel: 'Friends wrote notes on this verse',
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       if (part.related) {
         spans.add(
           WidgetSpan(
@@ -216,7 +245,7 @@ class _KVerseState extends State<KVerse> {
         );
       }
       // The words that follow start after a space.
-      if (part.related || part.footnotes.isNotEmpty) {
+      if (part.related || part.friendNoted || part.footnotes.isNotEmpty) {
         spans.add(const TextSpan(text: ' '));
       }
     }

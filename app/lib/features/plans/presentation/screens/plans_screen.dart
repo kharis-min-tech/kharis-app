@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/features/bible/presentation/bible_routes.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/reading_plans.dart';
@@ -52,8 +53,10 @@ class PlansScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const SizedBox(height: KSpace.x3),
+                      _PlansHero(current: active.firstOrNull, onOpen: open),
                       if (active.isNotEmpty) ...[
-                        const SizedBox(height: KSpace.x3),
+                        const SizedBox(height: KSpace.section),
                         const KSectionHeader(title: 'Continue your plans'),
                         KCard(
                           key: const Key('plans-active'),
@@ -185,6 +188,139 @@ class _ChallengeCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The top of Plans, on ink. On a plan: a ring of how far through it the
+/// member is, today's reading and Read. Otherwise: an invitation, with how
+/// many plans and challenges there are to start.
+class _PlansHero extends StatelessWidget {
+  const _PlansHero({required this.current, required this.onOpen});
+
+  final ActivePlan? current;
+  final ValueChanged<ReadingPlan> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final current = this.current;
+    final faint = k.onInk.withValues(alpha: 0.72);
+
+    if (current == null) {
+      final challenges = kReadingPlans
+          .where((p) => p.kind == PlanKind.challenge)
+          .length;
+      return KInkPanel(
+        key: const Key('plans-hero'),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ONE DAY AT A TIME',
+                    style: KharisText.small.copyWith(color: k.highlightLight),
+                  ),
+                  const SizedBox(height: KSpace.sm),
+                  Text(
+                    'Build a daily rhythm in the Word',
+                    style: KharisText.section.copyWith(color: k.onInk),
+                  ),
+                  const SizedBox(height: KSpace.sm),
+                  Text(
+                    '${kReadingPlans.length - challenges} plans \u00b7 '
+                    '$challenges challenges to start today',
+                    style: KharisText.meta.copyWith(color: faint),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: KSpace.xl),
+            KProgressRing(
+              value: 0.08,
+              color: k.highlight,
+              track: k.onInk.withValues(alpha: 0.14),
+              child: KIcon(KIcons.bookOpen, color: k.onInk),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final plan = current.plan;
+    final day = current.nextDay;
+    return KInkPanel(
+      key: const Key('plans-hero'),
+      onTap: () => onOpen(plan),
+      semanticLabel:
+          '${plan.title}. Day ${day + 1} of ${plan.length}. '
+          'Today: ${plan.dayLabel(day)}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              KProgressRing(
+                value: current.fraction,
+                color: k.highlight,
+                track: k.onInk.withValues(alpha: 0.14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${(current.fraction * 100).round()}%',
+                      textScaler: TextScaler.noScaling,
+                      style: KharisText.title.copyWith(color: k.onInk),
+                    ),
+                    Text(
+                      'read',
+                      textScaler: TextScaler.noScaling,
+                      style: KharisText.small.copyWith(color: faint),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: KSpace.x3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'DAY ${day + 1} OF ${plan.length}',
+                      style: KharisText.small.copyWith(color: k.highlightLight),
+                    ),
+                    const SizedBox(height: KSpace.xs),
+                    Text(
+                      plan.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: KharisText.title.copyWith(color: k.onInk),
+                    ),
+                    const SizedBox(height: KSpace.xs),
+                    Text(
+                      'Today: ${plan.dayLabel(day)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KharisText.meta.copyWith(color: faint),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: KSpace.x3),
+          KButton(
+            key: const Key('plans-hero-read'),
+            label: 'Read today\u2019s chapters',
+            icon: KIcons.bookOpen,
+            expand: true,
+            onPressed: () =>
+                unawaited(context.push(bibleReaderPath(plan.days[day].first))),
+          ),
+        ],
       ),
     );
   }

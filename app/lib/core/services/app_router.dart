@@ -8,6 +8,9 @@ import '../../features/calendar/presentation/screens/calendar_screen.dart';
 import '../../features/calendar/presentation/screens/event_detail_screen.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
+import '../../features/friends/presentation/friend_routes.dart';
+import '../../features/friends/presentation/screens/friend_screen.dart';
+import '../../features/friends/presentation/screens/friends_screen.dart';
 import '../../features/giving/presentation/screens/giving_screen.dart';
 import '../../features/home/presentation/screens/branch_screen.dart';
 import '../../features/home/presentation/screens/dashboard_shell.dart';
@@ -183,6 +186,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Hearted messages: the quick go-to, separate from playlists. Pushed
       // from More and the top of Playlists, so back always exits.
       _navPage('/favorites', (state) => const FavoritesScreen()),
+
+      // ── Friends (pushed from More) ────────────────────────────────────────
+      // `?code=` (from an invite link, /f/:code) opens Add friends with it.
+      _navPage(
+        kFriendsPath,
+        (state) => FriendsScreen(inviteCode: state.uri.queryParameters['code']),
+        routes: [
+          _navPage(
+            ':id',
+            (state) => FriendScreen(friendId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
+      friendInviteRoute,
 
       // ── Notes (pushed) ────────────────────────────────────────────────────
       _navPage('/notes', (state) => const NotesScreen()),

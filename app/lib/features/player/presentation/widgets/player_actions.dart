@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/core/utils/share_sermon.dart';
+import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
+import 'package:kharis_app/features/friends/data/friend_models.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
 import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
@@ -80,6 +84,20 @@ class PlayerActions extends ConsumerWidget {
             leading: KIcons.scroll,
             onTap: () =>
                 TranscriptSheet.show(context, target, timeline: timeline),
+          ),
+        if (ref.watch(friendsEnabledProvider))
+          KChip(
+            key: const Key('player-action-friends'),
+            label: 'Send to friends',
+            leading: KIcons.users,
+            onTap: () => showSendToFriendsSheet(
+              context,
+              draft: ShareDraft.message(
+                messageId: NoteTimelineKey.of(target).canonical,
+                title: target.title,
+                speaker: target.speaker.isEmpty ? null : target.speaker,
+              ),
+            ),
           ),
         KChip(
           key: const Key('player-action-share'),

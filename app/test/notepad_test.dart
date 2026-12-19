@@ -11,6 +11,7 @@ import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
+import 'package:kharis_app/shared/providers/verse_marks_provider.dart';
 import 'package:kharis_app/theme/kharis_theme.dart';
 
 import 'support/fake_audio_player_service.dart';
@@ -242,6 +243,7 @@ void main() {
             notesProvider.overrideWith((ref) => Stream.value(notes)),
             notesRepositoryProvider.overrideWithValue(FakeNoteRepository()),
             sermonsProvider.overrideWith((ref) async => [message]),
+            verseNotesProvider.overrideWithValue(const []),
           ],
           child: MaterialApp.router(
             theme: KharisTheme.light(),
@@ -253,18 +255,20 @@ void main() {
       return router;
     }
 
-    testWidgets('lists a message once, previewing its notepad', (tester) async {
+    testWidgets('lists a message once, with its moments; no general notes', (
+      tester,
+    ) async {
       await pumpNotebook(tester, [
         note('a', sermonId: '2611', positionMs: 65000, body: 'Grace'),
         note('b', positionMs: 900000, body: 'Mercy'),
         note('general', sermonId: null, body: 'Shopping list'),
       ]);
 
-      expect(
-        find.text('[1:05] Grace\n[15:00] Mercy', findRichText: true),
-        findsOneWidget,
-      );
-      expect(find.text('Shopping list', findRichText: true), findsOneWidget);
+      expect(find.text('Grace'), findsOneWidget);
+      expect(find.text('Mercy'), findsOneWidget);
+      expect(find.text('1:05'), findsOneWidget);
+      expect(find.text('15:00'), findsOneWidget);
+      expect(find.text('Shopping list', findRichText: true), findsNothing);
       expect(find.text(message.title), findsOneWidget);
 
       // Opening the message opens its notepad, older notes folded in.
@@ -277,13 +281,12 @@ void main() {
       );
     });
 
-    testWidgets('a stamp in the preview plays the message from there', (
+    testWidgets('a moment\u2019s time plays the message from there', (
       tester,
     ) async {
       await pumpNotebook(tester, [note('a', positionMs: 65000, body: 'Grace')]);
 
-      final preview = find.text('[1:05] Grace', findRichText: true);
-      await tester.tapAt(tester.getTopLeft(preview) + const Offset(6, 6));
+      await tester.tap(find.text('1:05'));
       await tester.pumpAndSettle();
 
       expect(audio.calls.single.sermon.id, message.id);
