@@ -184,13 +184,17 @@ class FakeAudioPlayerService implements AudioPlayerService {
   @override
   bool get autoplay => _autoplay;
 
+  final StreamController<bool> _autoplayController =
+      StreamController<bool>.broadcast();
+
   @override
-  Stream<bool> get autoplayStream => const Stream.empty();
+  Stream<bool> get autoplayStream => _autoplayController.stream;
 
   @override
   Future<void> setAutoplay(bool enabled) async {
     autoplayCalls.add(enabled);
     _autoplay = enabled;
+    _autoplayController.add(enabled);
   }
 
   @override

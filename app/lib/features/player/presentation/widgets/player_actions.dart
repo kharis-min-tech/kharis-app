@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/core/utils/share_sermon.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
+import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
 import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
@@ -12,12 +13,13 @@ import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// Row of secondary player actions shown below the transport controls:
-/// Notes · Playlist · Transcript · Share, each a chip with its icon and
-/// label. The row scrolls sideways when the chips do not fit.
+/// Notes · Queue · Playlist · Transcript · Share, each a chip with its icon
+/// and label. The row scrolls sideways when the chips do not fit.
 ///
 /// Notes opens [SermonNotesSheet] for the message on screen — its notepad,
 /// free typing with an Insert action that stamps the live playback position
-/// as a tappable `[m:ss]`. Playlist opens
+/// as a tappable `[m:ss]`. Queue opens [QueueSheet] while listening (the
+/// queue is the audio engine's). Playlist opens
 /// [AddToPlaylistSheet], filing the message into the member's persisted
 /// playlists. Transcript opens [TranscriptSheet] and only shows up when the
 /// message actually has one (a handful genuinely have none). Share opens the
@@ -63,6 +65,13 @@ class PlayerActions extends ConsumerWidget {
           onTap: () =>
               SermonNotesSheet.show(context, target, timeline: timeline),
         ),
+        if (!asVideo)
+          KChip(
+            key: const Key('player-action-queue'),
+            label: 'Queue',
+            leading: KIcons.sort,
+            onTap: () => unawaited(QueueSheet.show(context)),
+          ),
         KChip(
           key: const Key('player-action-playlist'),
           label: 'Add to collection',

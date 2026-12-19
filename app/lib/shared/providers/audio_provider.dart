@@ -116,6 +116,13 @@ final playbackSpeedProvider = StreamProvider<double>((ref) async* {
   yield* service.speedStream;
 });
 
+/// Whether the next message in the queue starts when one ends.
+final autoplayProvider = StreamProvider<bool>((ref) async* {
+  final service = ref.watch(audioPlayerServiceProvider);
+  yield service.autoplay;
+  yield* service.autoplayStream;
+});
+
 /// Whether the current message repeats when it ends.
 final repeatOneProvider = StreamProvider<bool>((ref) async* {
   final service = ref.watch(audioPlayerServiceProvider);
