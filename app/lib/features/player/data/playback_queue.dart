@@ -80,6 +80,37 @@ class PlaybackQueue {
     return PlaybackQueue._(items, newIndex);
   }
 
+  /// The audio queue's [engine] order with the entries of [launch] it cannot
+  /// hold (those [keep] accepts, such as video-only messages) put back, each
+  /// just before the launch entry that followed it (at the end when none of
+  /// those is left). A message added with Play next so stays next.
+  ///
+  /// The audio engine owns the queue and every edit to it (Play next, Add to
+  /// queue, Remove, Move); the player keeps the launch list only so Previous
+  /// and Next in video mode can still reach messages with no audio.
+  static List<Sermon> mergeLaunchList(
+    List<Sermon> engine,
+    List<Sermon> launch,
+    bool Function(Sermon) keep,
+  ) {
+    final inEngine = {for (final s in engine) s.id};
+    final merged = [...engine];
+    String? before;
+    for (final s in launch.reversed) {
+      if (inEngine.contains(s.id)) {
+        before = s.id;
+        continue;
+      }
+      if (!keep(s) || merged.any((m) => m.id == s.id)) continue;
+      final at = before == null
+          ? merged.length
+          : merged.indexWhere((m) => m.id == before);
+      merged.insert(at, s);
+      before = s.id;
+    }
+    return merged;
+  }
+
   /// The messages after the current one, in play order.
   List<Sermon> get upNext => items.sublist(index + 1);
 

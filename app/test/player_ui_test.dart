@@ -518,6 +518,27 @@ void main() {
       },
     );
 
+    testWidgets('a Play next made while listening survives Watch and back, '
+        'and video-only entries keep their place', (tester) async {
+      final videoOnly = _sermon(9, audio: false, videoId: 'v9');
+      final launch = [_library[0], both, videoOnly, _library[2]];
+      await audio.play(both, queue: launch);
+      await open(tester, MediaMode.audio, queue: launch);
+
+      await audio.playNext(_library[3]);
+      await tester.pump();
+      await tapChip(tester, 'Watch');
+      await tapChip(tester, 'Listen');
+
+      expect(audio.calls.last.queue?.map((s) => s.id), [
+        's1',
+        's5',
+        's4',
+        's9',
+        's3',
+      ]);
+    });
+
     group('leaving the app while the video plays', () {
       late StreamController<YoutubePlayerValue> values;
 

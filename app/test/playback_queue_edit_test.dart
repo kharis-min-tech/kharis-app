@@ -104,6 +104,83 @@ void main() {
     });
   });
 
+  group('mergeLaunchList', () {
+    Sermon videoOnly(String id) => Sermon(
+      id: id,
+      title: id,
+      speaker: 'Pastor A',
+      audioUrl: '',
+      videoId: id,
+    );
+    bool isVideoOnly(Sermon s) => !s.hasAudio && s.hasVideo;
+    List<String> merged(List<Sermon> engine, List<Sermon> launch) => [
+      for (final s in PlaybackQueue.mergeLaunchList(
+        engine,
+        launch,
+        isVideoOnly,
+      ))
+        s.id,
+    ];
+
+    // Launch list: s1 vA s2 s3 vB s4
+    final launch = [
+      library[0],
+      videoOnly('vA'),
+      library[1],
+      library[2],
+      videoOnly('vB'),
+      library[3],
+    ];
+
+    test('puts video-only entries back where they were', () {
+      expect(merged(library.sublist(0, 4), launch), [
+        's1',
+        'vA',
+        's2',
+        's3',
+        'vB',
+        's4',
+      ]);
+    });
+
+    test('keeps the engine\'s edits: Play next, Remove and Move', () {
+      // s3 moved before s2, s9 added, s4 removed. Each video-only entry
+      // stays just before the entry it came before (vB: none left, so last).
+      final engine = [library[0], library[2], library[1], sermon(9)];
+      expect(merged(engine, launch), ['s1', 's3', 'vA', 's2', 's9', 'vB']);
+    });
+
+    test('a message added with Play next stays next', () {
+      // Playing s2; s9 added with Play next.
+      final engine = [
+        library[0],
+        library[1],
+        sermon(9),
+        library[2],
+        library[3],
+      ];
+      expect(merged(engine, launch), [
+        's1',
+        'vA',
+        's2',
+        's9',
+        's3',
+        'vB',
+        's4',
+      ]);
+    });
+
+    test('a message the member removed does not come back', () {
+      final engine = [library[0], library[1], library[3]];
+      expect(merged(engine, launch), ['s1', 'vA', 's2', 'vB', 's4']);
+    });
+
+    test('a video-only entry leading the list stays first', () {
+      final engine = [library[0]];
+      expect(merged(engine, [videoOnly('v0'), library[0]]), ['v0', 's1']);
+    });
+  });
+
   test('edits never change equality rules: same ids and index are equal', () {
     expect(queue.playNext(sermon(9)).removeAt(3), queue);
   });

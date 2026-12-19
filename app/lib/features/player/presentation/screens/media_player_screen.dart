@@ -426,17 +426,24 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   }
 
   /// Follows the audio engine through its queue (Next, lock-screen skip,
-  /// auto-advance), so the title, artwork and notes always match what plays.
+  /// auto-advance, Play next and the other edits), so the title, artwork and
+  /// notes always match what plays, and the member's edits survive a switch
+  /// to Watch and back.
   ///
-  /// The launch list is kept while it holds the message on air: the audio
-  /// queue is filtered to audio-bearing entries, and adopting it would drop
-  /// the video-only ones from Previous / Next once the member is back in
-  /// video. Only playback that moved outside the list replaces it.
+  /// The engine owns the order. The launch list only lends it the
+  /// video-only entries the audio queue cannot hold, each kept after the
+  /// entry it followed, so video's Previous / Next can still reach them.
+  /// Playback that moved outside the list replaces it.
   void _followAudioQueue(PlaybackQueue? queue) {
     if (queue == null || _mode != MediaMode.audio || !mounted) return;
     final current = queue.current;
     if (_queueItems.any((s) => _sameMessage(s, current))) {
       _adoptIntoQueue(current);
+      _queueItems = PlaybackQueue.mergeLaunchList(
+        queue.items,
+        _queueItems,
+        (s) => !s.hasAudio && !queue.items.any((e) => _sameMessage(e, s)),
+      );
     } else {
       _queueItems = queue.items;
     }
