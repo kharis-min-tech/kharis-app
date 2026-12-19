@@ -112,7 +112,17 @@ class AudioPlayerService {
     unawaited(_listenToSession(interruptions, becomingNoisy));
     final speed = _savedSpeed();
     if (speed != 1.0) unawaited(_player.setSpeed(speed));
+    _autoplay =
+        _cache.getPreference<Object?>(autoplayPreferenceKey, null) != false;
   }
+
+  /// Preference key of the persisted Autoplay setting (on unless set off).
+  static const String autoplayPreferenceKey = 'playback_autoplay';
+
+  /// Whether a finished message rolls on to the next one in the queue.
+  late bool _autoplay;
+  final StreamController<bool> _autoplayController =
+      StreamController<bool>.broadcast();
 
   /// A source that never answers leaves just_audio parked on
   /// [ProcessingState.loading] forever, so every load is bounded.
@@ -613,6 +623,13 @@ class AudioPlayerService {
   double get speed => _player.speed;
   Stream<double> get speedStream => _player.speedStream;
 
+  /// Whether a finished message rolls on to the next one in the queue.
+  /// Persisted; on by default.
+  bool get autoplay => _autoplay;
+
+  /// Emits [autoplay] whenever it changes.
+  Stream<bool> get autoplayStream => _autoplayController.stream;
+
   /// Whether the current message repeats when it ends.
   bool get repeatOne => _player.loopMode == LoopMode.one;
   Stream<bool> get repeatOneStream =>
@@ -721,7 +738,12 @@ class AudioPlayerService {
     final queue = _queue;
     if (!_hasWindow || queue == null) return;
     final end = _windowStart + _player.audioSources.length;
-    if (queue.hasNext && queue.index + 1 >= end && end < queue.items.length) {
+    // With Autoplay off the next message is not lined up, so the engine
+    // stops at the end of this one. Next still reaches it with a fresh load.
+    if (_autoplay &&
+        queue.hasNext &&
+        queue.index + 1 >= end &&
+        end < queue.items.length) {
       await _player.addAudioSource(_child(queue.items[end]));
     }
     if (queue.hasPrevious && queue.index <= _windowStart && _windowStart > 0) {
@@ -821,7 +843,10 @@ class AudioPlayerService {
     bool report = true,
   }) async {
     final start = math.max(0, queue.index - 1);
-    final end = math.min(queue.items.length, queue.index + 2);
+    final end = math.min(
+      queue.items.length,
+      queue.index + (_autoplay ? 2 : 1),
+    );
     _hasWindow = true;
     _windowStart = start;
 
@@ -1244,6 +1269,27 @@ class AudioPlayerService {
     return _player.setSpeed(speed);
   }
 
+  /// Turns Autoplay on or off and persists it. Off takes the next message
+  /// out of the native window at once, so the message playing is the last
+  /// the engine will play by itself; on lines it up again.
+  Future<void> setAutoplay(bool enabled) async {
+    _cache.cachePreference(autoplayPreferenceKey, enabled);
+    if (_autoplay == enabled) return;
+    _autoplay = enabled;
+    if (!_autoplayController.isClosed) _autoplayController.add(enabled);
+    if (_loadsInFlight > 0 || !_hasWindow) return;
+    final nativeIndex = _player.currentIndex;
+    if (nativeIndex == null) return;
+    if (enabled) {
+      await _safely(_syncWindow());
+      return;
+    }
+    final length = _player.audioSources.length;
+    if (nativeIndex + 1 < length) {
+      await _safely(_player.removeAudioSourceRange(nativeIndex + 1, length));
+    }
+  }
+
   /// Repeats the current message when it ends (lock screen included).
   Future<void> setRepeatOne(bool enabled) =>
       _player.setLoopMode(enabled ? LoopMode.one : LoopMode.off);
@@ -1260,6 +1306,7 @@ class AudioPlayerService {
     _networkLock.hold(false);
     await _recoveringController.close();
     await _interruptedController.close();
+    await _autoplayController.close();
     await _failureController.close();
     await _queueController.close();
     await _player.dispose();

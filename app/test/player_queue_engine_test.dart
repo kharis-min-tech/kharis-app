@@ -154,6 +154,77 @@ void main() {
     expect(native().playing, isFalse);
   });
 
+  group('Autoplay', () {
+    test('is on by default: the next message is lined up', () async {
+      expect(service.autoplay, isTrue);
+      await playSecond();
+    });
+
+    test('off takes the next message out of the window, so the engine stops '
+        'at the end of this one; on lines it up again', () async {
+      await playSecond();
+
+      await service.setAutoplay(false);
+      await settle();
+      expect(service.nativeWindow, ['s1', 's2']);
+      expectOnAirUntouched();
+
+      await service.setAutoplay(true);
+      await settle();
+      expect(service.nativeWindow, ['s1', 's2', 's3']);
+      expectOnAirUntouched();
+    });
+
+    test('off: Next still moves on, with a fresh load', () async {
+      await playSecond();
+      await service.setAutoplay(false);
+      await settle();
+
+      await service.skipToNext();
+      await settle();
+
+      expect(service.currentSermon?.id, 's3');
+      expect(native().loads, hasLength(2));
+      expect(service.nativeWindow, ['s2', 's3']);
+    });
+
+    test('off: Play next joins the queue but is not lined up', () async {
+      await playSecond();
+      await service.setAutoplay(false);
+      await settle();
+
+      await service.playNext(extra);
+      await settle();
+
+      expect(queueIds(), ['s1', 's2', 's9', 's3', 's4', 's5']);
+      expect(service.nativeWindow, ['s1', 's2']);
+    });
+
+    test('is remembered across launches', () async {
+      final cache = FakeCacheService();
+      final first = AudioPlayerService(cache);
+      await first.setAutoplay(false);
+      await settle();
+      await first.dispose();
+
+      final second = AudioPlayerService(cache);
+      expect(second.autoplay, isFalse);
+      await settle();
+      await second.dispose();
+    });
+
+    test('changes are announced', () async {
+      final seen = <bool>[];
+      final sub = service.autoplayStream.listen(seen.add);
+      await service.setAutoplay(false);
+      await service.setAutoplay(false);
+      await service.setAutoplay(true);
+      await settle();
+      await sub.cancel();
+      expect(seen, [false, true]);
+    });
+  });
+
   test('a message with no audio cannot join the audio queue', () async {
     await playSecond();
     const videoOnly = Sermon(

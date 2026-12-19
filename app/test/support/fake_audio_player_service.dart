@@ -165,6 +165,21 @@ class FakeAudioPlayerService implements AudioPlayerService {
     return true;
   }
 
+  bool _autoplay = true;
+  final List<bool> autoplayCalls = [];
+
+  @override
+  bool get autoplay => _autoplay;
+
+  @override
+  Stream<bool> get autoplayStream => const Stream.empty();
+
+  @override
+  Future<void> setAutoplay(bool enabled) async {
+    autoplayCalls.add(enabled);
+    _autoplay = enabled;
+  }
+
   @override
   List<Object?> get nativeWindow => [
     for (final s in _queue?.items ?? const <Sermon>[]) s.id,
