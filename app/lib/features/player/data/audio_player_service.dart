@@ -559,6 +559,47 @@ class AudioPlayerService {
 
   void _emitQueue() {
     if (!_queueController.isClosed) _queueController.add(_queue);
+    _saveQueue();
+  }
+
+  /// Preference key of the queue saved for the next launch.
+  static const String queuePreferenceKey = 'playback_queue';
+
+  /// The most messages kept either side of the current one when the queue is
+  /// saved, so a long list launched from the whole archive stays small.
+  static const int _savedEarlier = 20;
+  static const int _savedUpNext = 80;
+
+  /// Saves the queue so the next launch restores it with the mini player
+  /// ([loadPaused]). Clearing it (stop) keeps the last one: the restore
+  /// brings back the last message played, and its queue comes with it.
+  void _saveQueue() {
+    final queue = _queue;
+    if (queue == null) return;
+    final from = math.max(0, queue.index - _savedEarlier);
+    final to = math.min(queue.items.length, queue.index + 1 + _savedUpNext);
+    _cache.cachePreference(queuePreferenceKey, {
+      'current': queue.current.id,
+      'items': [for (var i = from; i < to; i++) queue.items[i].toJson()],
+    });
+  }
+
+  /// The saved queue's messages when it was saved around [sermon], else
+  /// null.
+  List<Sermon>? _savedQueueAround(Sermon sermon) {
+    final raw = _cache.getPreference<Object?>(queuePreferenceKey, null);
+    if (raw is! Map || raw['current'] != sermon.id) return null;
+    final items = raw['items'];
+    if (items is! List) return null;
+    try {
+      return [
+        for (final json in items)
+          if (json is Map) Sermon.fromJson(Map<String, dynamic>.from(json)),
+      ];
+    } catch (_) {
+      // A snapshot from an older model that no longer parses: no queue.
+      return null;
+    }
   }
 
   // ── Accessors ──────────────────────────────────────────────────────────────
@@ -1063,7 +1104,8 @@ class AudioPlayerService {
 
   /// Loads [sermon] paused at its saved resume position, without starting
   /// playback. Used on app launch to restore the minimised player where the
-  /// listener left off.
+  /// listener left off, with the queue it was playing in when that was
+  /// saved around [sermon].
   ///
   /// Yields to a real [play]: a restore that resolves after the member has
   /// tapped a message must not steal the player back, which is what used to
@@ -1071,7 +1113,7 @@ class AudioPlayerService {
   Future<void> loadPaused(Sermon sermon) async {
     if (_currentSermon != null || !sermon.hasAudio) return;
     final token = ++_loadToken;
-    final queue = PlaybackQueue.from(sermon);
+    final queue = PlaybackQueue.from(sermon, _savedQueueAround(sermon));
     _currentSermon = sermon;
     _queue = queue;
     _emitQueue();
