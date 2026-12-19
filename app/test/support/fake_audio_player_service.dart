@@ -121,7 +121,10 @@ class FakeAudioPlayerService implements AudioPlayerService {
   bool get repeatOne => _repeatOne;
 
   @override
-  Stream<bool> get repeatOneStream => const Stream.empty();
+  Stream<bool> get repeatOneStream => _repeatController.stream;
+
+  final StreamController<bool> _repeatController =
+      StreamController<bool>.broadcast();
 
   void _setQueue(PlaybackQueue? queue) {
     _queue = queue;
@@ -306,6 +309,7 @@ class FakeAudioPlayerService implements AudioPlayerService {
   @override
   Future<void> setRepeatOne(bool enabled) async {
     _repeatOne = enabled;
+    _repeatController.add(enabled);
   }
 
   @override

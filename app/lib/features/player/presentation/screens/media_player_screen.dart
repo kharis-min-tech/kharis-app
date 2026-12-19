@@ -582,6 +582,13 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                     onClose: () => Navigator.of(context).pop(),
                     sermon: _sermon,
                     openCollection: explore.collection,
+                    onMore: () => unawaited(
+                      showPlayerMoreSheet(
+                        context,
+                        _sermon,
+                        listening: _mode == MediaMode.audio,
+                      ),
+                    ),
                   ),
                   // The video stays pinned outside the scrollable so a
                   // swipe on the picture never scrolls the page out from

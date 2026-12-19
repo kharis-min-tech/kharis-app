@@ -28,6 +28,9 @@ abstract final class KIcons {
   /// The previous message; mirrored, the next.
   static const String rewind = '$_dir/chevrons-left.svg';
   static const String close = '$_dir/x.svg';
+
+  /// More options (⋯).
+  static const String ellipsis = '$_dir/ellipsis.svg';
   static const String check = '$_dir/check.svg';
   static const String plus = '$_dir/plus.svg';
   static const String minus = '$_dir/minus.svg';

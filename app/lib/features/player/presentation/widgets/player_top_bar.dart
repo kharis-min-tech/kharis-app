@@ -5,7 +5,8 @@ import 'package:kharis_app/ui/components/components.dart';
 
 /// The bar across the top of the full player: a visible Close (⌄) on the
 /// left, and the series or topic the message belongs to in the middle (a
-/// tap opens its messages).
+/// tap opens its messages). With [onMore], a ⋯ on the right opens the
+/// player's More options.
 ///
 /// The player rises over the app and also closes with a drag down from the
 /// top, or the system Back; the button is there because a swipe alone is
@@ -16,7 +17,11 @@ class PlayerTopBar extends StatelessWidget {
     required this.onClose,
     this.sermon,
     this.openCollection,
+    this.onMore,
   });
+
+  /// Opens More options; null leaves the right side empty.
+  final VoidCallback? onMore;
 
   final VoidCallback onClose;
 
@@ -72,8 +77,17 @@ class PlayerTopBar extends StatelessWidget {
                     ),
                   ),
           ),
-          // Balances Close so the series name sits in the middle.
-          const SizedBox(width: KSize.touchMin + KSpace.xs),
+          if (onMore != null) ...[
+            KIconButton(
+              key: const Key('player-more'),
+              icon: KIcons.ellipsis,
+              label: 'More options',
+              onPressed: onMore,
+            ),
+            const SizedBox(width: KSpace.xs),
+          ] else
+            // Balances Close so the series name sits in the middle.
+            const SizedBox(width: KSize.touchMin + KSpace.xs),
         ],
       ),
     );

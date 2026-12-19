@@ -62,7 +62,7 @@ class TransportBinding {
 /// Previous and Next live in the queue sheet, which also shows what they
 /// lead to. The speed chip cycles 1× → 1.25× → 1.5× → 2× → 0.75× and
 /// persists. The sleep timer's moon opens its sheet. Repeat, which loops the
-/// current message, sits on its own below.
+/// current message, is in the player's ⋯ menu.
 ///
 /// Watching (a [transport] is given): previous | back 15 s | play/pause |
 /// forward 30 s | next, with speed and Repeat below, since video has no
@@ -224,13 +224,13 @@ class PlayerControls extends ConsumerWidget {
             );
           },
         ),
-        const SizedBox(height: KSpace.md),
-        Row(
-          mainAxisAlignment: listening
-              ? MainAxisAlignment.end
-              : MainAxisAlignment.spaceBetween,
-          children: [if (!listening) speedChip, repeat],
-        ),
+        if (!listening) ...[
+          const SizedBox(height: KSpace.md),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [speedChip, repeat],
+          ),
+        ],
       ],
     );
   }

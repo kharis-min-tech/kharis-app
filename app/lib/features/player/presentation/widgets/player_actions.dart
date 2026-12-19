@@ -4,27 +4,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/core/utils/share_sermon.dart';
+import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
+import 'package:kharis_app/features/notes/data/notepad.dart' show noteMoments;
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
 import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
+import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
-/// Row of secondary player actions shown below the transport controls:
-/// Notes · Queue · Playlist · Transcript · Share, each a chip with its icon
-/// and label. The row scrolls sideways when the chips do not fit.
+/// The row of labelled player actions under the transport controls, each an
+/// icon over its name: Notes · Transcript · Queue · Share. The row scrolls
+/// sideways when they do not fit.
 ///
-/// Notes opens [SermonNotesSheet] for the message on screen — its notepad,
-/// free typing with an Insert action that stamps the live playback position
-/// as a tappable `[m:ss]`. Queue opens [QueueSheet] while listening (the
-/// queue is the audio engine's). Playlist opens
-/// [AddToPlaylistSheet], filing the message into the member's persisted
-/// playlists. Transcript opens [TranscriptSheet] and only shows up when the
-/// message actually has one (a handful genuinely have none). Share opens the
-/// OS share sheet with the right link for the medium on screen (see
-/// [sermonShareLink]).
+/// Notes opens [SermonNotesSheet] for the message on screen (its notepad,
+/// with an Insert action that stamps the live position as a tappable
+/// `[m:ss]`); a badge counts the moments marked in it. Transcript opens
+/// [TranscriptSheet] and only shows up when the message has one. Queue opens
+/// [QueueSheet] while listening (the queue is the audio engine's). Share
+/// opens the OS share sheet with the right link for the medium on screen
+/// (see [sermonShareLink]).
+///
+/// Add to collection and Repeat are in the top bar's ⋯ menu
+/// ([showPlayerMoreSheet]).
 class PlayerActions extends ConsumerWidget {
   const PlayerActions({
     super.key,
@@ -55,50 +59,205 @@ class PlayerActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final target = sermon ?? ref.watch(currentSermonProvider);
     if (target == null) return const SizedBox.shrink();
+    final marked = [
+      for (final note in ref.watch(
+        sermonNotesProvider(NoteTimelineKey.of(target)),
+      ))
+        ...noteMoments(note),
+    ].length;
 
-    return KChipRow(
+    final actions = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        KChip(
+        _PlayerAction(
           key: const Key('player-action-notes'),
+          icon: KIcons.note,
           label: 'Notes',
-          leading: KIcons.note,
+          count: marked,
           onTap: () =>
               SermonNotesSheet.show(context, target, timeline: timeline),
         ),
-        if (!asVideo)
-          KChip(
-            key: const Key('player-action-queue'),
-            label: 'Queue',
-            leading: KIcons.sort,
-            onTap: () => unawaited(QueueSheet.show(context)),
-          ),
-        KChip(
-          key: const Key('player-action-playlist'),
-          label: 'Add to collection',
-          leading: KIcons.plus,
-          onTap: () => showAddToPlaylistSheet(
-            context,
-            sermonId: target.id,
-            sermonTitle: target.title,
-          ),
-        ),
         if (target.hasTranscript)
-          KChip(
+          _PlayerAction(
             key: const Key('player-action-transcript'),
+            icon: KIcons.scroll,
             label: 'Transcript',
-            leading: KIcons.scroll,
             onTap: () =>
                 TranscriptSheet.show(context, target, timeline: timeline),
           ),
-        KChip(
+        if (!asVideo)
+          _PlayerAction(
+            key: const Key('player-action-queue'),
+            icon: KIcons.sort,
+            label: 'Queue',
+            onTap: () => unawaited(QueueSheet.show(context)),
+          ),
+        _PlayerAction(
           key: const Key('player-action-share'),
+          icon: KIcons.share,
           label: 'Share',
-          leading: KIcons.share,
           onTap: () => unawaited(
             shareSermon(target, asVideo: asVideo, position: positionOf?.call()),
           ),
         ),
       ],
     );
+    // Spread across the width; on a small phone or with large text, where
+    // they need more, the row scrolls sideways (text never shrinks).
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: IntrinsicWidth(child: actions),
+        ),
+      ),
+    );
   }
 }
+
+/// One labelled action: a 24 icon over its name, at least 78 wide, with a
+/// count badge when [count] is above zero.
+class _PlayerAction extends StatelessWidget {
+  const _PlayerAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.count = 0,
+  });
+
+  static const double _minWidth = 78;
+
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    return Semantics(
+      button: true,
+      label: count > 0 ? '$label, $count' : label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const BorderRadius.all(Radius.circular(KRadius.tile)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: _minWidth,
+            minHeight: KSize.touchMin,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: KSpace.sm),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    KIcon(icon, color: k.text),
+                    if (count > 0)
+                      Positioned(
+                        left: KSize.icon - KSpace.xs,
+                        top: -KSpace.sm,
+                        child: _CountBadge(count: count),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: KSpace.sm),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: KharisText.caption.copyWith(color: k.text),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    return Container(
+      key: const Key('player-action-count'),
+      constraints: const BoxConstraints(minWidth: 18),
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: KSpace.xs),
+      decoration: BoxDecoration(
+        color: k.primary,
+        borderRadius: const BorderRadius.all(Radius.circular(9)),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: KharisText.small.copyWith(color: k.onPrimary),
+      ),
+    );
+  }
+}
+
+/// The player's ⋯ menu: Add to collection, and while listening Repeat this
+/// message as a switch (watching, Repeat stays in the controls).
+Future<void> showPlayerMoreSheet(
+  BuildContext context,
+  Sermon sermon, {
+  required bool listening,
+}) => showKBottomSheet<void>(
+  context: context,
+  title: sermon.title,
+  builder: (sheetContext) => Consumer(
+    builder: (sheetContext, ref, _) {
+      final k = sheetContext.k;
+      final repeatOn = ref.watch(repeatOneProvider).valueOrNull ?? false;
+      void toggleRepeat() => unawaited(
+        ref.read(audioPlayerServiceProvider).setRepeatOne(!repeatOn),
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KListRow(
+            key: const Key('player-more-collection'),
+            title: 'Add to collection',
+            leading: KIcon(KIcons.plus, color: k.muted),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(
+                showAddToPlaylistSheet(
+                  context,
+                  sermonId: sermon.id,
+                  sermonTitle: sermon.title,
+                ),
+              );
+            },
+          ),
+          if (listening)
+            KListRow(
+              key: const Key('player-more-repeat'),
+              title: 'Repeat this message',
+              leading: KIcon(KIcons.repeat, color: k.muted),
+              trailing: KSwitch(
+                value: repeatOn,
+                onChanged: (_) => toggleRepeat(),
+                semanticLabel: 'Repeat this message',
+              ),
+              onTap: toggleRepeat,
+            ),
+        ],
+      );
+    },
+  ),
+);

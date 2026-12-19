@@ -278,7 +278,8 @@ void main() {
     expect(find.text('Share'), findsOneWidget);
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Playlist'), findsNothing);
-    expect(find.bySemanticsLabel('Add to collection'), findsOneWidget);
+    // Add to collection is in the top bar's More options.
+    expect(find.bySemanticsLabel('More options'), findsOneWidget);
     // KA-007: the player can always be closed: the ⌄ in its top bar is a
     // "Close player" button.
     expect(find.bySemanticsLabel('Close player'), findsOneWidget);
