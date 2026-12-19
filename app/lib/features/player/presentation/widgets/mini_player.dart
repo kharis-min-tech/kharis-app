@@ -6,14 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'package:kharis_app/features/messages/presentation/message_list.dart'
+    show timeLeftLabel;
+import 'package:kharis_app/features/player/data/time_skip.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The mini player shown above the floating nav while a message is loaded:
-/// artwork, title, speaker, progress, play or pause, and close.
+/// the listener's bar (M2). Artwork, title, the time left, progress, "−15"
+/// to catch a missed line without opening the player, and play or pause.
 ///
-/// Tapping the card pushes `/player`; play or pause and close act in place.
-/// Close (or a swipe down) stops playback. Draws nothing when
+/// Tapping the card pushes `/player`; −15 and play or pause act in place. A
+/// swipe down (or the card's "Close player" screen-reader action) stops
+/// playback. Draws nothing when
 /// [currentSermonProvider] is null.
 class MiniPlayer extends ConsumerStatefulWidget {
   const MiniPlayer({super.key});
@@ -77,6 +82,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
       subtitle = sermon.hasAudio
           ? 'Couldn\u2019t play \u00b7 tap to retry'
           : 'Video only \u00b7 no audio recording';
+    } else if (rawDuration > position) {
+      subtitle = timeLeftLabel(rawDuration - position);
     } else {
       subtitle = sermon.speaker.isEmpty ? null : sermon.speaker;
     }
@@ -113,6 +120,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
             ? (sermon.hasAudio ? service.retry : null)
             : (isPlaying ? service.pause : service.resume),
         onClose: close,
+        onSkipBack: failed
+            ? null
+            : () => unawaited(service.seekBy(-TimeSkip.back)),
         onTap: () => context.push('/player'),
       ),
     );
