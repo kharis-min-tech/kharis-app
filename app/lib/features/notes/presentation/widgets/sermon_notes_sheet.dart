@@ -35,9 +35,19 @@ class NoteTimelineBinding {
 /// the same message share ONE notepad: a stamp taken at 12:30 in audio seeks
 /// to 12:30 in video.
 class SermonNotesSheet extends ConsumerWidget {
-  const SermonNotesSheet({super.key, required this.sermon, this.timeline});
+  const SermonNotesSheet({
+    super.key,
+    required this.sermon,
+    this.timeline,
+    this.page = false,
+  });
 
   final Sermon sermon;
+
+  /// Shown as a page of its own (over the player) rather than in a sheet:
+  /// the notepad fills what it is given, with no Done row (the page has its
+  /// own way back).
+  final bool page;
 
   /// The engine that owns playback where this sheet was opened; null falls
   /// back to the audio service.
@@ -67,6 +77,25 @@ class SermonNotesSheet extends ConsumerWidget {
     // once, from everything already written on this message.
     final notebook = ref.watch(notesProvider);
     final loaded = notebook.hasValue || notebook.hasError;
+    final pad = loaded
+        ? NotepadEditor(
+            notes: ref.watch(sermonNotesProvider(key)),
+            messageKey: key.canonical,
+            title: sermon.title,
+            timeline: timeline,
+            isThisMessage: (playing) =>
+                NoteTimelineKey.of(playing).canonical == key.canonical ||
+                key.matches(playing.id),
+            onSeek: (position) => _seek(context, ref, key, position),
+          )
+        : const Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: EdgeInsets.only(top: KSpace.xl),
+              child: KSkeleton(height: KSpace.xxl, radius: KRadius.xs),
+            ),
+          );
+    if (page) return pad;
 
     return Padding(
       // Lift the notepad over the keyboard, so the field, the cursor and
@@ -96,30 +125,7 @@ class SermonNotesSheet extends ConsumerWidget {
                 ),
               ],
             ),
-            Expanded(
-              child: loaded
-                  ? NotepadEditor(
-                      notes: ref.watch(sermonNotesProvider(key)),
-                      messageKey: key.canonical,
-                      title: sermon.title,
-                      timeline: timeline,
-                      isThisMessage: (playing) =>
-                          NoteTimelineKey.of(playing).canonical ==
-                              key.canonical ||
-                          key.matches(playing.id),
-                      onSeek: (position) => _seek(context, ref, key, position),
-                    )
-                  : const Align(
-                      alignment: Alignment.topCenter,
-                      child: Padding(
-                        padding: EdgeInsets.only(top: KSpace.xl),
-                        child: KSkeleton(
-                          height: KSpace.xxl,
-                          radius: KRadius.xs,
-                        ),
-                      ),
-                    ),
-            ),
+            Expanded(child: pad),
           ],
         ),
       ),

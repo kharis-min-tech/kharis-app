@@ -21,7 +21,11 @@ import 'package:kharis_app/ui/components/components.dart';
 /// playback. Draws nothing when
 /// [currentSermonProvider] is null.
 class MiniPlayer extends ConsumerStatefulWidget {
-  const MiniPlayer({super.key});
+  const MiniPlayer({super.key, this.onOpen});
+
+  /// What tapping the card does; null pushes the full player. A page over
+  /// the player passes its way back instead.
+  final VoidCallback? onOpen;
 
   @override
   ConsumerState<MiniPlayer> createState() => _MiniPlayerState();
@@ -123,7 +127,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         onSkipBack: failed
             ? null
             : () => unawaited(service.seekBy(-TimeSkip.back)),
-        onTap: () => context.push('/player'),
+        onTap: widget.onOpen ?? () => context.push('/player'),
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'package:kharis_app/core/utils/share_sermon.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/notes/data/notepad.dart' show noteMoments;
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_overlay_page.dart';
 import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
 import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
@@ -19,7 +20,8 @@ import 'package:kharis_app/ui/components/components.dart';
 /// icon over its name: Notes · Transcript · Queue · Share. The row scrolls
 /// sideways when they do not fit.
 ///
-/// Notes opens [SermonNotesSheet] for the message on screen (its notepad,
+/// Notes and Transcript open as pages over the player ([PlayerOverlayPage]),
+/// with the mini player docked. Notes is [SermonNotesSheet] (the notepad,
 /// with an Insert action that stamps the live position as a tappable
 /// `[m:ss]`); a badge counts the moments marked in it. Transcript opens
 /// [TranscriptSheet] and only shows up when the message has one. Queue opens
@@ -75,16 +77,38 @@ class PlayerActions extends ConsumerWidget {
           icon: KIcons.note,
           label: 'Notes',
           count: marked,
-          onTap: () =>
-              SermonNotesSheet.show(context, target, timeline: timeline),
+          onTap: () => unawaited(
+            PlayerOverlayPage.open(
+              context,
+              title: 'Notes',
+              sermon: target,
+              // An editor: a stray swipe must not close it.
+              dismissible: false,
+              child: SermonNotesSheet(
+                sermon: target,
+                timeline: timeline,
+                page: true,
+              ),
+            ),
+          ),
         ),
         if (target.hasTranscript)
           _PlayerAction(
             key: const Key('player-action-transcript'),
             icon: KIcons.scroll,
             label: 'Transcript',
-            onTap: () =>
-                TranscriptSheet.show(context, target, timeline: timeline),
+            onTap: () => unawaited(
+              PlayerOverlayPage.open(
+                context,
+                title: 'Transcript',
+                sermon: target,
+                child: TranscriptSheet(
+                  sermon: target,
+                  timeline: timeline,
+                  page: true,
+                ),
+              ),
+            ),
           ),
         if (!asVideo)
           _PlayerAction(
