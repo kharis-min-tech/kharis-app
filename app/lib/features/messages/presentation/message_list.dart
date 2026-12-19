@@ -209,10 +209,49 @@ class MessageRow extends ConsumerWidget {
           sermonId: sermon.id,
           sermonTitle: sermon.title,
           onOpenNotes: () => SermonNotesSheet.show(context, sermon),
+          // The queue is the audio engine's: a video-only message has no
+          // place in it.
+          onPlayNext: sermon.hasAudio
+              ? () => unawaited(_queue(context, ref, next: true))
+              : null,
+          onAddToQueue: sermon.hasAudio
+              ? () => unawaited(_queue(context, ref, next: false))
+              : null,
         ),
       ),
-      moreLabel: 'Add to a collection',
+      moreLabel: sermon.hasAudio
+          ? 'Queue or add to a collection'
+          : 'Add to a collection',
     );
+  }
+
+  /// Play next ([next]) or Add to queue, then says what happened. With
+  /// nothing playing the message is made ready in the mini player instead.
+  Future<void> _queue(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool next,
+  }) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final audio = ref.read(audioPlayerServiceProvider);
+    final wasEmpty = audio.queue == null;
+    final added = next
+        ? await audio.playNext(sermon)
+        : await audio.addToQueue(sermon);
+    if (!added) return;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            wasEmpty
+                ? 'Ready to play in the player'
+                : next
+                ? 'Playing next'
+                : 'Added to the queue',
+          ),
+        ),
+      );
   }
 }
 
