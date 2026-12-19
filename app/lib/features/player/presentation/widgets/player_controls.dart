@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 
 import 'package:kharis_app/features/player/data/playback_queue.dart';
 import 'package:kharis_app/features/player/data/time_skip.dart';
+import 'package:kharis_app/features/player/presentation/widgets/sleep_timer_sheet.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
@@ -65,7 +66,8 @@ class TransportBinding {
 /// buffering. The icon set has no skip glyphs: Previous and Next are the
 /// double chevron (mirrored for Next) and the time skips show "−15" and
 /// "+30" as text. The speed chip cycles 1× → 1.25× → 1.5× → 2× → 0.75× and
-/// persists; Repeat loops the current message.
+/// persists; Repeat loops the current message. While listening, the sleep
+/// timer's moon sits beside Repeat (the timer runs on the audio engine).
 class PlayerControls extends ConsumerWidget {
   const PlayerControls({super.key, this.transport});
 
@@ -153,22 +155,28 @@ class PlayerControls extends ConsumerWidget {
                 onTap: () => binding.onSetSpeed(nextSpeed(binding.speed)),
               ),
             ),
-            Semantics(
-              button: true,
-              toggled: binding.repeatOn,
-              label: 'Repeat this message',
-              onTap: binding.onToggleRepeat,
-              excludeSemantics: true,
-              child: KIconButton(
-                key: const Key('player-repeat'),
-                icon: KIcons.repeat,
-                label: 'Repeat this message',
-                variant: binding.repeatOn
-                    ? KIconButtonVariant.filled
-                    : KIconButtonVariant.plain,
-                color: binding.repeatOn ? context.k.primaryText : null,
-                onPressed: binding.onToggleRepeat,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (transport == null) const SleepTimerButton(),
+                Semantics(
+                  button: true,
+                  toggled: binding.repeatOn,
+                  label: 'Repeat this message',
+                  onTap: binding.onToggleRepeat,
+                  excludeSemantics: true,
+                  child: KIconButton(
+                    key: const Key('player-repeat'),
+                    icon: KIcons.repeat,
+                    label: 'Repeat this message',
+                    variant: binding.repeatOn
+                        ? KIconButtonVariant.filled
+                        : KIconButtonVariant.plain,
+                    color: binding.repeatOn ? context.k.primaryText : null,
+                    onPressed: binding.onToggleRepeat,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

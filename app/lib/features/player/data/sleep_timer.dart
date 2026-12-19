@@ -9,9 +9,15 @@ import 'package:kharis_app/features/player/data/audio_player_service.dart';
 /// countdown of listening time.
 @immutable
 class SleepTimerState {
-  const SleepTimerState.off() : endOfMessage = false, remaining = null;
-  const SleepTimerState.endOfMessage() : endOfMessage = true, remaining = null;
-  const SleepTimerState.countdown(Duration this.remaining)
+  const SleepTimerState.off()
+    : endOfMessage = false,
+      remaining = null,
+      length = null;
+  const SleepTimerState.endOfMessage()
+    : endOfMessage = true,
+      remaining = null,
+      length = null;
+  const SleepTimerState.countdown(Duration this.remaining, {this.length})
     : endOfMessage = false;
 
   /// Stopping when the message playing ends.
@@ -20,16 +26,20 @@ class SleepTimerState {
   /// Listening time left on a countdown; null otherwise.
   final Duration? remaining;
 
+  /// The countdown that was set ([SleepTimer.presets]); null otherwise.
+  final Duration? length;
+
   bool get isOn => endOfMessage || remaining != null;
 
   @override
   bool operator ==(Object other) =>
       other is SleepTimerState &&
       other.endOfMessage == endOfMessage &&
-      other.remaining == remaining;
+      other.remaining == remaining &&
+      other.length == length;
 
   @override
-  int get hashCode => Object.hash(endOfMessage, remaining);
+  int get hashCode => Object.hash(endOfMessage, remaining, length);
 }
 
 /// The player's sleep timer.
@@ -100,7 +110,7 @@ class SleepTimer {
   /// Stops after [length] of listening.
   Future<void> start(Duration length) async {
     await _clear();
-    state.value = SleepTimerState.countdown(length);
+    state.value = SleepTimerState.countdown(length, length: length);
     _ticker = Timer.periodic(tick, (_) => unawaited(_onTick()));
   }
 
@@ -124,7 +134,7 @@ class SleepTimer {
       await _finishCountdown();
       return;
     }
-    state.value = SleepTimerState.countdown(left);
+    state.value = SleepTimerState.countdown(left, length: state.value.length);
     if (left <= fade) {
       _fadeFrom ??= _audio.position;
       await _audio.setVolume(left.inMilliseconds / fade.inMilliseconds);
