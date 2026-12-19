@@ -234,6 +234,19 @@ class FakeAudioPlayerService implements AudioPlayerService {
     positionValue = Duration.zero;
   }
 
+  /// Every [skipToQueueItem] request, in order.
+  final List<int> queueItemSkips = [];
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    queueItemSkips.add(index);
+    final queue = _queue;
+    if (queue == null || index == queue.index) return;
+    _setQueue(queue.moveTo(index));
+    current = _queue!.current;
+    positionValue = Duration.zero;
+  }
+
   @override
   Future<void> skipToPrevious() async {
     previousCalls++;

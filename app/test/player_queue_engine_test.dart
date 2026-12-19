@@ -123,6 +123,18 @@ void main() {
     },
   );
 
+  test('a tapped queue entry plays, the queue kept as it was', () async {
+    await playSecond();
+
+    await service.skipToQueueItem(3);
+    await settle();
+
+    expect(service.currentSermon?.id, 's4');
+    expect(service.queue!.index, 3);
+    expect(queueIds(), ['s1', 's2', 's3', 's4', 's5']);
+    expect(service.nativeWindow[native().index!], 's4');
+  });
+
   test('every edit is announced on the queue stream', () async {
     await playSecond();
     final seen = <List<String>>[];

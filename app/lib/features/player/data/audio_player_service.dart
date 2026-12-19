@@ -1212,6 +1212,16 @@ class AudioPlayerService {
     }
   }
 
+  /// Moves to the queue entry at [index] (into [PlaybackQueue.items]), from
+  /// its resume point: a row tapped in the queue sheet. No-op for the
+  /// message already playing.
+  Future<void> skipToQueueItem(int index) async {
+    final queue = _queue;
+    if (queue == null || index == queue.index) return;
+    RangeError.checkValidIndex(index, queue.items, 'index');
+    await _moveTo(index);
+  }
+
   Future<void> _moveTo(int index) async {
     final queue = _queue!;
     final target = queue.items[index];
