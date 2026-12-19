@@ -282,11 +282,10 @@ void main() {
     // KA-007: the player can always be closed: the ⌄ in its top bar is a
     // "Close player" button.
     expect(find.bySemanticsLabel('Close player'), findsOneWidget);
-    // KA-017: the transport controls (now Previous / Next message) are real
-    // buttons with a ripple.
+    // KA-017: the transport controls are real buttons with a ripple.
     expect(
       find.descendant(
-        of: find.byKey(const Key('player-previous')),
+        of: find.byKey(const Key('skip-back')),
         matching: find.byType(InkWell),
       ),
       findsWidgets,

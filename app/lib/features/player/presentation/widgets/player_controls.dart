@@ -54,20 +54,24 @@ class TransportBinding {
   final ValueChanged<Duration>? onSeekBy;
 }
 
-/// Transport controls.
+/// Transport controls: one row with the round Play (80 across) in the middle
+/// and the time skips (60) either side of it, "−15" and "+30" as text (the
+/// icon set has no skip glyphs).
 ///
-/// Main row: previous | back 15 s | play/pause | forward 30 s | next, the
-/// podcast-app arrangement with the time skips next to Play. Below it: the
-/// speed chip on the left and repeat on the right.
-/// Previous and Next walk the queue the member launched from, Spotify-style:
-/// Previous restarts the message once it is past three seconds, otherwise
-/// steps back; both disable at the ends of the queue. Play/pause is the round
-/// primary button, with a dimmed disabled state and a spinner while
-/// buffering. The icon set has no skip glyphs: Previous and Next are the
-/// double chevron (mirrored for Next) and the time skips show "−15" and
-/// "+30" as text. The speed chip cycles 1× → 1.25× → 1.5× → 2× → 0.75× and
-/// persists; Repeat loops the current message. While listening, the sleep
-/// timer's moon sits beside Repeat (the timer runs on the audio engine).
+/// Listening: speed | back 15 s | play/pause | forward 30 s | sleep timer.
+/// Previous and Next live in the queue sheet, which also shows what they
+/// lead to. The speed chip cycles 1× → 1.25× → 1.5× → 2× → 0.75× and
+/// persists. The sleep timer's moon opens its sheet. Repeat, which loops the
+/// current message, sits on its own below.
+///
+/// Watching (a [transport] is given): previous | back 15 s | play/pause |
+/// forward 30 s | next, with speed and Repeat below, since video has no
+/// queue sheet. Previous and Next walk the list the member launched from,
+/// Spotify-style: Previous restarts the message once it is past three
+/// seconds, otherwise steps back; both disable at the ends. They are the
+/// double chevron, mirrored for Next.
+///
+/// Play/pause dims when disabled and shows a spinner while buffering.
 class PlayerControls extends ConsumerWidget {
   const PlayerControls({super.key, this.transport});
 
@@ -75,6 +79,16 @@ class PlayerControls extends ConsumerWidget {
   final TransportBinding? transport;
 
   static const List<double> speeds = [1, 1.25, 1.5, 2, 0.75];
+
+  /// Play's diameter in the player (the approved redesign).
+  static const double playSize = 80;
+
+  /// The time skips' size either side of Play.
+  static const double skipSize = 60;
+
+  /// Narrower than this (a small phone, large text), Play and the skips take
+  /// their standard sizes (56 and 44) instead.
+  static const double compactWidth = 340;
 
   /// The speed after [current] in [speeds]; unknown rates restart the cycle.
   static double nextSpeed(double current) {
@@ -92,93 +106,130 @@ class PlayerControls extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final binding = transport ?? _audioBinding(ref);
+    final listening = transport == null;
 
     final seekBy = binding.onSeekBy;
     final speed = _speedLabel(binding.speed);
+    void cycleSpeed() => binding.onSetSpeed(nextSpeed(binding.speed));
+    // The chip is 40 tall; the area round it takes taps too, so the target
+    // is the full 44.
+    final speedChip = Semantics(
+      button: true,
+      label: 'Playback speed $speed',
+      onTap: cycleSpeed,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('player-speed'),
+        behavior: HitTestBehavior.opaque,
+        onTap: cycleSpeed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: KSize.touchMin,
+            minHeight: KSize.touchMin,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: KChip(label: speed, onTap: cycleSpeed),
+          ),
+        ),
+      ),
+    );
+    final repeat = Semantics(
+      button: true,
+      toggled: binding.repeatOn,
+      label: 'Repeat this message',
+      onTap: binding.onToggleRepeat,
+      excludeSemantics: true,
+      child: KIconButton(
+        key: const Key('player-repeat'),
+        icon: KIcons.repeat,
+        label: 'Repeat this message',
+        variant: binding.repeatOn
+            ? KIconButtonVariant.filled
+            : KIconButtonVariant.plain,
+        color: binding.repeatOn ? context.k.primaryText : null,
+        onPressed: binding.onToggleRepeat,
+      ),
+    );
+
+    Widget transportRow(bool compact) => Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (listening)
+          speedChip
+        else
+          KIconButton(
+            key: const Key('player-previous'),
+            icon: KIcons.rewind,
+            label: 'Previous message',
+            variant: KIconButtonVariant.filled,
+            onPressed: binding.onPrevious,
+          ),
+        KTransportTextButton(
+          key: const Key('skip-back'),
+          text: '\u221215',
+          label: 'Back ${TimeSkip.back.inSeconds} seconds',
+          size: compact ? KSize.touchMin : skipSize,
+          onPressed: seekBy == null ? null : () => seekBy(-TimeSkip.back),
+        ),
+        KPlayButton(
+          key: const ValueKey('player-play-pause'),
+          playing: binding.isPlaying,
+          loading: binding.isBuffering,
+          size: compact ? KSize.cta : playSize,
+          onPressed: binding.isPlaying ? binding.onPause : binding.onPlay,
+        ),
+        KTransportTextButton(
+          key: const Key('skip-forward'),
+          text: '+30',
+          label: 'Forward ${TimeSkip.forward.inSeconds} seconds',
+          size: compact ? KSize.touchMin : skipSize,
+          onPressed: seekBy == null ? null : () => seekBy(TimeSkip.forward),
+        ),
+        if (listening)
+          const SleepTimerButton()
+        else
+          // The double chevron, mirrored to point forward.
+          Transform.flip(
+            flipX: true,
+            child: KIconButton(
+              key: const Key('player-next'),
+              icon: KIcons.rewind,
+              label: 'Next message',
+              variant: KIconButtonVariant.filled,
+              onPressed: binding.onNext,
+            ),
+          ),
+      ],
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            KIconButton(
-              key: const Key('player-previous'),
-              icon: KIcons.rewind,
-              label: 'Previous message',
-              variant: KIconButtonVariant.filled,
-              onPressed: binding.onPrevious,
-            ),
-            KTransportTextButton(
-              key: const Key('skip-back'),
-              text: '\u221215',
-              label: 'Back ${TimeSkip.back.inSeconds} seconds',
-              onPressed: seekBy == null ? null : () => seekBy(-TimeSkip.back),
-            ),
-            KPlayButton(
-              key: const ValueKey('player-play-pause'),
-              playing: binding.isPlaying,
-              loading: binding.isBuffering,
-              onPressed: binding.isPlaying ? binding.onPause : binding.onPlay,
-            ),
-            KTransportTextButton(
-              key: const Key('skip-forward'),
-              text: '+30',
-              label: 'Forward ${TimeSkip.forward.inSeconds} seconds',
-              onPressed: seekBy == null ? null : () => seekBy(TimeSkip.forward),
-            ),
-            // The double chevron, mirrored to point forward.
-            Transform.flip(
-              flipX: true,
-              child: KIconButton(
-                key: const Key('player-next'),
-                icon: KIcons.rewind,
-                label: 'Next message',
-                variant: KIconButtonVariant.filled,
-                onPressed: binding.onNext,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < compactWidth;
+            // Huge text on a small phone can outgrow even the compact row:
+            // shrink it to fit rather than overflow.
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              // At least the full width (so spaceBetween spreads the row),
+              // more when the controls need it.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: IntrinsicWidth(child: transportRow(compact)),
               ),
-            ),
-          ],
+            );
+          },
         ),
         const SizedBox(height: KSpace.md),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Semantics(
-              button: true,
-              label: 'Playback speed $speed',
-              onTap: () => binding.onSetSpeed(nextSpeed(binding.speed)),
-              excludeSemantics: true,
-              child: KChip(
-                key: const Key('player-speed'),
-                label: speed,
-                onTap: () => binding.onSetSpeed(nextSpeed(binding.speed)),
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (transport == null) const SleepTimerButton(),
-                Semantics(
-                  button: true,
-                  toggled: binding.repeatOn,
-                  label: 'Repeat this message',
-                  onTap: binding.onToggleRepeat,
-                  excludeSemantics: true,
-                  child: KIconButton(
-                    key: const Key('player-repeat'),
-                    icon: KIcons.repeat,
-                    label: 'Repeat this message',
-                    variant: binding.repeatOn
-                        ? KIconButtonVariant.filled
-                        : KIconButtonVariant.plain,
-                    color: binding.repeatOn ? context.k.primaryText : null,
-                    onPressed: binding.onToggleRepeat,
-                  ),
-                ),
-              ],
-            ),
-          ],
+          mainAxisAlignment: listening
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.spaceBetween,
+          children: [if (!listening) speedChip, repeat],
         ),
       ],
     );

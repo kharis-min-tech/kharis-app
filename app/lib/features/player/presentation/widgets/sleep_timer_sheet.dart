@@ -111,7 +111,7 @@ String sleepTimeLabel(Duration left) {
 }
 
 /// The player's moon: opens [SleepTimerSheet]. While the timer is set it is
-/// highlighted, with a countdown's minutes left beside it.
+/// highlighted, with a countdown's minutes left under it.
 class SleepTimerButton extends ConsumerWidget {
   const SleepTimerButton({super.key});
 
@@ -141,17 +141,18 @@ class SleepTimerButton extends ConsumerWidget {
           onPressed: () => unawaited(SleepTimerSheet.show(context)),
         );
         if (left == null) return button;
-        return Row(
+        // Under the moon, so the transport row keeps its width.
+        return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            button,
             ExcludeSemantics(
               child: Text(
                 '${(left.inSeconds / 60).ceil()} min',
                 key: const Key('player-sleep-left'),
-                style: KharisText.meta.copyWith(color: k.primaryText),
+                style: KharisText.small.copyWith(color: k.primaryText),
               ),
             ),
-            button,
           ],
         );
       },

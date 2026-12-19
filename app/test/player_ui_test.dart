@@ -21,6 +21,7 @@ import 'package:kharis_app/features/player/presentation/widgets/like_button.dart
 import 'package:kharis_app/features/player/presentation/widgets/mini_player.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
+import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
 import 'package:kharis_app/features/playlists/data/playlist_repository.dart';
 import 'package:kharis_app/features/playlists/presentation/screens/playlist_detail_screen.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
@@ -122,14 +123,15 @@ void main() {
 
   // ── Transport controls ──────────────────────────────────────────────────────
 
-  group('PlayerControls Previous / Next', () {
-    Future<void> pump(WidgetTester tester) async {
+  // Listening, Previous and Next live in the queue sheet's Now playing card.
+  group('Previous / Next in the queue sheet', () {
+    Future<void> pump(WidgetTester tester, {Widget? child}) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: overrides(),
           child: MaterialApp(
             theme: KharisTheme.light(),
-            home: const Scaffold(body: Center(child: PlayerControls())),
+            home: Scaffold(body: Center(child: child ?? const QueueSheet())),
           ),
         ),
       );
@@ -143,16 +145,16 @@ void main() {
       await pump(tester);
 
       // First message at 0:00: Previous is disabled.
-      await tester.tap(find.byKey(const Key('player-previous')));
+      await tester.tap(find.byKey(const Key('queue-previous')));
       expect(audio.previousCalls, 0);
 
-      await tester.tap(find.byKey(const Key('player-next')));
+      await tester.tap(find.byKey(const Key('queue-next')));
       await tester.pump();
       expect(audio.nextCalls, 1);
       expect(audio.current?.id, 's2');
 
       // Second message within 3 s: Previous steps back.
-      await tester.tap(find.byKey(const Key('player-previous')));
+      await tester.tap(find.byKey(const Key('queue-previous')));
       await tester.pump();
       expect(audio.current?.id, 's1');
     });
@@ -161,7 +163,7 @@ void main() {
       await audio.play(_library.last, queue: _library);
       await pump(tester);
 
-      await tester.tap(find.byKey(const Key('player-next')));
+      await tester.tap(find.byKey(const Key('queue-next')));
       expect(audio.nextCalls, 0);
     });
 
@@ -175,7 +177,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.byKey(const Key('player-previous')));
+      await tester.tap(find.byKey(const Key('queue-previous')));
       await tester.pump();
       expect(audio.previousCalls, 1);
       expect(audio.seekCalls, [Duration.zero]);
@@ -185,7 +187,8 @@ void main() {
     testWidgets('speed pill cycles and persists through the service', (
       tester,
     ) async {
-      await pump(tester);
+      await audio.play(_library.first, queue: _library);
+      await pump(tester, child: const PlayerControls());
       await tester.tap(find.text('1×'));
       expect(audio.speedCalls, [1.25]);
     });

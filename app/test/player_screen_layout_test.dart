@@ -362,8 +362,8 @@ void main() {
     });
   });
 
-  testWidgets('transport: five controls, each at least 44, play/pause 56, '
-      'all labelled', (tester) async {
+  testWidgets('transport: one row of five, speed, back 15, play 80, forward '
+      '30 and the sleep timer, all labelled', (tester) async {
     final semantics = tester.ensureSemantics();
     final library = [_s('1'), _s('2'), _s('3')];
     await audio.play(library[1], queue: library);
@@ -379,41 +379,115 @@ void main() {
       library: library,
     );
 
-    for (final key in const [
-      Key('player-previous'),
-      Key('skip-back'),
-      Key('skip-forward'),
-      Key('player-next'),
-    ]) {
+    for (final key in const [Key('player-speed'), Key('player-sleep')]) {
       final size = tester.getSize(find.byKey(key));
-      expect(size.width, greaterThanOrEqualTo(KSize.touchMin), reason: '$key');
       expect(size.height, greaterThanOrEqualTo(KSize.touchMin), reason: '$key');
+    }
+    for (final key in const [Key('skip-back'), Key('skip-forward')]) {
+      final size = tester.getSize(find.byKey(key));
+      expect(size.width, greaterThanOrEqualTo(PlayerControls.skipSize));
+      expect(size.height, greaterThanOrEqualTo(PlayerControls.skipSize));
     }
     expect(
       tester.getSize(find.byKey(const ValueKey('player-play-pause'))),
-      const Size(KSize.cta, KSize.cta),
+      const Size.square(PlayerControls.playSize),
     );
     for (final label in const [
-      'Previous message',
+      'Playback speed 1\u00d7',
       'Back 15 seconds',
       'Forward 30 seconds',
-      'Next message',
+      'Sleep timer',
     ]) {
       expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
     }
-    // In reading order: previous, back 15, play/pause, forward 30, next.
-    final xs = [
+    // Previous and Next are in the queue sheet while listening.
+    expect(find.byKey(const Key('player-previous')), findsNothing);
+    expect(find.byKey(const Key('player-next')), findsNothing);
+    // In reading order, on one line.
+    final centres = [
       for (final key in const <Key>[
-        Key('player-previous'),
+        Key('player-speed'),
         Key('skip-back'),
         ValueKey('player-play-pause'),
         Key('skip-forward'),
-        Key('player-next'),
+        Key('player-sleep'),
       ])
-        tester.getCenter(find.byKey(key)).dx,
+        tester.getCenter(find.byKey(key)),
     ];
+    final xs = [for (final c in centres) c.dx];
     expect(xs, [...xs]..sort());
+    for (final c in centres) {
+      expect(c.dy, moreOrLessEquals(centres[2].dy, epsilon: 1));
+    }
     semantics.dispose();
+  });
+
+  testWidgets('the transport row fits a 320-wide phone at 200% text', (
+    tester,
+  ) async {
+    final library = [_s('1'), _s('2')];
+    await audio.play(library[0], queue: library);
+    await pump(
+      tester,
+      MediaPlayerScreen(
+        sermon: library[0],
+        mode: MediaMode.audio,
+        queue: library,
+      ),
+      dark: false,
+      scale: 2,
+      library: library,
+    );
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('player-play-pause'))).width,
+      lessThan(PlayerControls.playSize),
+      reason: 'compact sizes on a small phone',
+    );
+  });
+
+  testWidgets('the watching row (Previous and Next) fits too', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KharisTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
+            child: PlayerControls(
+              transport: TransportBinding(
+                isPlaying: false,
+                isBuffering: false,
+                speed: 1.25,
+                repeatOn: false,
+                onPlay: () {},
+                onPause: () {},
+                onSetSpeed: (_) {},
+                onToggleRepeat: () {},
+                onPrevious: () {},
+                onNext: () {},
+                onSeekBy: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('player-previous')), findsOneWidget);
+    expect(find.byKey(const Key('player-next')), findsOneWidget);
   });
 
   testWidgets('the artwork is square with the card radius, on the page '
