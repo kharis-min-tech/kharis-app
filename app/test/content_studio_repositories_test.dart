@@ -228,15 +228,57 @@ void main() {
       );
     });
 
-    test('sends the publishable key and filters active rows', () async {
+    test('branches come from the Kharis API, without the Supabase key; '
+        'services still come from the Studio', () async {
       final stub = SupabaseStub(_tables);
-      await BranchRepository(api: stub.api()).watchBranches().first;
-      final branches = stub.requests.firstWhere(
+      final branches = await BranchRepository(
+        api: stub.api(),
+      ).watchBranches().first;
+
+      final london = branches.firstWhere((b) => b.id == 'london');
+      expect(london.imageUrl, 'https://cdn.example.org/london.jpg');
+      expect(london.giving?.url, 'https://kharis.org/giving/london');
+      expect(london.contact.email, 'london@kharis.org');
+      expect(london.services, hasLength(2));
+
+      final request = stub.requests.firstWhere(
         (r) => r.uri.path.endsWith('/branches'),
       );
-      expect(branches.uri.queryParameters['is_active'], 'eq.true');
-      expect(branches.headers['apikey'], startsWith('sb_publishable_'));
-      expect(branches.headers['Authorization'], startsWith('Bearer '));
+      expect(request.uri.path, '/api/branches');
+      expect(request.uri.host, isNot(contains('supabase')));
+      expect(request.headers.keys, isNot(contains('apikey')));
+      expect(request.headers.keys, isNot(contains('Authorization')));
+
+      final services = stub.requests.firstWhere(
+        (r) => r.uri.path.endsWith('/services'),
+      );
+      expect(services.uri.path, '/rest/v1/services');
+      expect(services.uri.queryParameters['is_active'], 'eq.true');
+      expect(services.headers['apikey'], startsWith('sb_publishable_'));
+    });
+
+    test('an error reply from the API keeps the saved branches, and is an '
+        'error when nothing is saved', () async {
+      final stub = SupabaseStub(_tables);
+      final cache = FakeCacheService();
+      await BranchRepository(
+        api: stub.api(cache: cache),
+      ).watchBranches().toList();
+
+      stub.apiFailing = true;
+      final shown = await BranchRepository(
+        api: stub.api(cache: cache),
+      ).watchBranches().toList();
+      expect(shown.single.map((b) => b.name), [
+        'Accra',
+        'London',
+        'KP2 Barking',
+      ]);
+
+      expect(
+        BranchRepository(api: stub.api()).watchBranches().toList(),
+        throwsA(isA<FormatException>()),
+      );
     });
   });
 
