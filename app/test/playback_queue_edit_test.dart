@@ -89,6 +89,14 @@ void main() {
     });
   });
 
+  test('clearUpNext keeps everything up to the current message', () {
+    final q = queue.clearUpNext();
+    expect(ids(q), ['s1', 's2', 's3']);
+    expect(q.current.id, 's3');
+    expect(q.hasNext, isFalse);
+    expect(q.clearUpNext(), same(q));
+  });
+
   group('move', () {
     test('reorders Up next', () {
       final q = queue.move(4, 3);

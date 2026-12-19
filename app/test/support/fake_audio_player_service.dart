@@ -213,6 +213,12 @@ class FakeAudioPlayerService implements AudioPlayerService {
   }
 
   @override
+  Future<void> clearUpNext() async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.clearUpNext());
+  }
+
+  @override
   Future<void> moveInQueue(int from, int to) async {
     final queue = _queue;
     if (queue != null) _setQueue(queue.move(from, to));

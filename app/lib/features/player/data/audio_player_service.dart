@@ -1164,6 +1164,9 @@ class AudioPlayerService {
   Future<void> removeFromQueue(int index) =>
       _editQueue((queue) => queue.removeAt(index));
 
+  /// Empties Up next: the message playing stays, and is the last.
+  Future<void> clearUpNext() => _editQueue((queue) => queue.clearUpNext());
+
   /// Moves the queue entry at [from] to [to] (indexes into
   /// [PlaybackQueue.items]).
   Future<void> moveInQueue(int from, int to) =>

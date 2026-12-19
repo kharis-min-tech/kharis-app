@@ -109,6 +109,20 @@ void main() {
     expectOnAirUntouched();
   });
 
+  test(
+    'Clear empties Up next; the message playing stays and is last',
+    () async {
+      await playSecond();
+
+      await service.clearUpNext();
+      await settle();
+
+      expect(queueIds(), ['s1', 's2']);
+      expect(service.nativeWindow, ['s1', 's2']);
+      expectOnAirUntouched();
+    },
+  );
+
   test('every edit is announced on the queue stream', () async {
     await playSecond();
     final seen = <List<String>>[];

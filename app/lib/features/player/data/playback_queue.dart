@@ -164,6 +164,11 @@ class PlaybackQueue {
     );
   }
 
+  /// The queue with nothing after the current message (Clear Up next).
+  PlaybackQueue clearUpNext() => hasNext
+      ? PlaybackQueue._(List.unmodifiable(items.sublist(0, index + 1)), index)
+      : this;
+
   /// The queue with the entry at [from] moved to [to] (both indexes into
   /// [items]). The current message stays current wherever it ends up.
   PlaybackQueue move(int from, int to) {
