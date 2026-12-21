@@ -20,8 +20,7 @@ import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The row of labelled player actions under the transport controls, each an
-/// icon over its name: Notes · Transcript · Queue · Send to friends (when
-/// Friends is on) · Share. The row scrolls
+/// icon over its name: Notes · Transcript · Queue · Share. The row scrolls
 /// sideways when they do not fit.
 ///
 /// Notes and Transcript open as pages over the player ([PlayerOverlayPage]),
@@ -31,7 +30,8 @@ import 'package:kharis_app/ui/components/components.dart';
 /// [TranscriptSheet] and only shows up when the message has one. Queue opens
 /// [QueueSheet] while listening (the queue is the audio engine's). Share
 /// opens the OS share sheet with the right link for the medium on screen
-/// (see [sermonShareLink]).
+/// (see [sermonShareLink]); with Friends on, it first offers Send to friends
+/// or Share a link….
 ///
 /// Add to collection and Repeat are in the top bar's ⋯ menu
 /// ([showPlayerMoreSheet]).
@@ -121,29 +121,24 @@ class PlayerActions extends ConsumerWidget {
             label: 'Queue',
             onTap: () => unawaited(QueueSheet.show(context)),
           ),
-        if (ref.watch(friendsEnabledProvider))
-          _PlayerAction(
-            key: const Key('player-action-friends'),
-            icon: KIcons.users,
-            label: 'Send to friends',
-            onTap: () => unawaited(
-              showSendToFriendsSheet(
-                context,
-                draft: ShareDraft.message(
-                  messageId: NoteTimelineKey.of(target).canonical,
-                  title: target.title,
-                  speaker: target.speaker.isEmpty ? null : target.speaker,
-                ),
-              ),
-            ),
-          ),
         _PlayerAction(
           key: const Key('player-action-share'),
           icon: KIcons.share,
           label: 'Share',
-          onTap: () => unawaited(
-            shareSermon(target, asVideo: asVideo, position: positionOf?.call()),
-          ),
+          onTap: () {
+            void shareLink() => unawaited(
+              shareSermon(
+                target,
+                asVideo: asVideo,
+                position: positionOf?.call(),
+              ),
+            );
+            if (ref.read(friendsEnabledProvider)) {
+              unawaited(_showShareChooser(context, target, shareLink));
+            } else {
+              shareLink();
+            }
+          },
         ),
       ],
     );
@@ -252,6 +247,53 @@ class _CountBadge extends StatelessWidget {
     );
   }
 }
+
+/// What Share offers when Friends is on: send the message to friends in the
+/// app, or hand a link to the OS share sheet ([shareLink]).
+Future<void> _showShareChooser(
+  BuildContext context,
+  Sermon sermon,
+  VoidCallback shareLink,
+) => showKBottomSheet<void>(
+  context: context,
+  title: 'Share',
+  builder: (sheetContext) {
+    final k = sheetContext.k;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KListRow(
+          key: const Key('player-share-friends'),
+          title: 'Send to friends',
+          leading: KIcon(KIcons.users, color: k.muted),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            unawaited(
+              showSendToFriendsSheet(
+                context,
+                draft: ShareDraft.message(
+                  messageId: NoteTimelineKey.of(sermon).canonical,
+                  title: sermon.title,
+                  speaker: sermon.speaker.isEmpty ? null : sermon.speaker,
+                ),
+              ),
+            );
+          },
+        ),
+        KListRow(
+          key: const Key('player-share-link'),
+          title: 'Share a link…',
+          leading: KIcon(KIcons.share, color: k.muted),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            shareLink();
+          },
+        ),
+      ],
+    );
+  },
+);
 
 /// The player's ⋯ menu: Add to collection, and while listening Repeat this
 /// message as a switch (watching, Repeat stays in the controls).

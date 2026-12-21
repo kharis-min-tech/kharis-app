@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
@@ -34,8 +35,9 @@ void main() {
     notes = const [];
   });
 
-  Widget host(Widget child, {double scale = 1}) => ProviderScope(
+  Widget host(Widget child, {double scale = 1, bool? friends}) => ProviderScope(
     overrides: [
+      if (friends != null) friendsEnabledProvider.overrideWithValue(friends),
       cacheServiceProvider.overrideWithValue(FakeCacheService()),
       audioPlayerServiceProvider.overrideWithValue(audio),
       notesProvider.overrideWith((ref) => Stream.value(notes)),
@@ -76,6 +78,36 @@ void main() {
     final xs = [for (final k in keys) tester.getCenter(find.byKey(k)).dx];
     expect(xs, [...xs]..sort());
     expect(find.byKey(const Key('player-action-count')), findsNothing);
+  });
+
+  testWidgets('with Friends on, Share offers Send to friends or a link, '
+      'and adds no fifth action', (tester) async {
+    await tester.pumpWidget(
+      host(const PlayerActions(sermon: message), friends: true),
+    );
+    await tester.pump();
+
+    expect(find.text('Send to friends'), findsNothing);
+    await tester.tap(find.byKey(const Key('player-action-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('player-share-friends')), findsOneWidget);
+    expect(find.byKey(const Key('player-share-link')), findsOneWidget);
+  });
+
+  testWidgets('with Friends off, Share goes straight to the link', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(const PlayerActions(sermon: message), friends: false),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('player-action-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('player-share-friends')), findsNothing);
+    expect(find.byKey(const Key('player-share-link')), findsNothing);
   });
 
   testWidgets('watching: no Queue', (tester) async {
