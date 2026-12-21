@@ -157,7 +157,13 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
   /// At least half of Moments is on screen.
   bool _inView() {
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    if (box is! RenderBox || !box.attached) return false;
+    // Mid-transition (a page rising, a tab sliding) an ancestor may not be
+    // laid out yet this frame; measuring through it asserts. Not yet laid
+    // out counts as not in view.
+    for (RenderObject? node = box; node != null; node = node.parent) {
+      if (node is RenderBox && !node.hasSize) return false;
+    }
     final top = box.localToGlobal(Offset.zero).dy;
     final height = box.size.height;
     final screen = MediaQuery.sizeOf(context).height;
