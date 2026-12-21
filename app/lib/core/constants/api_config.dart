@@ -20,10 +20,16 @@ abstract final class ApiConfig {
   static const String _base =
       'https://$region-$backendProjectId.cloudfunctions.net';
 
+  /// The Kharis API (github.com/kharis-min-tech/Kharis-app-backend), a
+  /// Cloudflare Worker in front of the Content Studio's database. Branches
+  /// are read from it (`GET {apiBaseUrl}/api/branches`).
+  static const String apiBaseUrl =
+      'https://kharis-app-backend.itadmin-a94.workers.dev';
+
   /// Kharis Content Studio (https://kharis-content.itadmin-a94.workers.dev)
-  /// data: branches, services, venues, events, announcements, the live
-  /// stream and the daily reading, prayer and message, read over Supabase
-  /// REST (`{supabaseUrl}/rest/v1/{table}`).
+  /// data the API does not serve yet: services, venues, events,
+  /// announcements, the live stream and the daily reading, prayer and
+  /// message, read over Supabase REST (`{supabaseUrl}/rest/v1/{table}`).
   static const String supabaseUrl = 'https://cqgyiqxhpxwasogpdghx.supabase.co';
 
   /// Supabase publishable (anon) key. Public by design: it ships in the

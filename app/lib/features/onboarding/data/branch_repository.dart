@@ -104,13 +104,13 @@ int compareBranches(Branch a, Branch b) {
   return byOrder != 0 ? byOrder : a.name.compareTo(b.name);
 }
 
-/// Reads branches, with their services and venues, from the Content Studio.
+/// Reads branches from the Kharis API, and their services and venues from
+/// the Content Studio (the API does not serve those yet).
 class BranchRepository {
   BranchRepository({required this._api});
 
   final ContentApi _api;
 
-  static const _branchQuery = {'is_active': 'eq.true'};
   static const _serviceQuery = {'is_active': 'eq.true'};
 
   /// The last known branches first (when saved on this device), then the
@@ -127,7 +127,7 @@ class BranchRepository {
     if (saved != null) yield saved;
     try {
       final rows = await Future.wait([
-        _api.fetch('branches', query: _branchQuery),
+        _api.fetchBranches(),
         _api.fetch('services', query: _serviceQuery),
         _api.fetch('venues'),
       ]);
