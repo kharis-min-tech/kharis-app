@@ -34,6 +34,12 @@ enum MessagesTab {
   final String label;
 }
 
+/// A tab for Messages to switch to, asked for from elsewhere: `/downloads`
+/// (More's Downloads tile, a downloaded message's tick) lands on Messages'
+/// Downloads tab, so there is one Downloads place, with the tabs around it.
+/// Messages takes the request and clears it.
+final messagesTabRequestProvider = StateProvider<MessagesTab?>((ref) => null);
+
 /// Recommendations shown under "Recommended for you".
 const _recommendedCount = 5;
 
@@ -85,7 +91,26 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   MessagesTab _tab = MessagesTab.forYou;
 
   @override
+  void initState() {
+    super.initState();
+    final asked = ref.read(messagesTabRequestProvider);
+    if (asked != null) {
+      _tab = asked;
+      _clearRequest();
+    }
+  }
+
+  void _clearRequest() => scheduleMicrotask(() {
+    if (mounted) ref.read(messagesTabRequestProvider.notifier).state = null;
+  });
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<MessagesTab?>(messagesTabRequestProvider, (_, asked) {
+      if (asked == null) return;
+      setState(() => _tab = asked);
+      _clearRequest();
+    });
     final hasBooks = ref.watch(
       messageBooksProvider.select((b) => b.isNotEmpty),
     );
@@ -107,6 +132,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             key: const PageStorageKey('messages-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
+              // The same space above the title as Bible, Give and More.
+              const SliverToBoxAdapter(child: SizedBox(height: KSpace.md)),
               SliverToBoxAdapter(
                 child: KScreenHeader(
                   title: 'Messages',
@@ -399,7 +426,7 @@ class _Hero extends ConsumerWidget {
       onDownload: switch (status) {
         null => null,
         Downloading() => () => repository.cancel(sermon.id),
-        Downloaded() => () => context.push('/downloads'),
+        Downloaded() => () => context.go('/downloads'),
         _ => () => unawaited(repository.download(sermon)),
       },
       downloadState: switch (status) {

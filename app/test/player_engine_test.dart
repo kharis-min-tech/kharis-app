@@ -38,6 +38,22 @@ void main() {
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 5));
 
+  /// Waits until [done] holds, checking every few milliseconds. A fixed
+  /// [settle] can run out while the whole suite loads the machine; this
+  /// only fails when the condition truly never comes.
+  Future<void> until(
+    bool Function() done, {
+    Duration limit = const Duration(seconds: 10),
+  }) async {
+    final deadline = DateTime.now().add(limit);
+    while (!done()) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail('condition not met within $limit');
+      }
+      await settle();
+    }
+  }
+
   setUp(() {
     platform = FakeJustAudioPlatform.install();
     cache = FakeCacheService();
@@ -76,6 +92,8 @@ void main() {
   });
 
   group('a stream that drops mid-playback', () {
+    final defaultBackoff = AudioPlayerService.recoveryBackoff;
+
     Future<void> playAt(Duration at) async {
       await service.play(library[1], queue: library);
       await settle();
@@ -106,8 +124,35 @@ void main() {
       expect(native().playing, isTrue);
     });
 
+    test('while the reload runs, the player shows where it stopped, not '
+        '0:00', () async {
+      await playAt(const Duration(minutes: 3));
+      final shown = <Duration>[];
+      final sub = service.positionStream.listen(shown.add);
+      addTearDown(sub.cancel);
+      final gate = Completer<void>();
+      platform.holdNextLoad = gate.future;
+
+      native().failStream();
+      await settle();
+      expect(native().loads, hasLength(2), reason: 'reload held open');
+      expectNear(service.position, const Duration(minutes: 3));
+      expect(
+        shown.where((p) => p < const Duration(minutes: 2)),
+        isEmpty,
+        reason: 'no flash back to the start',
+      );
+
+      gate.complete();
+      await until(() => !service.recovering);
+      expectNear(service.position, const Duration(minutes: 3));
+    });
+
     test('a failed reload pauses (Play shows) and reports; Retry resumes '
         'from where it stopped', () async {
+      // One attempt, so the first failed reload is the last.
+      AudioPlayerService.recoveryBackoff = const [Duration.zero];
+      addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
       await playAt(const Duration(minutes: 3));
 
       // Android's fatal error: ExoPlayer idles while the flag says playing.
@@ -141,16 +186,95 @@ void main() {
       expect(native().playing, isTrue);
     });
 
+    test(
+      'a reload that fails is tried again after a pause, and the message '
+      'carries on from where it dropped (a Wi-Fi to mobile handover)',
+      () async {
+        AudioPlayerService.recoveryBackoff = const [
+          Duration.zero,
+          Duration(milliseconds: 20),
+        ];
+        addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+        await playAt(const Duration(minutes: 3));
+
+        platform.failNextLoad = true;
+        native().failStream(idle: true);
+        await settle();
+        expect(service.recovering, isTrue, reason: 'waiting to try again');
+        expect(service.failure, isNull);
+
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+
+        expect(service.recovering, isFalse);
+        expect(
+          service.failure,
+          isNull,
+          reason: 'no banner for a ridden-out drop',
+        );
+        expect(
+          platform.allLoads,
+          hasLength(3),
+          reason: 'play, failed reload, reload',
+        );
+        expectNear(
+          native().loads.last.initialPosition,
+          const Duration(minutes: 3),
+        );
+        expect(native().playing, isTrue);
+        expectNear(
+          PlaybackHistory(cache).savedPosition(library[1]),
+          const Duration(minutes: 3),
+        );
+      },
+    );
+
+    test('Pause while a drop is being recovered calls the recovery off, and '
+        'Play picks up from where it dropped', () async {
+      AudioPlayerService.recoveryBackoff = const [
+        Duration.zero,
+        Duration(milliseconds: 20),
+      ];
+      addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+      await playAt(const Duration(minutes: 3));
+
+      platform.failNextLoad = true;
+      native().failStream(idle: true);
+      await settle();
+      expect(service.recovering, isTrue);
+
+      await service.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(service.recovering, isFalse);
+      expect(
+        platform.allLoads,
+        hasLength(2),
+        reason: 'play, failed reload; none after Pause',
+      );
+      expect(await playingFlag(), isFalse);
+      expect(service.failure, isNull);
+
+      await service.resume();
+      await settle();
+      expectNear(
+        native().loads.last.initialPosition,
+        const Duration(minutes: 3),
+      );
+      expect(native().playing, isTrue);
+    });
+
     test('a second drop before the reload proves itself pauses and reports '
         'instead of retrying again', () async {
       await playAt(const Duration(minutes: 3));
       native().failStream();
-      await settle();
-      expect(native().loads, hasLength(2));
+      // The silent reload has finished and playback is back. (The fake,
+      // like just_audio on Android, keeps `playing` set through a drop, so
+      // the engine's own recovering flag is what says the reload is done.)
+      await until(() => native().loads.length == 2 && !service.recovering);
 
       final reported = service.failureStream
           .firstWhere((failure) => failure != null)
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 10));
       native().failStream();
       await reported;
 
@@ -169,6 +293,96 @@ void main() {
       expect(service.failure, isNull);
       expect(native().loads, hasLength(1), reason: 'nothing to recover');
       expect(native().playing, isTrue);
+    });
+  });
+
+  group('interruptions (a call, an alarm, a message chime)', () {
+    late StreamController<AudioInterruptionEvent> interruptions;
+    late StreamController<void> noisy;
+
+    setUp(() async {
+      await service.dispose();
+      interruptions = StreamController<AudioInterruptionEvent>.broadcast();
+      noisy = StreamController<void>.broadcast();
+      service = AudioPlayerService(
+        cache,
+        interruptions: interruptions.stream,
+        becomingNoisy: noisy.stream,
+      );
+      await settle();
+    });
+
+    tearDown(() async {
+      await interruptions.close();
+      await noisy.close();
+    });
+
+    Future<void> interrupt({
+      required bool begin,
+      AudioInterruptionType type = AudioInterruptionType.pause,
+    }) async {
+      interruptions.add(AudioInterruptionEvent(begin, type));
+      await settle();
+    }
+
+    test('pauses for as long as it lasts, then hands playback back; the '
+        'engine says "interrupted" meanwhile', () async {
+      await service.play(library[0]);
+      await settle();
+
+      await interrupt(begin: true);
+      expect(native().playing, isFalse);
+      expect(service.interrupted, isTrue);
+
+      await interrupt(begin: false);
+      expect(native().playing, isTrue);
+      expect(service.interrupted, isFalse);
+    });
+
+    test('another app taking the sound for good is a real pause', () async {
+      await service.play(library[0]);
+      await settle();
+
+      await interrupt(begin: true, type: AudioInterruptionType.unknown);
+      expect(native().playing, isFalse);
+      expect(service.interrupted, isFalse);
+
+      await interrupt(begin: false, type: AudioInterruptionType.unknown);
+      expect(native().playing, isFalse, reason: 'nothing hands it back');
+    });
+
+    test('pausing during an interruption keeps it paused afterwards', () async {
+      await service.play(library[0]);
+      await settle();
+      await interrupt(begin: true);
+
+      await service.pause();
+      expect(service.interrupted, isFalse);
+
+      await interrupt(begin: false);
+      expect(native().playing, isFalse);
+    });
+
+    test('an interruption while paused changes nothing', () async {
+      await service.play(library[0]);
+      await settle();
+      await service.pause();
+      await settle();
+
+      await interrupt(begin: true);
+      expect(service.interrupted, isFalse);
+      await interrupt(begin: false);
+      expect(native().playing, isFalse);
+    });
+
+    test('unplugging headphones pauses for real', () async {
+      await service.play(library[0]);
+      await settle();
+
+      noisy.add(null);
+      await settle();
+      expect(native().playing, isFalse);
+      expect(service.interrupted, isFalse);
     });
   });
 
@@ -213,11 +427,9 @@ void main() {
     expect(results, [isFalse, isTrue]);
     expect(cache.getRecentlyPlayed(), ['s2']);
     final snapshots = PlaybackHistory(cache).snapshots();
-    expect(
-      snapshots.map((s) => s.id),
-      ['s2'],
-      reason: 'snapshot lets the recent entry resolve before hydration',
-    );
+    expect(snapshots.map((s) => s.id), [
+      's2',
+    ], reason: 'snapshot lets the recent entry resolve before hydration');
   });
 
   test('startAt wins over the saved resume point', () async {
@@ -538,6 +750,38 @@ void main() {
 
       expect(native().loads, hasLength(1));
     });
+  });
+
+  test('the Wi-Fi lock is held while a stream plays and through a recovery, '
+      'released on pause, and never taken for a downloaded file', () async {
+    final held = <bool>[];
+    final lock = PlaybackNetworkLock((h) async => held.add(h));
+    final downloaded = library[3];
+    await service.dispose();
+    service = AudioPlayerService(
+      cache,
+      networkLock: lock,
+      localAudio: (s) =>
+          s.id == downloaded.id ? Uri.file('/downloads/s4.mp3') : null,
+    );
+
+    await service.play(library[1], queue: library);
+    await settle();
+    expect(lock.held, isTrue, reason: 'streaming');
+
+    native().failStream(idle: true);
+    await settle();
+    expect(lock.held, isTrue, reason: 'kept through the silent reload');
+
+    await service.pause();
+    await settle();
+    expect(lock.held, isFalse, reason: 'paused');
+
+    await service.play(downloaded, queue: library);
+    await settle();
+    expect(native().playing, isTrue);
+    expect(lock.held, isFalse, reason: 'a local file needs no network');
+    expect(held, isNot(contains(isNull)));
   });
 
   test('speed persists across service instances', () async {

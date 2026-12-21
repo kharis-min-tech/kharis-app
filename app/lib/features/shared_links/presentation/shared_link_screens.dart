@@ -202,7 +202,7 @@ class _SharedMessageScreenState extends ConsumerState<SharedMessageScreen> {
     _timeout.cancel();
     _twinWait?.cancel();
     final queue = ref.read(sermonsProvider).valueOrNull ?? const <Sermon>[];
-    final player = MaterialPageRoute<void>(
+    final player = KRisingRoute<void>(
       builder: (_) => MediaPlayerScreen(
         sermon: sermon,
         mode: widget.video ? MediaMode.video : null,

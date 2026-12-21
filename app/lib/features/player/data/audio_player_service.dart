@@ -10,10 +10,12 @@ import 'package:just_audio/just_audio.dart';
 import 'package:kharis_app/core/constants/http_constants.dart';
 import 'package:kharis_app/core/services/cache_service.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
+import 'package:kharis_app/features/player/data/playback_network_lock.dart';
 import 'package:kharis_app/features/player/data/playback_queue.dart';
 import 'package:kharis_app/features/player/data/time_skip.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 
+export 'package:kharis_app/features/player/data/playback_network_lock.dart';
 export 'package:kharis_app/features/player/data/playback_queue.dart';
 
 /// A playback load that failed, carried with the sermon it belongs to so a
@@ -67,8 +69,21 @@ class AudioPlayerService {
   /// [localAudio] names the file a message's audio was downloaded to, or null
   /// when it was not: a downloaded message plays from that file, the rest
   /// stream.
-  AudioPlayerService(this._cache, {PlaybackHistory? history, this._localAudio})
-    : _history = history ?? PlaybackHistory(_cache),
+  ///
+  /// [networkLock] keeps the Wi-Fi radio awake while a stream plays; the
+  /// platform one by default.
+  ///
+  /// [interruptions] and [becomingNoisy] stand in for the audio session's
+  /// own streams (tests); see [interrupted].
+  AudioPlayerService(
+    this._cache, {
+    PlaybackHistory? history,
+    this._localAudio,
+    PlaybackNetworkLock? networkLock,
+    Stream<AudioInterruptionEvent>? interruptions,
+    Stream<void>? becomingNoisy,
+  }) : _history = history ?? PlaybackHistory(_cache),
+      _networkLock = networkLock ?? PlaybackNetworkLock.platform(),
       _player = AudioPlayer(
         // Send the Cloudflare-passing browser UA natively — ExoPlayer's
         // setUserAgent on Android, AVURLAssetHTTPUserAgentKey on iOS — by
@@ -79,12 +94,35 @@ class AudioPlayerService {
         // device. Native headers keep the request HTTPS end to end.
         userAgent: kBrowserUserAgent,
         useProxyForRequestHeaders: false,
+        // Handled here instead ([_onInterruption]), so a short interruption
+        // never reads as a pause to the OS.
+        handleInterruptions: false,
+        // Android: hand decoding to the device's low-power audio DSP where it
+        // can take it, so the CPU sleeps between large buffers. Without it a
+        // Galaxy S21 spent about 27% of a core decoding a 64 kbps MP3 in the
+        // background, and Samsung killed the app for excessive CPU. Speed
+        // changes must still work, or ExoPlayer stays off offload.
+        androidAudioOffloadPreferences: const AndroidAudioOffloadPreferences(
+          audioOffloadMode: AndroidAudioOffloadMode.enabled,
+          isSpeedChangeSupportRequired: true,
+        ),
       ) {
     _setupListeners();
     unawaited(_configureSession());
+    unawaited(_listenToSession(interruptions, becomingNoisy));
     final speed = _savedSpeed();
     if (speed != 1.0) unawaited(_player.setSpeed(speed));
+    _autoplay =
+        _cache.getPreference<Object?>(autoplayPreferenceKey, null) != false;
   }
+
+  /// Preference key of the persisted Autoplay setting (on unless set off).
+  static const String autoplayPreferenceKey = 'playback_autoplay';
+
+  /// Whether a finished message rolls on to the next one in the queue.
+  late bool _autoplay;
+  final StreamController<bool> _autoplayController =
+      StreamController<bool>.broadcast();
 
   /// A source that never answers leaves just_audio parked on
   /// [ProcessingState.loading] forever, so every load is bounded.
@@ -120,10 +158,30 @@ class AudioPlayerService {
   /// mid-stream error channel stays quiet meanwhile.
   int _loadsInFlight = 0;
 
-  /// Where the one silent reload after a mid-stream failure started, while
-  /// that reload is on probation: a second failure before playback has run
+  /// Where the load in flight is taking the message. The engine reads 0:00
+  /// until a load is ready, so the player showed the start for a moment
+  /// whenever a dropped stream reloaded or a message reopened mid-way.
+  /// [position] and [positionStream] report this instead meanwhile.
+  Duration? _loadingTo;
+
+  /// Where the silent recovery after a mid-stream failure started, while it
+  /// is on probation: a second failure before playback has run
   /// [_recoveryProof] past it is reported instead of retried again.
   Duration? _recoveredFrom;
+
+  /// Set while a dropped stream is being reloaded silently ([recovering]).
+  bool _recovering = false;
+  final StreamController<bool> _recoveringController =
+      StreamController<bool>.broadcast();
+
+  /// Set while a call, an alarm or another app's short sound has paused
+  /// playback and will hand it back ([interrupted]).
+  bool _interrupted = false;
+  final StreamController<bool> _interruptedController =
+      StreamController<bool>.broadcast();
+
+  /// Holds the Wi-Fi radio awake while a stream plays (Android).
+  final PlaybackNetworkLock _networkLock;
 
   /// The last position the engine reported while it held a live source, the
   /// message it belongs to and that message's length. A fatal error idles
@@ -185,6 +243,7 @@ class AudioPlayerService {
     _subscriptions.add(
       _player.playerStateStream.listen((state) {
         _watchForStall(state);
+        _updateNetworkLock(state);
         final sermon = _currentSermon;
         if (sermon == null) return;
         if (state.processingState == ProcessingState.completed) {
@@ -257,6 +316,83 @@ class AudioPlayerService {
     }
   }
 
+  Future<void> _listenToSession(
+    Stream<AudioInterruptionEvent>? interruptions,
+    Stream<void>? becomingNoisy,
+  ) async {
+    if (interruptions == null || becomingNoisy == null) {
+      try {
+        final session = await AudioSession.instance;
+        interruptions ??= session.interruptionEventStream;
+        becomingNoisy ??= session.becomingNoisyEventStream;
+      } catch (_) {
+        // No audio session on this platform (tests, web).
+      }
+    }
+    if (_interruptedController.isClosed) return;
+    if (interruptions != null) {
+      _subscriptions.add(interruptions.listen(_onInterruption));
+    }
+    if (becomingNoisy != null) {
+      _subscriptions.add(becomingNoisy.listen((_) => _onBecomingNoisy()));
+    }
+  }
+
+  /// A phone call, an alarm or another app's short sound pauses playback
+  /// for as long as it lasts, then hands it back. (A message chime asks
+  /// other apps to duck; the speech session pauses instead, so the words
+  /// are not lost under it.)
+  ///
+  /// While such an interruption holds the message, [interrupted] is set and
+  /// the OS keeps reading it as playing (buffering), never paused:
+  /// audio_service takes the foreground service down on a paused edge and
+  /// Android 12+ refuses to bring it back from the background. The message
+  /// then played on as an ordinary background app until Android froze it,
+  /// a minute or two after the first chime with the screen locked, and only
+  /// opening the app unfroze it (tester report, Dec 2026).
+  ///
+  /// A permanent loss (another app starts playing) is a real pause.
+  void _onInterruption(AudioInterruptionEvent event) {
+    if (event.begin) {
+      switch (event.type) {
+        case AudioInterruptionType.pause:
+          if (!_player.playing) return;
+          // Before the pause, so the OS never sees it without the flag.
+          _setInterrupted(true);
+          unawaited(_safely(_player.pause()));
+        case AudioInterruptionType.unknown:
+          _setInterrupted(false);
+          if (_player.playing) unawaited(_safely(_player.pause()));
+        case AudioInterruptionType.duck:
+          // The speech session turns ducks into pauses; nothing to do.
+          break;
+      }
+      return;
+    }
+    if (event.type == AudioInterruptionType.duck) return;
+    if (event.type == AudioInterruptionType.pause && _interrupted) {
+      // play() raises the playing flag synchronously, so clearing the flag
+      // after it leaves no paused moment either.
+      unawaited(_safely(_player.play()));
+    }
+    _setInterrupted(false);
+  }
+
+  /// Headphones unplugged or Bluetooth gone: pause, so the message does not
+  /// carry on out of the phone's speaker.
+  void _onBecomingNoisy() {
+    if (_player.playing) unawaited(pause());
+  }
+
+  void _setInterrupted(bool interrupted) {
+    if (_interrupted == interrupted) return;
+    _interrupted = interrupted;
+    _updateNetworkLock();
+    if (!_interruptedController.isClosed) {
+      _interruptedController.add(interrupted);
+    }
+  }
+
   double _savedSpeed() {
     final value = _cache.getPreference<Object?>(speedPreferenceKey, null);
     return value is num && value > 0 ? value.toDouble() : 1.0;
@@ -282,7 +418,31 @@ class AudioPlayerService {
       duration > Duration.zero &&
       position >= duration - finishWindow;
 
+  /// Holds the Wi-Fi lock while a stream (not a downloaded file) is playing
+  /// or being recovered, and releases it otherwise.
+  void _updateNetworkLock([PlayerState? state]) {
+    final sermon = _currentSermon;
+    final streaming = sermon != null && _localAudio?.call(sermon) == null;
+    final playing =
+        (state?.playing ?? _player.playing) &&
+        (state?.processingState ?? _player.processingState) !=
+            ProcessingState.completed;
+    _networkLock.hold(streaming && (playing || _recovering || _interrupted));
+  }
+
+  void _setRecovering(bool recovering) {
+    if (_recovering == recovering) return;
+    _recovering = recovering;
+    _updateNetworkLock();
+    if (!_recoveringController.isClosed) {
+      _recoveringController.add(recovering);
+    }
+  }
+
   void _saveCurrentPosition() {
+    // Mid-recovery the engine is idle and its position is not the member's;
+    // the point the stream stopped at is already saved.
+    if (_recovering) return;
     final sermon = _onAir;
     if (sermon == null) return;
     // An ended message is already marked finished, with no resume point.
@@ -310,6 +470,7 @@ class AudioPlayerService {
   }
 
   void _onStreamError(Object error, [StackTrace? _]) {
+    if (_recovering) return;
     if (_loadsInFlight > 0 || error is PlayerInterruptedException) return;
     if (error is PlayerException && error.code == _interruptedErrorCode) {
       return;
@@ -324,10 +485,29 @@ class AudioPlayerService {
     unawaited(_recoverFromStreamError(sermon, queue, at));
   }
 
-  /// A dropped stream gets one silent reload of the same message, in the
-  /// same queue, from where it stopped. If that reload fails, or the stream
-  /// drops again before the reload has proven itself, the player is paused
-  /// and the member told; [retry] picks up from the saved position.
+  /// Waits before each silent reload of a dropped stream: the first at once,
+  /// the rest spaced out so a Wi-Fi to mobile handover or a train between
+  /// stations (often 10-60 s) is ridden out instead of reported.
+  @visibleForTesting
+  static List<Duration> recoveryBackoff = const [
+    Duration.zero,
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+  ];
+
+  /// A dropped stream is reloaded silently, in the same queue, from where
+  /// it stopped, retrying on [recoveryBackoff]. If every reload fails, or the
+  /// stream drops again before a reload has proven itself, the player is
+  /// paused and the member told; [retry] picks up from the saved position.
+  ///
+  /// While this runs, [recovering] is set and the OS controls read as
+  /// buffering, never paused: on Android a paused edge demotes the media
+  /// foreground service and drops its wake lock, and promoting it again from
+  /// the lock screen is refused on Android 12+. The next blip then stopped
+  /// playback for good, minutes after the screen locked.
+  ///
+  /// A member action (play, pause, stop, skip) supersedes the recovery.
   ///
   /// The pause matters on Android: a fatal error idles ExoPlayer while
   /// just_audio still reports `playing`, which left Pause showing over a
@@ -340,17 +520,28 @@ class AudioPlayerService {
     if (_recoveredFrom == null) {
       _recoveredFrom = at;
       final token = ++_loadToken;
-      final loaded = await _loadSource(
-        queue,
-        token,
-        initialPosition: at,
-        report: false,
-      );
-      if (token != _loadToken) return;
-      if (loaded) {
-        await _startEngine(token);
-        return;
+      _setRecovering(true);
+      for (final wait in recoveryBackoff) {
+        if (wait > Duration.zero) {
+          await Future<void>.delayed(wait);
+          if (token != _loadToken) return;
+        }
+        final loaded = await _loadSource(
+          queue,
+          token,
+          initialPosition: at,
+          report: false,
+        );
+        // Superseded: the member's own action owns the player now.
+        if (token != _loadToken) return;
+        if (loaded) {
+          // Cleared only once just_audio says playing again (its play()
+          // raises the flag synchronously), so the OS never sees a pause.
+          if (await _startEngine(token)) _setRecovering(false);
+          return;
+        }
       }
+      _setRecovering(false);
     }
     await _safely(_player.pause());
     // Pin the resume point to where the stream stopped (a failed engine's
@@ -368,6 +559,47 @@ class AudioPlayerService {
 
   void _emitQueue() {
     if (!_queueController.isClosed) _queueController.add(_queue);
+    _saveQueue();
+  }
+
+  /// Preference key of the queue saved for the next launch.
+  static const String queuePreferenceKey = 'playback_queue';
+
+  /// The most messages kept either side of the current one when the queue is
+  /// saved, so a long list launched from the whole archive stays small.
+  static const int _savedEarlier = 20;
+  static const int _savedUpNext = 80;
+
+  /// Saves the queue so the next launch restores it with the mini player
+  /// ([loadPaused]). Clearing it (stop) keeps the last one: the restore
+  /// brings back the last message played, and its queue comes with it.
+  void _saveQueue() {
+    final queue = _queue;
+    if (queue == null) return;
+    final from = math.max(0, queue.index - _savedEarlier);
+    final to = math.min(queue.items.length, queue.index + 1 + _savedUpNext);
+    _cache.cachePreference(queuePreferenceKey, {
+      'current': queue.current.id,
+      'items': [for (var i = from; i < to; i++) queue.items[i].toJson()],
+    });
+  }
+
+  /// The saved queue's messages when it was saved around [sermon], else
+  /// null.
+  List<Sermon>? _savedQueueAround(Sermon sermon) {
+    final raw = _cache.getPreference<Object?>(queuePreferenceKey, null);
+    if (raw is! Map || raw['current'] != sermon.id) return null;
+    final items = raw['items'];
+    if (items is! List) return null;
+    try {
+      return [
+        for (final json in items)
+          if (json is Map) Sermon.fromJson(Map<String, dynamic>.from(json)),
+      ];
+    } catch (_) {
+      // A snapshot from an older model that no longer parses: no queue.
+      return null;
+    }
   }
 
   // ── Accessors ──────────────────────────────────────────────────────────────
@@ -375,13 +607,21 @@ class AudioPlayerService {
   Sermon? get currentSermon => _currentSermon;
 
   /// Current playback position, for handing the timeline to another engine.
-  Duration get position => _player.position;
+  Duration get position => _loadingTo ?? _player.position;
 
   /// The queue playback was launched from, or null when nothing is loaded.
   PlaybackQueue? get queue => _queue;
 
-  /// Emits on every queue move and replacement, including the clear to null.
+  /// Emits on every queue move, edit and replacement, including the clear to
+  /// null.
   Stream<PlaybackQueue?> get queueStream => _queueController.stream;
+
+  /// The ids the native player holds right now, in order: the window of the
+  /// queue it can advance through on its own.
+  @visibleForTesting
+  List<Object?> get nativeWindow => [
+    for (final source in _player.sequence) source.tag,
+  ];
 
   /// The load failure the member still needs to see, or null when the last
   /// load succeeded. Read this to seed a widget that mounts after the failure.
@@ -390,8 +630,24 @@ class AudioPlayerService {
   /// Emits on every failure transition, including the clear back to null.
   Stream<PlaybackFailure?> get failureStream => _failureController.stream;
 
+  /// Whether a dropped stream is being reloaded silently. Playback is still
+  /// on as far as the member is concerned: the OS controls show buffering.
+  bool get recovering => _recovering;
+
+  /// Emits on every [recovering] transition.
+  Stream<bool> get recoveringStream => _recoveringController.stream;
+
+  /// Whether a call, an alarm or another app's short sound has paused the
+  /// message and will hand it back; see [_onInterruption]. The OS keeps
+  /// reading the message as playing meanwhile.
+  bool get interrupted => _interrupted;
+
+  /// Emits [interrupted] whenever it changes.
+  Stream<bool> get interruptedStream => _interruptedController.stream;
+
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
-  Stream<Duration> get positionStream => _player.positionStream;
+  Stream<Duration> get positionStream =>
+      _player.positionStream.map((engine) => _loadingTo ?? engine);
   Stream<Duration?> get durationStream => _player.durationStream;
 
   /// Raw engine events, for mirroring playback onto the OS media controls.
@@ -407,6 +663,13 @@ class AudioPlayerService {
   /// The playback rate, persisted across launches.
   double get speed => _player.speed;
   Stream<double> get speedStream => _player.speedStream;
+
+  /// Whether a finished message rolls on to the next one in the queue.
+  /// Persisted; on by default.
+  bool get autoplay => _autoplay;
+
+  /// Emits [autoplay] whenever it changes.
+  Stream<bool> get autoplayStream => _autoplayController.stream;
 
   /// Whether the current message repeats when it ends.
   bool get repeatOne => _player.loopMode == LoopMode.one;
@@ -516,7 +779,13 @@ class AudioPlayerService {
     final queue = _queue;
     if (!_hasWindow || queue == null) return;
     final end = _windowStart + _player.audioSources.length;
-    if (queue.hasNext && queue.index + 1 >= end && end < queue.items.length) {
+    // With Autoplay off (or the sleep timer holding at the end) the next
+    // message is not lined up, so the engine stops at the end of this one.
+    // Next still reaches it with a fresh load.
+    if (_linesUpNext &&
+        queue.hasNext &&
+        queue.index + 1 >= end &&
+        end < queue.items.length) {
       await _player.addAudioSource(_child(queue.items[end]));
     }
     if (queue.hasPrevious && queue.index <= _windowStart && _windowStart > 0) {
@@ -526,6 +795,35 @@ class AudioPlayerService {
       await _whileShifting(
         () => _player.insertAudioSource(0, _child(queue.items[_windowStart])),
       );
+    }
+  }
+
+  /// Whether the native window is still a contiguous slice of [_queue] (it
+  /// may not be after a queue edit). Re-derives [_windowStart] when it is.
+  bool _windowMatchesQueue() {
+    final queue = _queue;
+    final sequence = _player.sequence;
+    if (queue == null || sequence.isEmpty) return false;
+    final start = queue.items.indexWhere((s) => s.id == sequence.first.tag);
+    if (start < 0 || start + sequence.length > queue.items.length) {
+      return false;
+    }
+    for (var i = 0; i < sequence.length; i++) {
+      if (queue.items[start + i].id != sequence[i].tag) return false;
+    }
+    _windowStart = start;
+    return true;
+  }
+
+  /// Brings the native window in line with [_queue] after an edit: grows it
+  /// when it is still a slice of the queue, else rebuilds the neighbours.
+  /// The message on air is never reloaded.
+  Future<void> _syncWindow() async {
+    if (!_hasWindow || _player.currentIndex == null) return;
+    if (_windowMatchesQueue()) {
+      await _extendWindow();
+    } else {
+      await _rebuildWindow();
     }
   }
 
@@ -587,11 +885,15 @@ class AudioPlayerService {
     bool report = true,
   }) async {
     final start = math.max(0, queue.index - 1);
-    final end = math.min(queue.items.length, queue.index + 2);
+    final end = math.min(
+      queue.items.length,
+      queue.index + (_linesUpNext ? 2 : 1),
+    );
     _hasWindow = true;
     _windowStart = start;
 
     _loadsInFlight++;
+    _loadingTo = initialPosition;
     final load = _player.setAudioSources(
       [for (var i = start; i < end; i++) _child(queue.items[i])],
       initialIndex: queue.index - start,
@@ -602,7 +904,11 @@ class AudioPlayerService {
     unawaited(load.catchError((Object _) => null));
     try {
       await load.timeout(_loadTimeout);
-      return token == _loadToken;
+      if (token != _loadToken) return false;
+      // The member edited the queue while this loaded: the window was cut
+      // from the queue as it was.
+      if (!identical(_queue, queue)) await _safely(_syncWindow());
+      return true;
     } catch (error) {
       if (token != _loadToken || error is PlayerInterruptedException) {
         return false;
@@ -621,6 +927,7 @@ class AudioPlayerService {
       return false;
     } finally {
       _loadsInFlight--;
+      if (_loadsInFlight == 0) _loadingTo = null;
     }
   }
 
@@ -702,6 +1009,7 @@ class AudioPlayerService {
     Duration? startAt,
     List<Sermon>? queue,
   }) async {
+    _setInterrupted(false);
     if (_isLive(sermon)) {
       if (queue != null) {
         final next = PlaybackQueue.from(sermon, queue);
@@ -731,6 +1039,7 @@ class AudioPlayerService {
     _currentSermon = sermon;
     _expectedIndex = null;
     _recoveredFrom = null;
+    _setRecovering(false);
     _setFailure(null);
     _emitQueue();
 
@@ -796,7 +1105,8 @@ class AudioPlayerService {
 
   /// Loads [sermon] paused at its saved resume position, without starting
   /// playback. Used on app launch to restore the minimised player where the
-  /// listener left off.
+  /// listener left off, with the queue it was playing in when that was
+  /// saved around [sermon].
   ///
   /// Yields to a real [play]: a restore that resolves after the member has
   /// tapped a message must not steal the player back, which is what used to
@@ -804,7 +1114,7 @@ class AudioPlayerService {
   Future<void> loadPaused(Sermon sermon) async {
     if (_currentSermon != null || !sermon.hasAudio) return;
     final token = ++_loadToken;
-    final queue = PlaybackQueue.from(sermon);
+    final queue = PlaybackQueue.from(sermon, _savedQueueAround(sermon));
     _currentSermon = sermon;
     _queue = queue;
     _emitQueue();
@@ -820,6 +1130,59 @@ class AudioPlayerService {
       _queue = null;
       _emitQueue();
     }
+  }
+
+  // ── Queue edits ────────────────────────────────────────────────────────────
+
+  /// Puts [sermon] straight after the message playing ("Play next").
+  ///
+  /// With nothing loaded, [sermon] is loaded paused instead, so the mini
+  /// player offers it. Returns false for a message with no audio recording,
+  /// which the audio queue cannot hold.
+  Future<bool> playNext(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.playNext(sermon));
+
+  /// Puts [sermon] at the end of the queue ("Add to queue"); see [playNext].
+  Future<bool> addToQueue(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.add(sermon));
+
+  Future<bool> _addToQueue(
+    Sermon sermon,
+    PlaybackQueue Function(PlaybackQueue queue) edit,
+  ) async {
+    if (!sermon.hasAudio) return false;
+    if (_queue == null) {
+      await loadPaused(sermon);
+      return _currentSermon?.id == sermon.id;
+    }
+    await _editQueue(edit);
+    return true;
+  }
+
+  /// Takes the entry at [index] (into [PlaybackQueue.items]) out of the
+  /// queue. The message playing cannot be removed.
+  Future<void> removeFromQueue(int index) =>
+      _editQueue((queue) => queue.removeAt(index));
+
+  /// Empties Up next: the message playing stays, and is the last.
+  Future<void> clearUpNext() => _editQueue((queue) => queue.clearUpNext());
+
+  /// Moves the queue entry at [from] to [to] (indexes into
+  /// [PlaybackQueue.items]).
+  Future<void> moveInQueue(int from, int to) =>
+      _editQueue((queue) => queue.move(from, to));
+
+  Future<void> _editQueue(
+    PlaybackQueue Function(PlaybackQueue queue) edit,
+  ) async {
+    final queue = _queue;
+    if (queue == null) return;
+    final edited = edit(queue);
+    if (identical(edited, queue)) return;
+    _queue = edited;
+    _emitQueue();
+    // Mid-load the load re-syncs the window itself once it lands.
+    if (_loadsInFlight == 0) await _safely(_syncWindow());
   }
 
   /// Moves to the next message in the queue. No-op at the end.
@@ -849,6 +1212,16 @@ class AudioPlayerService {
     }
   }
 
+  /// Moves to the queue entry at [index] (into [PlaybackQueue.items]), from
+  /// its resume point: a row tapped in the queue sheet. No-op for the
+  /// message already playing.
+  Future<void> skipToQueueItem(int index) async {
+    final queue = _queue;
+    if (queue == null || index == queue.index) return;
+    RangeError.checkValidIndex(index, queue.items, 'index');
+    await _moveTo(index);
+  }
+
   Future<void> _moveTo(int index) async {
     final queue = _queue!;
     final target = queue.items[index];
@@ -875,12 +1248,24 @@ class AudioPlayerService {
   }
 
   /// Pauses playback; position is saved via the [playerStateStream] listener.
-  Future<void> pause() => _player.pause();
+  ///
+  /// A silent recovery in progress is called off: its reload must not start
+  /// the message again behind the member's back. The point the stream
+  /// stopped at is saved, so Play reloads from there.
+  Future<void> pause() async {
+    _setInterrupted(false);
+    if (_recovering) {
+      _loadToken++;
+      _setRecovering(false);
+    }
+    await _player.pause();
+  }
 
   /// Resumes after a [pause], reloading first when there is nothing live to
   /// resume (a failed load, or a native player that was released). A message
   /// that played to the end starts over instead of sitting on its last frame.
   Future<void> resume() async {
+    _setInterrupted(false);
     final sermon = _currentSermon;
     if (sermon == null) return;
     if (_failure != null ||
@@ -903,6 +1288,8 @@ class AudioPlayerService {
     _loadToken++;
     _saveCurrentPosition();
     _recoveredFrom = null;
+    _setRecovering(false);
+    _setInterrupted(false);
     _setFailure(null);
     _hasWindow = false;
     try {
@@ -938,6 +1325,55 @@ class AudioPlayerService {
     return _player.setSpeed(speed);
   }
 
+  /// Turns Autoplay on or off and persists it. Off takes the next message
+  /// out of the native window at once, so the message playing is the last
+  /// the engine will play by itself; on lines it up again.
+  Future<void> setAutoplay(bool enabled) async {
+    _cache.cachePreference(autoplayPreferenceKey, enabled);
+    if (_autoplay == enabled) return;
+    _autoplay = enabled;
+    if (!_autoplayController.isClosed) _autoplayController.add(enabled);
+    await _lineUpChanged();
+  }
+
+  /// Set by the sleep timer's "End of this message": the engine stops at the
+  /// end of the message playing whatever Autoplay says. Not persisted.
+  bool _stopAtEnd = false;
+
+  /// Whether the next message is lined up in the native window, so the
+  /// engine rolls on to it by itself.
+  bool get _linesUpNext => _autoplay && !_stopAtEnd;
+
+  /// Makes the engine stop at the end of the message playing ([hold]), or
+  /// lets it roll on again as Autoplay says. For the sleep timer.
+  Future<void> stopAtEndOfMessage(bool hold) async {
+    if (_stopAtEnd == hold) return;
+    _stopAtEnd = hold;
+    await _lineUpChanged();
+  }
+
+  /// Lines the next message up, or takes it out of the native window, after
+  /// [_linesUpNext] changed. The message on air is never touched.
+  Future<void> _lineUpChanged() async {
+    if (_loadsInFlight > 0 || !_hasWindow) return;
+    final nativeIndex = _player.currentIndex;
+    if (nativeIndex == null) return;
+    if (_linesUpNext) {
+      await _safely(_syncWindow());
+      return;
+    }
+    final length = _player.audioSources.length;
+    if (nativeIndex + 1 < length) {
+      await _safely(_player.removeAudioSourceRange(nativeIndex + 1, length));
+    }
+  }
+
+  /// The playback volume, 0 to 1. Only the sleep timer's fade changes it.
+  double get volume => _player.volume;
+
+  Future<void> setVolume(double volume) =>
+      _safely(_player.setVolume(volume.clamp(0.0, 1.0)));
+
   /// Repeats the current message when it ends (lock screen included).
   Future<void> setRepeatOne(bool enabled) =>
       _player.setLoopMode(enabled ? LoopMode.one : LoopMode.off);
@@ -951,6 +1387,10 @@ class AudioPlayerService {
     for (final sub in _subscriptions) {
       await sub.cancel();
     }
+    _networkLock.hold(false);
+    await _recoveringController.close();
+    await _interruptedController.close();
+    await _autoplayController.close();
     await _failureController.close();
     await _queueController.close();
     await _player.dispose();

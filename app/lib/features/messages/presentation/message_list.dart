@@ -103,6 +103,62 @@ List<Sermon> newestFirst(Iterable<Sermon> sermons) => sermons.toList()
 List<Sermon> seriesParts(Iterable<Sermon> sermons, String series) =>
     newestFirst(sermons.where((s) => s.series == series)).reversed.toList();
 
+/// What a collection page lists: one series, one speaker or one theme.
+enum MessageCollectionKind { series, speaker, topic }
+
+/// One series, speaker or theme, as a route: `/messages/collection?series=…`
+/// (or `speaker=` / `topic=`). The player's Explore links open it inside the
+/// Messages tab, so Back lands on Messages.
+typedef MessageCollection = ({MessageCollectionKind kind, String name});
+
+/// The Messages-tab location that lists [collection].
+String messageCollectionLocation(MessageCollection collection) => Uri(
+  path: '/messages/collection',
+  queryParameters: {collection.kind.name: collection.name},
+).toString();
+
+/// The collection a `/messages/collection` route's [query] names; null when
+/// it names none.
+MessageCollection? messageCollectionFrom(Map<String, String> query) {
+  for (final kind in MessageCollectionKind.values) {
+    final name = query[kind.name]?.trim() ?? '';
+    if (name.isNotEmpty) return (kind: kind, name: name);
+  }
+  return null;
+}
+
+/// The messages in [collection], in the order its page shows them: a series
+/// part 1 first, a speaker or theme newest first.
+List<Sermon> collectionMessages(
+  Iterable<Sermon> sermons,
+  MessageCollection collection,
+) => switch (collection.kind) {
+  MessageCollectionKind.series => seriesParts(sermons, collection.name),
+  MessageCollectionKind.speaker => newestFirst(
+    sermons.where((s) => s.speaker.trim() == collection.name),
+  ),
+  MessageCollectionKind.topic => newestFirst(
+    sermons.where((s) => sermonTopic(s) == collection.name),
+  ),
+};
+
+/// The page of one series, speaker or theme: the same list Messages' Series
+/// and Themes tabs open.
+class MessageCollectionScreen extends ConsumerWidget {
+  const MessageCollectionScreen({super.key, required this.collection});
+
+  final MessageCollection collection;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sermons = ref.watch(sermonsProvider).valueOrNull ?? const <Sermon>[];
+    return MessageListScreen(
+      title: collection.name,
+      sermons: collectionMessages(sermons, collection),
+    );
+  }
+}
+
 /// One message as a row of a list: tapping plays it with [queue] next; a
 /// long press (or the screen-reader action) offers add to a collection and
 /// notes.
@@ -153,10 +209,49 @@ class MessageRow extends ConsumerWidget {
           sermonId: sermon.id,
           sermonTitle: sermon.title,
           onOpenNotes: () => SermonNotesSheet.show(context, sermon),
+          // The queue is the audio engine's: a video-only message has no
+          // place in it.
+          onPlayNext: sermon.hasAudio
+              ? () => unawaited(_queue(context, ref, next: true))
+              : null,
+          onAddToQueue: sermon.hasAudio
+              ? () => unawaited(_queue(context, ref, next: false))
+              : null,
         ),
       ),
-      moreLabel: 'Add to a collection',
+      moreLabel: sermon.hasAudio
+          ? 'Queue or add to a collection'
+          : 'Add to a collection',
     );
+  }
+
+  /// Play next ([next]) or Add to queue, then says what happened. With
+  /// nothing playing the message is made ready in the mini player instead.
+  Future<void> _queue(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool next,
+  }) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final audio = ref.read(audioPlayerServiceProvider);
+    final wasEmpty = audio.queue == null;
+    final added = next
+        ? await audio.playNext(sermon)
+        : await audio.addToQueue(sermon);
+    if (!added) return;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            wasEmpty
+                ? 'Ready to play in the player'
+                : next
+                ? 'Playing next'
+                : 'Added to the queue',
+          ),
+        ),
+      );
   }
 }
 

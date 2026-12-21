@@ -76,6 +76,18 @@ class FakeAudioPlayerService implements AudioPlayerService {
   Stream<PlaybackFailure?> get failureStream => const Stream.empty();
 
   @override
+  bool get recovering => false;
+
+  @override
+  Stream<bool> get recoveringStream => const Stream.empty();
+
+  @override
+  bool get interrupted => false;
+
+  @override
+  Stream<bool> get interruptedStream => const Stream.empty();
+
+  @override
   Stream<PlayerState> get playerStateStream => playerStates.stream;
 
   @override
@@ -109,7 +121,10 @@ class FakeAudioPlayerService implements AudioPlayerService {
   bool get repeatOne => _repeatOne;
 
   @override
-  Stream<bool> get repeatOneStream => const Stream.empty();
+  Stream<bool> get repeatOneStream => _repeatController.stream;
+
+  final StreamController<bool> _repeatController =
+      StreamController<bool>.broadcast();
 
   void _setQueue(PlaybackQueue? queue) {
     _queue = queue;
@@ -138,12 +153,103 @@ class FakeAudioPlayerService implements AudioPlayerService {
   @override
   Future<void> loadPaused(Sermon sermon) async {}
 
+  Future<bool> _addToQueue(
+    Sermon sermon,
+    PlaybackQueue Function(PlaybackQueue queue) edit,
+  ) async {
+    if (!sermon.hasAudio) return false;
+    final queue = _queue;
+    if (queue == null) {
+      current = sermon;
+      _setQueue(PlaybackQueue.from(sermon));
+    } else {
+      _setQueue(edit(queue));
+    }
+    return true;
+  }
+
+  /// The sleep timer's hold at the end of the message, and its fade.
+  bool stoppingAtEnd = false;
+  double _volume = 1.0;
+
+  @override
+  Future<void> stopAtEndOfMessage(bool hold) async => stoppingAtEnd = hold;
+
+  @override
+  double get volume => _volume;
+
+  @override
+  Future<void> setVolume(double volume) async => _volume = volume;
+
+  bool _autoplay = true;
+  final List<bool> autoplayCalls = [];
+
+  @override
+  bool get autoplay => _autoplay;
+
+  final StreamController<bool> _autoplayController =
+      StreamController<bool>.broadcast();
+
+  @override
+  Stream<bool> get autoplayStream => _autoplayController.stream;
+
+  @override
+  Future<void> setAutoplay(bool enabled) async {
+    autoplayCalls.add(enabled);
+    _autoplay = enabled;
+    _autoplayController.add(enabled);
+  }
+
+  @override
+  List<Object?> get nativeWindow => [
+    for (final s in _queue?.items ?? const <Sermon>[]) s.id,
+  ];
+
+  @override
+  Future<bool> playNext(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.playNext(sermon));
+
+  @override
+  Future<bool> addToQueue(Sermon sermon) =>
+      _addToQueue(sermon, (queue) => queue.add(sermon));
+
+  @override
+  Future<void> removeFromQueue(int index) async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.removeAt(index));
+  }
+
+  @override
+  Future<void> clearUpNext() async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.clearUpNext());
+  }
+
+  @override
+  Future<void> moveInQueue(int from, int to) async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.move(from, to));
+  }
+
   @override
   Future<void> skipToNext() async {
     nextCalls++;
     final queue = _queue;
     if (queue == null || !queue.hasNext) return;
     _setQueue(queue.moveTo(queue.index + 1));
+    current = _queue!.current;
+    positionValue = Duration.zero;
+  }
+
+  /// Every [skipToQueueItem] request, in order.
+  final List<int> queueItemSkips = [];
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    queueItemSkips.add(index);
+    final queue = _queue;
+    if (queue == null || index == queue.index) return;
+    _setQueue(queue.moveTo(index));
     current = _queue!.current;
     positionValue = Duration.zero;
   }
@@ -203,6 +309,7 @@ class FakeAudioPlayerService implements AudioPlayerService {
   @override
   Future<void> setRepeatOne(bool enabled) async {
     _repeatOne = enabled;
+    _repeatController.add(enabled);
   }
 
   @override

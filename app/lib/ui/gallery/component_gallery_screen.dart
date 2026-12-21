@@ -43,6 +43,7 @@ const Map<String, String> galleryIcons = {
   'copy': KIcons.copy,
   'credit-card': KIcons.card,
   'download': KIcons.download,
+  'ellipsis': KIcons.ellipsis,
   'files': KIcons.pages,
   'flame': KIcons.flame,
   'gem': KIcons.gem,

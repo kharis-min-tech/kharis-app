@@ -123,6 +123,8 @@ class KharisAudioHandler extends BaseAudioHandler
       service.playerStateStream.listen(refresh, onError: _ignore),
       service.queueStream.listen(refresh),
       service.failureStream.listen(refresh),
+      service.recoveringStream.listen(refresh),
+      service.interruptedStream.listen(refresh),
       service.durationStream.listen(refresh, onError: _ignore),
       service.speedStream.listen(refresh, onError: _ignore),
     ]);
@@ -198,13 +200,28 @@ class KharisAudioHandler extends BaseAudioHandler
     final hasNext = playbackQueue?.hasNext ?? false;
     final failed = service.failure != null;
     final engine = service.processingState;
+    // Playback that will come back by itself: a dropped stream the service
+    // is reloading silently, (Android) ExoPlayer just idled on an error
+    // while just_audio still says playing and the service has yet to react,
+    // or a call / another app's short sound holding the message
+    // ([AudioPlayerService.interrupted]). All read as buffering, never
+    // paused: audio_service demotes the foreground service and drops its
+    // wake lock on a paused edge, and Android 12+ refuses to promote it
+    // again from the background, so playback then died with the screen
+    // locked.
+    final reconnecting =
+        !failed &&
+        (service.recovering ||
+            service.interrupted ||
+            (service.playing && engine == ProcessingState.idle));
     // As the in-app button: a failed, finished or released engine offers
     // Play, whatever just_audio's playing flag says.
     final playing =
-        service.playing &&
-        !failed &&
-        engine != ProcessingState.completed &&
-        engine != ProcessingState.idle;
+        reconnecting ||
+        (service.playing &&
+            !failed &&
+            engine != ProcessingState.completed &&
+            engine != ProcessingState.idle);
     final first = hasPrevious ? 1 : 0;
     return PlaybackState(
       controls: [
@@ -221,7 +238,9 @@ class KharisAudioHandler extends BaseAudioHandler
         MediaAction.stop,
       },
       androidCompactActionIndices: [first, first + 1, first + 2],
-      processingState: _processingOf(engine, failed: failed),
+      processingState: reconnecting
+          ? AudioProcessingState.buffering
+          : _processingOf(engine, failed: failed),
       playing: playing,
       updatePosition: service.position,
       bufferedPosition: service.bufferedPosition,

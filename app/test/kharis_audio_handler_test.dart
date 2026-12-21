@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
@@ -208,6 +211,9 @@ void main() {
   });
 
   test('a failed retry shows the message paused, with Play', () async {
+    final defaultBackoff = AudioPlayerService.recoveryBackoff;
+    AudioPlayerService.recoveryBackoff = const [Duration.zero];
+    addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
     await service.play(library[1], queue: library);
     await settle();
     await native().seek(SeekRequest(position: const Duration(minutes: 3)));
@@ -229,6 +235,121 @@ void main() {
       reason: 'idle would take the notification down',
     );
     expect(controls(), contains(MediaAction.play));
+  });
+
+  test('a dropped stream that reloads silently never reads as paused to the '
+      'OS (Android would demote the foreground service, then refuse to '
+      'promote it again from the lock screen)', () async {
+    await service.play(library[1], queue: library);
+    await settle();
+    await native().seek(SeekRequest(position: const Duration(minutes: 3)));
+    await settle();
+    expect(state().playing, isTrue);
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    // Android's fatal error: ExoPlayer idles; the service reloads silently.
+    native().failStream(idle: true);
+    await settle();
+    await settle();
+    await sub.cancel();
+
+    expect(service.failure, isNull, reason: 'the reload succeeded');
+    expect(native().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.ready);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service and drops its wake '
+          'lock on every playing -> paused edge; promoting it again from the '
+          'background throws ForegroundServiceStartNotAllowedException on '
+          'Android 12+',
+    );
+  });
+
+  test('a call or a message chime holds the message: the OS sees it '
+      'buffering, never paused, and playing again afterwards', () async {
+    final interruptions = StreamController<AudioInterruptionEvent>.broadcast();
+    addTearDown(interruptions.close);
+    handler.detach(service);
+    await service.dispose();
+    service = AudioPlayerService(
+      FakeCacheService(),
+      interruptions: interruptions.stream,
+      becomingNoisy: const Stream<void>.empty(),
+    );
+    handler.attach(service);
+    await settle();
+    await service.play(library[1], queue: library);
+    await settle();
+    expect(state().playing, isTrue);
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    interruptions.add(
+      AudioInterruptionEvent(true, AudioInterruptionType.pause),
+    );
+    await settle();
+
+    expect(native().playing, isFalse, reason: 'the sound really stops');
+    expect(state().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.buffering);
+
+    interruptions.add(
+      AudioInterruptionEvent(false, AudioInterruptionType.pause),
+    );
+    await settle();
+    await sub.cancel();
+
+    expect(native().playing, isTrue);
+    expect(state().playing, isTrue);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service on every playing -> '
+          'paused edge and Android 12+ refuses to start it again from the '
+          'background; the app then played on unprotected until Android '
+          'froze it (tester report)',
+    );
+  });
+
+  test('between reload attempts the OS still sees the message playing '
+      '(buffering), not paused', () async {
+    final defaultBackoff = AudioPlayerService.recoveryBackoff;
+    AudioPlayerService.recoveryBackoff = const [
+      Duration.zero,
+      Duration(milliseconds: 40),
+    ];
+    addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+    await service.play(library[1], queue: library);
+    await settle();
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    platform.failNextLoad = true;
+    native().failStream(idle: true);
+    await settle();
+    await settle();
+
+    expect(service.recovering, isTrue, reason: 'first reload failed');
+    expect(state().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.buffering);
+
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await sub.cancel();
+    expect(service.recovering, isFalse);
+    expect(state().playing, isTrue);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service and drops its wake '
+          'lock on every playing -> paused edge; promoting it again from the '
+          'background throws ForegroundServiceStartNotAllowedException on '
+          'Android 12+',
+    );
   });
 
   test(

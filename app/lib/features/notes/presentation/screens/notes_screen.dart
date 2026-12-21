@@ -114,8 +114,10 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
   /// A message's notepad.
   void _open(NotebookEntry entry) {
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
+      // Rises like the other full-screen overlays, but only Close (or Save)
+      // shuts it: a stray swipe must not throw away typing.
+      KRisingRoute(
+        dismissible: false,
         builder: (_) => NotepadScreen(
           messageKey: entry.messageKey!,
           notes: entry.notes,

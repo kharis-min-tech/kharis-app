@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart';
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_video_surface.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/cache_provider.dart';
@@ -59,7 +60,6 @@ Widget _harness(
 }
 
 void main() {
-
   setUp(() => MediaPlayerScreen.debugDisableVideoEngine = true);
   tearDown(() => MediaPlayerScreen.debugDisableVideoEngine = false);
 
@@ -77,7 +77,7 @@ void main() {
       expect(service.playCalls, isEmpty);
       expect(find.byType(MediaPlayerScreen), findsOneWidget);
       // Video mode chrome, not the old "video only" failure prompt.
-      expect(find.text('Video'), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsOneWidget);
       expect(find.textContaining('video only'), findsNothing);
     },
   );
@@ -98,9 +98,7 @@ void main() {
     },
   );
 
-  testWidgets('audio-only sermon opens with the Video chip disabled', (
-    tester,
-  ) async {
+  testWidgets('audio-only sermon opens with no Watch option', (tester) async {
     final service = FakeAudioPlayerService();
     final sermon = _sermon(audioUrl: 'https://a/x.mp3');
     await tester.pumpWidget(_harness(service, sermon));
@@ -109,10 +107,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MediaPlayerScreen), findsOneWidget);
-    expect(
-      find.byTooltip('No video recording for this message'),
-      findsOneWidget,
-    );
+    expect(find.text('Watch'), findsNothing);
   });
 
   testWidgets(

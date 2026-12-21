@@ -2,15 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:kharis_app/core/utils/playback_timestamp.dart';
+import 'package:kharis_app/core/utils/share_sermon.dart';
+import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart'
     show NoteTimelineBinding;
 import 'package:kharis_app/features/player/domain/transcript.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
+import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/shared/providers/transcript_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 import 'package:kharis_app/ui/components/k_layout.dart' show kClear;
@@ -26,9 +31,18 @@ import 'package:kharis_app/ui/components/k_layout.dart' show kClear;
 /// Text is fetched lazily by [transcriptProvider] the moment this sheet
 /// opens, not any earlier — see that provider for why.
 class TranscriptSheet extends ConsumerWidget {
-  const TranscriptSheet({super.key, required this.sermon, this.timeline});
+  const TranscriptSheet({
+    super.key,
+    required this.sermon,
+    this.timeline,
+    this.page = false,
+  });
 
   final Sermon sermon;
+
+  /// Shown as a page of its own (over the player) rather than in a sheet:
+  /// the reader fills what it is given, with no close row.
+  final bool page;
 
   /// The engine that owns playback where this sheet was opened (the video
   /// mode of the unified player), its clock already mapped onto the audio
@@ -52,6 +66,7 @@ class TranscriptSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (page) return _body(context, ref);
     return Padding(
       // Lift the sheet over the keyboard while the member searches.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -279,6 +294,82 @@ class _TranscriptReaderState extends ConsumerState<_TranscriptReader> {
             _sameMessage(playing, widget.sermon));
   }
 
+  /// Note at, Copy and Share for one line of the transcript.
+  ///
+  /// Note at saves the line as a note at its moment; the notepad folds it in
+  /// as a `[m:ss] line` the next time it opens (see composeNotepad).
+  Future<void> _lineOptions(TranscriptSegment segment) async {
+    final start = segment.start;
+    final text = segment.text.trim();
+    final stamp = start == null ? null : formatPlaybackTimestamp(start);
+    final k = context.k;
+    final choice = await showKBottomSheet<_LineOption>(
+      context: context,
+      title: stamp ?? 'This line',
+      builder: (sheetContext) {
+        void pick(_LineOption option) => Navigator.of(sheetContext).pop(option);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (start != null)
+              KListRow(
+                key: const Key('transcript-line-note'),
+                title: 'Note at $stamp',
+                leading: KIcon(KIcons.note, color: k.muted),
+                onTap: () => pick(_LineOption.note),
+              ),
+            KListRow(
+              key: const Key('transcript-line-copy'),
+              title: 'Copy',
+              leading: KIcon(KIcons.copy, color: k.muted),
+              onTap: () => pick(_LineOption.copy),
+            ),
+            KListRow(
+              key: const Key('transcript-line-share'),
+              title: 'Share',
+              leading: KIcon(KIcons.share, color: k.muted),
+              onTap: () => pick(_LineOption.share),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || choice == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    void say(String message) => messenger?.showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+    switch (choice) {
+      case _LineOption.note:
+        final repo = ref.read(notesRepositoryProvider);
+        final now = DateTime.now();
+        await repo.upsert(
+          Note(
+            id: repo.newId(),
+            sermonId: NoteTimelineKey.of(widget.sermon).canonical,
+            sermonTitle: widget.sermon.title,
+            body: text,
+            positionMs: start!.inMilliseconds,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        say('Added to your notes at $stamp');
+      case _LineOption.copy:
+        await Clipboard.setData(ClipboardData(text: text));
+        say('Copied');
+      case _LineOption.share:
+        await SharePlus.instance.share(
+          ShareParams(
+            text:
+                '\u201c$text\u201d\n\n'
+                '${sermonShareText(widget.sermon, position: start)}',
+          ),
+        );
+    }
+  }
+
   Future<void> _seekTo(int index) async {
     final start = _transcript.segments[index].start;
     if (start == null) return;
@@ -475,6 +566,7 @@ class _TranscriptReaderState extends ConsumerState<_TranscriptReader> {
               onTap: canSeek && segments[i].start != null
                   ? () => unawaited(_seekTo(i))
                   : null,
+              onLongPress: () => unawaited(_lineOptions(segments[i])),
             ),
           ),
       ],
@@ -483,6 +575,8 @@ class _TranscriptReaderState extends ConsumerState<_TranscriptReader> {
 }
 
 // ── Pieces ────────────────────────────────────────────────────────────────────
+
+enum _LineOption { note, copy, share }
 
 /// One timed stretch of text: its timestamp in a narrow gutter, the words
 /// beside it. The spoken stretch sits on a flat surface2 plate in a heavier
@@ -496,6 +590,7 @@ class _SegmentTile extends StatelessWidget {
     required this.hits,
     required this.activeHit,
     required this.onTap,
+    this.onLongPress,
   });
 
   final TranscriptSegment segment;
@@ -504,6 +599,10 @@ class _SegmentTile extends StatelessWidget {
   final List<TranscriptMatch> hits;
   final TranscriptMatch? activeHit;
   final VoidCallback? onTap;
+
+  /// Offers Note at, Copy and Share for this line (also a screen-reader
+  /// action).
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -520,11 +619,18 @@ class _SegmentTile extends StatelessWidget {
         // Only the spoken stretch carries a selected state; the rest stay
         // plain text rather than reading out as "not selected".
         selected: isCurrent ? true : null,
+        customSemanticsActions: onLongPress == null
+            ? null
+            : {
+                const CustomSemanticsAction(label: 'Line options'):
+                    onLongPress!,
+              },
         child: Material(
           color: isCurrent ? k.surface2 : kClear(k.surface2),
           borderRadius: radius,
           child: InkWell(
             onTap: onTap,
+            onLongPress: onLongPress,
             borderRadius: radius,
             child: Padding(
               padding: const EdgeInsets.symmetric(

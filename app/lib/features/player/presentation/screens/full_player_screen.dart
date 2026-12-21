@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:kharis_app/features/player/presentation/widgets/player_grab_handle.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_top_bar.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
@@ -67,7 +67,7 @@ class _NothingPlaying extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            PlayerGrabHandle(onClose: close),
+            PlayerTopBar(onClose: close),
             Expanded(
               child: Center(
                 child: KEmptyState(

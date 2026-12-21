@@ -15,8 +15,8 @@ import '../../features/giving/presentation/screens/giving_screen.dart';
 import '../../features/home/presentation/screens/branch_screen.dart';
 import '../../features/home/presentation/screens/dashboard_shell.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/messages/presentation/message_list.dart';
 import '../../features/messages/presentation/screens/messages_screen.dart';
-import '../../features/messages/presentation/screens/downloads_screen.dart';
 import '../../features/messages/presentation/screens/listening_history_screen.dart';
 import '../../features/messages/presentation/screens/message_search_screen.dart';
 import '../../features/onboarding/presentation/screens/branch_selection_screen.dart';
@@ -36,6 +36,7 @@ import '../../features/settings/presentation/screens/edit_profile_screen.dart';
 import '../../features/settings/presentation/screens/notifications_settings_screen.dart';
 import '../../features/shared_links/presentation/shared_link_screens.dart';
 import '../../shared/providers/auth_provider.dart';
+import '../../ui/components/k_rising_route.dart';
 import '../../ui/gallery/component_gallery_screen.dart';
 
 /// Central router as a Riverpod provider so [RouterNotifier] can drive
@@ -118,6 +119,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       filtering: state.uri.queryParameters['filters'] == '1',
                     ),
                   ),
+                  // One series, speaker or theme (the player's Explore
+                  // links). An unknown query falls back to Messages.
+                  GoRoute(
+                    path: 'collection',
+                    redirect: (context, state) =>
+                        messageCollectionFrom(state.uri.queryParameters) ==
+                            null
+                        ? '/messages'
+                        : null,
+                    builder: (context, state) => MessageCollectionScreen(
+                      collection: messageCollectionFrom(
+                        state.uri.queryParameters,
+                      )!,
+                    ),
+                  ),
                   sharedMessageRoute,
                 ],
               ),
@@ -153,14 +169,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // ── /giving is Give's old tab path, kept for saved links ─────────────
       GoRoute(path: '/giving', redirect: (context, state) => '/give'),
 
-      // ── Listening history and downloads (pushed) ──────────────────────────
+      // ── Listening history (pushed) ────────────────────────────────────────
       _navPage('/history', (state) => const ListeningHistoryScreen()),
-      _navPage('/downloads', (state) => const DownloadsScreen()),
+
+      // ── Downloads: Messages' Downloads tab, the one Downloads place ──────
+      GoRoute(
+        path: '/downloads',
+        redirect: (context, state) {
+          ref.read(messagesTabRequestProvider.notifier).state =
+              MessagesTab.downloads;
+          return '/messages';
+        },
+      ),
 
       // ── Full player (a full-screen sheet over the shell, no nav) ──────────
+      // Rises from the mini player and drags down to close.
       GoRoute(
         path: '/player',
-        builder: (context, state) => const FullPlayerScreen(),
+        pageBuilder: (context, state) => KRisingPage<void>(
+          key: state.pageKey,
+          child: const FullPlayerScreen(),
+        ),
       ),
 
       // ── /reading and /highlights land in the Bible tab ────────────────────

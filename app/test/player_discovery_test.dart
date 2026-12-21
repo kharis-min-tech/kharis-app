@@ -293,8 +293,8 @@ void main() {
     });
 
     group('Explore', () {
-      testWidgets('a series tile closes the player and opens Messages '
-          'filtered to that series alone', (tester) async {
+      testWidgets('a series tile closes the player and opens that '
+          "series' page in Messages", (tester) async {
         final current = _s('1', series: 'Grace');
         await audio.play(current, queue: [current]);
         final router = GoRouter(
@@ -304,6 +304,14 @@ void main() {
             GoRoute(
               path: '/messages',
               builder: (_, _) => const Text('messages page'),
+              routes: [
+                GoRoute(
+                  path: 'collection',
+                  builder: (_, state) => Text(
+                    'collection ${state.uri.queryParameters}',
+                  ),
+                ),
+              ],
             ),
           ],
         );
@@ -330,7 +338,7 @@ void main() {
         final container = ProviderScope.containerOf(
           tester.element(find.text('home')),
         );
-        // An earlier filter must not stack with the tile's.
+        // An earlier Messages filter must not narrow the series' page.
         container.read(selectedSpeakerProvider.notifier).state = 'Someone';
         unawaited(
           Navigator.of(tester.element(find.text('home'))).push(
@@ -350,16 +358,18 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(MediaPlayerScreen), findsNothing);
-        expect(find.text('messages page'), findsOneWidget);
-        expect(container.read(selectedSeriesProvider), 'Grace');
-        expect(container.read(selectedSpeakerProvider), isNull);
+        expect(find.text('collection {series: Grace}'), findsOneWidget);
+        expect(
+          router.routerDelegate.currentConfiguration.uri.toString(),
+          '/messages/collection?series=Grace',
+        );
       });
 
       // A message filed under a topic but no series: the label above the
       // artwork and the one under the title both open that topic's list.
       for (final where in ['header', 'line under the title']) {
         testWidgets('tapping "Purpose & Mission" in the $where closes the '
-            'player and opens Messages on that topic alone', (tester) async {
+            "player and opens that theme's page in Messages", (tester) async {
           const current = Sermon(
             id: 'pm',
             title: 'Dealing With Adversaries Of Destiny',
@@ -375,6 +385,14 @@ void main() {
               GoRoute(
                 path: '/messages',
                 builder: (_, _) => const Text('messages page'),
+                routes: [
+                  GoRoute(
+                    path: 'collection',
+                    builder: (_, state) => Text(
+                      'collection ${state.uri.queryParameters}',
+                    ),
+                  ),
+                ],
               ),
             ],
           );
@@ -430,14 +448,11 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byType(MediaPlayerScreen), findsNothing);
-          expect(find.text('messages page'), findsOneWidget);
-          expect(
-            container.read(selectedCategoryProvider),
-            sermonTopic(current),
-          );
           expect(sermonTopic(current), 'Purpose & Mission');
-          expect(container.read(selectedSpeakerProvider), isNull);
-          expect(container.read(selectedSeriesProvider), isNull);
+          expect(
+            find.text('collection {topic: Purpose & Mission}'),
+            findsOneWidget,
+          );
         });
       }
     });

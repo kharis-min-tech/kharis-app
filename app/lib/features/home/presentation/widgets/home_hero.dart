@@ -153,7 +153,7 @@ class _Message extends ConsumerWidget {
       case Downloading():
         repository.cancel(sermon.id);
       case Downloaded():
-        unawaited(context.push('/downloads'));
+        context.go('/downloads');
       case NotDownloaded() || DownloadFailed():
         final messenger = ScaffoldMessenger.maybeOf(context);
         unawaited(

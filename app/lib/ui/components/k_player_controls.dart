@@ -129,8 +129,8 @@ class _Segment extends StatelessWidget {
   }
 }
 
-/// The round primary play or pause button of the full player: 56 across, a
-/// spinner while the engine loads. The button stays live while loading, so a
+/// The round primary play or pause button of the full player: [size] across
+/// (56 unless set), a spinner while the engine loads. The button stays live while loading, so a
 /// stalled stream can still be paused.
 class KPlayButton extends StatelessWidget {
   const KPlayButton({
@@ -141,9 +141,13 @@ class KPlayButton extends StatelessWidget {
     this.playLabel = 'Play',
     this.pauseLabel = 'Pause',
     this.loadingLabel = 'Loading',
+    this.size = KSize.cta,
   });
 
   final bool playing;
+
+  /// Its diameter. The glyph grows with it.
+  final double size;
   final bool loading;
 
   /// Null disables the button.
@@ -155,6 +159,7 @@ class KPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
+    final glyph = KSize.navIcon * size / KSize.cta;
 
     return Semantics(
       button: true,
@@ -173,11 +178,11 @@ class KPlayButton extends StatelessWidget {
             onTap: onPressed,
             customBorder: const CircleBorder(),
             child: SizedBox.square(
-              dimension: KSize.cta,
+              dimension: size,
               child: Center(
                 child: loading
                     ? SizedBox.square(
-                        dimension: KSize.navIcon,
+                        dimension: glyph,
                         child: CircularProgressIndicator(
                           strokeWidth: KSize.tabUnderline,
                           color: k.onPrimary,
@@ -185,7 +190,7 @@ class KPlayButton extends StatelessWidget {
                       )
                     : KIcon(
                         playing ? KIcons.pause : KIcons.play,
-                        size: KSize.navIcon,
+                        size: glyph,
                         color: k.onPrimary,
                       ),
               ),
@@ -199,14 +204,18 @@ class KPlayButton extends StatelessWidget {
 
 /// A transport button that shows a short text instead of an icon, such as
 /// "−15" and "+30" for the time skips (the icon set has no glyph for them).
-/// At least 44 square.
+/// At least [size] square (44 unless set).
 class KTransportTextButton extends StatelessWidget {
   const KTransportTextButton({
     super.key,
     required this.text,
     required this.label,
     required this.onPressed,
+    this.size = KSize.touchMin,
   });
+
+  /// Its smallest width and height.
+  final double size;
 
   /// What the button shows.
   final String text;
@@ -238,10 +247,7 @@ class KTransportTextButton extends StatelessWidget {
           child: InkWell(
             onTap: onPressed,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: KSize.touchMin,
-                minHeight: KSize.touchMin,
-              ),
+              constraints: BoxConstraints(minWidth: size, minHeight: size),
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,

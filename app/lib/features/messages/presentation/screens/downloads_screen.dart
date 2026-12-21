@@ -95,34 +95,6 @@ class DownloadsList extends ConsumerWidget {
   }
 }
 
-/// `/downloads`: every saved message.
-class DownloadsScreen extends StatelessWidget {
-  const DownloadsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            const SliverToBoxAdapter(child: KScreenHeader(title: 'Downloads')),
-            const SliverToBoxAdapter(child: SizedBox(height: KSpace.lg)),
-            const DownloadsList(),
-            SliverPadding(
-              padding: EdgeInsets.only(
-                bottom:
-                    KSize.contentBottomPad +
-                    MediaQuery.paddingOf(context).bottom,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// The top of Downloads, on ink: how many messages are ready offline, the
 /// space they take, and a bar split into one piece per message.
 class _StorageHero extends StatelessWidget {

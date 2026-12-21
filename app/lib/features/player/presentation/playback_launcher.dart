@@ -9,6 +9,7 @@ import 'package:kharis_app/features/player/presentation/screens/media_player_scr
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
+import 'package:kharis_app/ui/components/k_rising_route.dart';
 
 export 'package:kharis_app/features/player/presentation/media_mode.dart';
 
@@ -79,7 +80,8 @@ void _pushPlayer(
   MediaMode mode,
   List<Sermon> queue,
 ) {
-  final route = MaterialPageRoute<void>(
+  // Rises over where the member was, and drags down to close.
+  final route = KRisingRoute<void>(
     builder: (_) => MediaPlayerScreen(sermon: sermon, mode: mode, queue: queue),
   );
   _playerRoute = route;
