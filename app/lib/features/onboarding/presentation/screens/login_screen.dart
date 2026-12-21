@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
+import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
+import 'package:kharis_app/features/onboarding/data/onboarding_provider.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
+import 'package:kharis_app/shared/widgets/dialog.dart';
+import 'package:kharis_app/shared/widgets/notification_message.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -33,34 +37,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _signIn() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-    try {
-      await ref
-          .read(authRepositoryProvider)
-          .login(_emailController.text.trim(), _passwordController.text);
-      if (!mounted) return;
-      // Opened from More (or Edit profile): return there. From the splash
-      // there is nothing beneath, so enter the app.
-      final navigator = Navigator.of(context);
-      if (navigator.canPop()) {
-        navigator.pop();
-      } else {
-        context.go('/home');
-      }
-    } on InvalidCredentialsException catch (e) {
-      if (mounted) setState(() => _errorMessage = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _errorMessage = 'Something went wrong. Please try again.',
+    ref
+        .read(onboardingProvider.notifier)
+        .login(
+          email: _emailController.text.trim(),
+          password: _passwordController.text.trim(),
         );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
   }
 
   Future<void> _continueAsGuest() async {
@@ -110,6 +92,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
+    ref.listen(onboardingProvider, (previous, next) {
+      // Loading
+      if (next.isLoading) {
+        DialogUtil.showLoadingDialog(context);
+      }
+      // Error
+      else if (next.hasError) {
+        DialogUtil.dismissLoadingDialog(context);
+        NotificationMessage.showError(context, message: next.error.toString());
+      }
+      // Success
+      else if (previous?.isLoading == true && next.hasValue) {
+        DialogUtil.dismissLoadingDialog(context);
+        ref.watch(authApiServiceProvider).addDeviceToken();
+        context.go('/home');
+      }
+    });
     return Scaffold(
       body: SafeArea(
         child: Align(

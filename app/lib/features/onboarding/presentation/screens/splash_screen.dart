@@ -45,7 +45,9 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    performUpdateChecksAndNavigate();
+    WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
+      performUpdateChecksAndNavigate();
+    });
   }
 
   @override
@@ -68,30 +70,29 @@ class _SplashScreenState extends State<SplashScreen>
 
   void performUpdateChecksAndNavigate() {
     // check for update
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      if (getIt.isRegistered<RemoteConfigModel>()) {
-        RemoteConfigModel config = getIt<RemoteConfigModel>();
-        if (config.remoteBuildNumber != null &&
-            config.localBuildNumber != null &&
-            config.remoteBuildNumber! > config.localBuildNumber!) {
-          showPlatformAlertDialogAdaptive(
-            context,
-            description: config.forceUpdate!
-                ? "You're using an older version of the app that is no longer supported.\nPlease update to the latest version to continue enjoying our services."
-                : "A new version of the app is available with improvements and bug fixes to make your experience even better.\n\nUpdate now to enjoy the latest features.",
-            title: config.forceUpdate!
-                ? "Update required"
-                : "App update available",
-            forceUpdate: config.forceUpdate!,
-            onOk: () {
-              //Navigate to appstore Url
-            },
-            cancelText: "Later",
-            okText: config.forceUpdate! ? "Update now" : "Update",
-          );
-        }
+
+    if (getIt.isRegistered<RemoteConfigModel>()) {
+      RemoteConfigModel config = getIt<RemoteConfigModel>();
+      if (config.remoteBuildNumber != null &&
+          config.localBuildNumber != null &&
+          config.remoteBuildNumber! > config.localBuildNumber!) {
+        showPlatformAlertDialogAdaptive(
+          context,
+          description: config.forceUpdate!
+              ? "You're using an older version of the app that is no longer supported.\nPlease update to the latest version to continue enjoying our services."
+              : "A new version of the app is available with improvements and bug fixes to make your experience even better.\n\nUpdate now to enjoy the latest features.",
+          title: config.forceUpdate!
+              ? "Update required"
+              : "App update available",
+          forceUpdate: config.forceUpdate!,
+          onOk: () {
+            //Navigate to appstore Url
+          },
+          cancelText: "Later",
+          okText: config.forceUpdate! ? "Update now" : "Update",
+        );
       }
-    });
+    }
   }
 
   @override
