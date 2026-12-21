@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import 'package:kharis_app/features/calendar/data/event_repository.dart';
 import 'package:kharis_app/features/calendar/presentation/widgets/event_card.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
+import 'package:kharis_app/shared/providers/clock_provider.dart';
 import 'package:kharis_app/shared/providers/notification_feed_provider.dart';
 import 'package:kharis_app/shared/widgets/branch_picker_sheet.dart';
 import 'package:kharis_app/ui/components/components.dart';
@@ -177,9 +179,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         final note = events.length >= EventRepository.pastEventLimit
             ? capNote
             : null;
+        // Upcoming leads with the next event, larger; the rest fall under
+        // the month they are in.
+        final lead = _tab == _EventTab.upcoming ? events.first : null;
+        final rest = lead == null ? events : events.skip(1).toList();
+        String? month;
         return _ListSliver(
           children: [
-            for (final event in events) EventCard(event: event),
+            if (lead != null)
+              _NextEvent(event: lead, now: ref.watch(clockProvider)()),
+            for (final event in rest) ...[
+              if (_monthOf(event) != month)
+                _MonthHeader(label: month = _monthOf(event)),
+              EventCard(event: event),
+            ],
             if (note != null) _CapNote(text: note),
           ],
         );
@@ -264,6 +277,144 @@ class _CapNote extends StatelessWidget {
       text,
       textAlign: TextAlign.center,
       style: KharisText.caption.copyWith(color: context.k.muted),
+    );
+  }
+}
+
+/// "December 2026", for the header over an event's month.
+String _monthOf(Event event) => DateFormat('MMMM y').format(event.startTime);
+
+/// A month's name over its events, with a short rule after it.
+class _MonthHeader extends StatelessWidget {
+  const _MonthHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    return Padding(
+      padding: const EdgeInsets.only(top: KSpace.md),
+      child: Row(
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              label.toUpperCase(),
+              style: KharisText.overline.copyWith(color: k.muted),
+            ),
+          ),
+          const SizedBox(width: KSpace.md),
+          Expanded(child: Divider(height: 1, thickness: 1, color: k.line)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The next event, framed on ink: how soon it is in large type, then its
+/// usual card (with "Remind me").
+class _NextEvent extends StatelessWidget {
+  const _NextEvent({required this.event, required this.now});
+
+  final Event event;
+  final DateTime now;
+
+  /// "Today", "Tomorrow", "In 5 days", "In 3 weeks".
+  static String soon(DateTime start, DateTime now) {
+    final days = DateTime(
+      start.year,
+      start.month,
+      start.day,
+    ).difference(DateTime(now.year, now.month, now.day)).inDays;
+    if (days <= 0) return 'Today';
+    if (days == 1) return 'Tomorrow';
+    if (days < 14) return 'In $days days';
+    return 'In ${days ~/ 7} weeks';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final place = eventPlaceLabel(event);
+
+    return KInkPanel(
+      key: const Key('events-next'),
+      padding: const EdgeInsets.all(KSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KSpace.md,
+              KSpace.md,
+              KSpace.md,
+              KSpace.x3,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KSpace.md,
+                    vertical: KSpace.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: k.highlight,
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(KRadius.xs),
+                    ),
+                  ),
+                  child: Text(
+                    'NEXT UP',
+                    style: KharisText.small.copyWith(color: k.onHighlight),
+                  ),
+                ),
+                const SizedBox(height: KSpace.md),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    soon(event.startTime, now),
+                    style: KharisText.pageTitle.copyWith(color: k.onInk),
+                  ),
+                ),
+                if (place != null) ...[
+                  const SizedBox(height: KSpace.xs),
+                  _Line(icon: KIcons.pin, text: place),
+                ],
+              ],
+            ),
+          ),
+          EventCard(event: event),
+        ],
+      ),
+    );
+  }
+}
+
+class _Line extends StatelessWidget {
+  const _Line({required this.icon, required this.text});
+
+  final String icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final faint = k.onInk.withValues(alpha: 0.72);
+    return Row(
+      children: [
+        KIcon(icon, size: KSize.iconXs, color: faint),
+        const SizedBox(width: KSpace.sm),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KharisText.meta.copyWith(color: faint),
+          ),
+        ),
+      ],
     );
   }
 }

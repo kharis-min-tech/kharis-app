@@ -1,7 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import 'package:kharis_app/ui/components/components.dart';
+
+/// A friend's note on the message, for [SeekBar.friendNotes].
+@immutable
+class SeekBarFriendNote {
+  const SeekBarFriendNote({
+    required this.at,
+    required this.name,
+    required this.text,
+  });
+
+  final Duration at;
+
+  /// Their first name.
+  final String name;
+  final String text;
+
+  String get initial => name.trim().isEmpty ? '?' : name.trim()[0];
+}
 
 /// Player timeline scrubber.
 ///
@@ -18,7 +38,10 @@ import 'package:kharis_app/ui/components/components.dart';
 ///
 /// [pins] mark the member's notes on this timeline: a small bead in the
 /// highlight colour on the rail per note, so the moments they pinned are
-/// visible while scrubbing.
+/// visible while scrubbing. [friendNotes] light up the wave's bar at each
+/// moment a friend wrote a note: full height, in the highlight colour.
+/// Tapping (or hovering) a lit bar shows that note on a post-it above the
+/// wave; tapping it again jumps there.
 /// Positions must already be on the timeline this bar draws (the caller maps
 /// audio-timeline notes onto a video timeline). See [pinCentres].
 class SeekBar extends StatefulWidget {
@@ -28,6 +51,7 @@ class SeekBar extends StatefulWidget {
     required this.duration,
     required this.onSeek,
     this.pins = const <Duration>[],
+    this.friendNotes = const <SeekBarFriendNote>[],
     this.seed = 0,
   });
 
@@ -38,8 +62,19 @@ class SeekBar extends StatefulWidget {
   /// Note positions on this bar's timeline.
   final List<Duration> pins;
 
+  /// Friends' notes on this message, on this bar's timeline: each a small
+  /// avatar above the wave. Tapping one (or hovering it) shows the note on a
+  /// post-it; tapping it again jumps there.
+  final List<SeekBarFriendNote> friendNotes;
+
   /// Shapes the wave; the same message always draws the same one.
   final int seed;
+
+  /// Height of the wave and its touch target.
+  static const trackHeight = 64.0;
+
+  /// How much taller than [KWaveformProgress] bars the wave is drawn.
+  static const waveScale = 2.4;
 
   /// Radius of a pin's gold core.
   static const pinRadius = 3.0;
@@ -87,10 +122,21 @@ class SeekBar extends StatefulWidget {
 }
 
 class _SeekBarState extends State<SeekBar> {
-  /// Touch target height; the painted track is much thinner and centred.
-  static const _hitHeight = KSize.touchMin;
+  /// How close to a lit bar a tap must land to open its note.
+  static const _reach = 14.0;
+  static const Duration _showFor = Duration(seconds: 10);
 
   double? _dragFraction;
+
+  /// The friend note on show, by index into [_friends].
+  int? _open;
+  Timer? _close;
+
+  @override
+  void dispose() {
+    _close?.cancel();
+    super.dispose();
+  }
 
   /// Fraction (0.0–1.0) to display, accounting for a live drag.
   double get _fraction {
@@ -122,6 +168,58 @@ class _SeekBarState extends State<SeekBar> {
 
   bool get _known => widget.duration > Duration.zero;
 
+  /// Friends' notes this bar can show: none until the duration is known.
+  List<SeekBarFriendNote> get _friends => _known
+      ? [
+          for (final n in widget.friendNotes)
+            if (n.at >= Duration.zero && n.at <= widget.duration) n,
+        ]
+      : const <SeekBarFriendNote>[];
+
+  double _xOf(Duration at, double width) =>
+      at.inMicroseconds / widget.duration.inMicroseconds * width;
+
+  /// The friend note whose lit bar is nearest [dx], if one is within reach.
+  int? _friendAt(double dx, double width) {
+    int? best;
+    var bestGap = _reach;
+    for (final (i, n) in _friends.indexed) {
+      final gap = (_xOf(n.at, width) - dx).abs();
+      if (gap <= bestGap) {
+        best = i;
+        bestGap = gap;
+      }
+    }
+    return best;
+  }
+
+  void _show(int i) {
+    _close?.cancel();
+    if (_open != i) setState(() => _open = i);
+    _close = Timer(_showFor, () {
+      if (mounted) setState(() => _open = null);
+    });
+  }
+
+  void _hide() {
+    _close?.cancel();
+    if (_open != null) setState(() => _open = null);
+  }
+
+  void _tapAt(double dx, double width) {
+    final friend = _friendAt(dx, width);
+    if (friend == null) {
+      // With a note open, a tap elsewhere only closes it.
+      if (_open != null) return _hide();
+      widget.onSeek(_durationAt(_fractionAt(dx, width)));
+    } else if (_open == friend) {
+      _hide();
+      widget.onSeek(_friends[friend].at);
+    } else {
+      _show(friend);
+    }
+  }
+
   /// Notes this bar actually marks: none until the duration is known, and
   /// never one outside the timeline. Counted before merging, so the spoken
   /// count matches the member's notes, not the painted beads.
@@ -136,9 +234,14 @@ class _SeekBarState extends State<SeekBar> {
 
   String get _label {
     final count = _pinCount;
-    if (count == 0) return 'Playback position';
-    return 'Playback position, $count ${count == 1 ? 'note' : 'notes'} '
-        'on this message';
+    final friends = _friends.length;
+    final parts = [
+      'Playback position',
+      if (count > 0) '$count ${count == 1 ? 'note' : 'notes'} on this message',
+      if (friends > 0)
+        '$friends ${friends == 1 ? 'note' : 'notes'} from friends',
+    ];
+    return parts.join(', ');
   }
 
   @override
@@ -151,12 +254,14 @@ class _SeekBarState extends State<SeekBar> {
     final remaining = widget.duration > elapsed
         ? widget.duration - elapsed
         : Duration.zero;
+    final friends = _friends;
+    final open = _open != null && _open! < friends.length ? _open : null;
 
     final track = LayoutBuilder(
       builder: (_, constraints) {
         final width = constraints.maxWidth;
         final paint = SizedBox(
-          height: _hitHeight,
+          height: SeekBar.trackHeight,
           width: width,
           child: CustomPaint(
             painter: _TimelinePainter(
@@ -173,52 +278,115 @@ class _SeekBarState extends State<SeekBar> {
               pin: colors.highlight,
               pinHalo: colors.bg,
               seed: widget.seed,
+              lit: [for (final n in friends) _xOf(n.at, width)],
+              outline: colors.muted.withValues(alpha: 0.35),
+              open: open,
             ),
           ),
         );
         if (!known) return paint;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => widget.onSeek(
-            _durationAt(_fractionAt(d.localPosition.dx, width)),
-          ),
-          onHorizontalDragStart: (d) => setState(() {
-            _dragFraction = _fractionAt(d.localPosition.dx, width);
-          }),
-          onHorizontalDragUpdate: (d) => setState(() {
-            _dragFraction = _fractionAt(d.localPosition.dx, width);
-          }),
-          onHorizontalDragEnd: (_) {
-            final f = _dragFraction;
-            if (f != null) widget.onSeek(_durationAt(f));
-            setState(() => _dragFraction = null);
-          },
-          onHorizontalDragCancel: () => setState(() => _dragFraction = null),
-          child: paint,
+
+        return Stack(
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _tapAt(d.localPosition.dx, width),
+              onHorizontalDragStart: (d) => setState(() {
+                _open = null;
+                _dragFraction = _fractionAt(d.localPosition.dx, width);
+              }),
+              onHorizontalDragUpdate: (d) => setState(() {
+                _dragFraction = _fractionAt(d.localPosition.dx, width);
+              }),
+              onHorizontalDragEnd: (_) {
+                final f = _dragFraction;
+                if (f != null) widget.onSeek(_durationAt(f));
+                setState(() => _dragFraction = null);
+              },
+              onHorizontalDragCancel: () =>
+                  setState(() => _dragFraction = null),
+              child: paint,
+            ),
+            // Spoken targets for the outlined bars.
+            for (final (i, n) in friends.indexed)
+              Positioned(
+                left: _xOf(n.at, width) - _reach,
+                top: 0,
+                width: 2 * _reach,
+                height: SeekBar.trackHeight,
+                child: Semantics(
+                  button: true,
+                  label:
+                      '${n.name}\u2019s note at ${_fmt(n.at)}. '
+                      '${open == i ? 'Showing. Tap again to jump there' : 'Tap to read it'}',
+                  onTap: () => _tapAt(_xOf(n.at, width), width),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+          ],
         );
       },
     );
+
+    // Notes take turns: the first above the wave, the next below, and so on.
+    // The space opens when one shows, so nothing above or below is covered.
+    Widget noteArea({required bool above}) {
+      final show = open != null && open.isEven == above;
+      return AnimatedSize(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        alignment: above ? Alignment.bottomCenter : Alignment.topCenter,
+        child: show
+            ? _FriendNoteCard(
+                key: ValueKey('seek-friend-note-$open'),
+                note: friends[open],
+                time: _fmt(friends[open].at),
+                fraction:
+                    friends[open].at.inMicroseconds /
+                    widget.duration.inMicroseconds,
+                above: above,
+                tilt: open % 4 < 2 ? -0.03 : 0.03,
+                onTap: () {
+                  final at = friends[open].at;
+                  _hide();
+                  widget.onSeek(at);
+                },
+                // Reading a long note: each scroll gives it longer.
+                onScroll: () => _show(open),
+              )
+            : const SizedBox(width: double.infinity),
+      );
+    }
 
     return Semantics(
       slider: true,
       enabled: known,
       label: _label,
       value: known ? '${_fmt(elapsed)} of ${_fmt(widget.duration)}' : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          track,
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                known || elapsed > Duration.zero ? _fmt(elapsed) : _unknown,
-                style: timeStyle,
-              ),
-              Text(known ? '-${_fmt(remaining)}' : _unknown, style: timeStyle),
-            ],
-          ),
-        ],
+      child: TapRegion(
+        // A tap anywhere off the wave closes an open note.
+        onTapOutside: _open == null ? null : (_) => _hide(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (friends.isNotEmpty) noteArea(above: true),
+            track,
+            if (friends.isNotEmpty) noteArea(above: false),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  known || elapsed > Duration.zero ? _fmt(elapsed) : _unknown,
+                  style: timeStyle,
+                ),
+                Text(
+                  known ? '-${_fmt(remaining)}' : _unknown,
+                  style: timeStyle,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -227,8 +395,11 @@ class _SeekBarState extends State<SeekBar> {
 }
 
 /// Soundwave bars across the width, played ones up to [fraction] in the
-/// played colour, a gold bead per note pin, round thumb at the head (drawn
-/// last, so it rides over a pin it reaches).
+/// played colour, the bar at each friend's note [lit] full height and
+/// ringed in the played colour once passed and [outline] before (the
+/// [open] one with a soft glow), a gold bead per note
+/// pin, round thumb at the head (drawn last, so it rides over a pin it
+/// reaches).
 class _TimelinePainter extends CustomPainter {
   const _TimelinePainter({
     required this.fraction,
@@ -240,6 +411,9 @@ class _TimelinePainter extends CustomPainter {
     required this.pin,
     required this.pinHalo,
     required this.seed,
+    this.lit = const [],
+    required this.outline,
+    this.open,
   });
 
   final double fraction;
@@ -257,8 +431,16 @@ class _TimelinePainter extends CustomPainter {
   final Color pinHalo;
   final int seed;
 
+  /// Where friends wrote notes, as x along the track.
+  final List<double> lit;
+  final Color outline;
+
+  /// The lit bar whose note is showing, by index into [lit].
+  final int? open;
+
   static const _barWidth = 3.0;
   static const _barGap = 2.0;
+  static const _litWidth = 4.0;
   static const _thumbRadius = 6.0;
   static const _thumbRadiusDragging = 8.0;
 
@@ -274,9 +456,52 @@ class _TimelinePainter extends CustomPainter {
     final bars = ((size.width + _barGap) / step).floor();
     // Spread the bars so the wave runs the whole width.
     final spread = bars > 1 ? (size.width - _barWidth) / (bars - 1) : 0.0;
+
+    // The bar nearest each friend's note, lit instead of drawn plain.
+    final litBars = <int, int>{
+      for (final (n, x) in lit.indexed)
+        if (spread > 0)
+          ((x - _barWidth / 2) / spread).round().clamp(0, bars - 1): n,
+    };
+
     for (var i = 0; i < bars; i++) {
       final left = i * spread;
-      final half = KWaveformProgress.barHeight(i, seed) / 2;
+      final note = litBars[i];
+      if (note != null) {
+        // Full height, in the bar's own colour, ringed in purple. The one
+        // whose note is showing glows.
+        final centre = left + _barWidth / 2;
+        final half = size.height / 2 - 8;
+        final bar = RRect.fromLTRBR(
+          centre - _litWidth / 2,
+          cy - half,
+          centre + _litWidth / 2,
+          cy + half,
+          const Radius.circular(_litWidth / 2),
+        );
+        final ring = bar.inflate(note == open ? 3.5 : 2.5);
+        // Ringed in the played colour once playback has passed it, grey
+        // before.
+        final passed = centre <= headX;
+        final edge = passed ? played : outline;
+        if (note == open) {
+          canvas.drawRRect(
+            ring.inflate(3),
+            Paint()..color = edge.withValues(alpha: 0.18),
+          );
+        }
+        canvas
+          ..drawRRect(bar, passed ? fill : unplayed)
+          ..drawRRect(
+            ring,
+            Paint()
+              ..color = edge
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = note == open ? 2 : 1.4,
+          );
+        continue;
+      }
+      final half = KWaveformProgress.barHeight(i, seed) * SeekBar.waveScale / 2;
       canvas.drawRRect(
         RRect.fromLTRBR(left, cy - half, left + _barWidth, cy + half, radius),
         left + _barWidth / 2 <= headX ? fill : unplayed,
@@ -312,5 +537,102 @@ class _TimelinePainter extends CustomPainter {
       old.rail != rail ||
       old.pin != pin ||
       old.pinHalo != pinHalo ||
-      !listEquals(old.pins, pins);
+      old.open != open ||
+      old.outline != outline ||
+      !listEquals(old.pins, pins) ||
+      !listEquals(old.lit, lit);
+}
+
+/// A friend's note on a post-it, joined to its bar by a pencil line: above
+/// the wave (the line drops to it) or below (the line rises to it).
+class _FriendNoteCard extends StatelessWidget {
+  const _FriendNoteCard({
+    super.key,
+    required this.note,
+    required this.time,
+    required this.fraction,
+    required this.above,
+    required this.tilt,
+    required this.onTap,
+    required this.onScroll,
+  });
+
+  final SeekBarFriendNote note;
+
+  /// Told when the member scrolls the note's text.
+  final VoidCallback onScroll;
+
+  /// Jumps to the note's moment.
+  final VoidCallback onTap;
+  final String time;
+
+  /// Where along the wave its bar is, from 0 to 1.
+  final double fraction;
+  final bool above;
+  final double tilt;
+
+  static const double _width = 210;
+  static const double _line = 30;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final x = fraction * width;
+        final left = (x - _width / 2).clamp(
+          0.0,
+          (width - _width).clamp(0.0, double.infinity),
+        );
+        final noteEnd = left + _width / 2 + (x < left + _width / 2 ? -30 : 30);
+        final postIt = Padding(
+          padding: EdgeInsets.only(
+            left: left,
+            top: above ? KSpace.md : 0,
+            bottom: above ? 0 : KSpace.md,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.9, end: 1),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutBack,
+              builder: (context, scale, child) =>
+                  Transform.scale(scale: scale, child: child),
+              child: KPostItNote(
+                key: const Key('seek-friend-postit'),
+                alt: true,
+                width: _width,
+                maxLines: 3,
+                angle: tilt,
+                label: '${note.name} \u00b7 $time \u00b7 tap to jump',
+                text: note.text,
+                onTap: onTap,
+                onScroll: onScroll,
+              ),
+            ),
+          ),
+        );
+        final line = SizedBox(
+          height: _line,
+          width: width,
+          child: CustomPaint(
+            painter: KSketchLinePainter(
+              from: Offset(noteEnd, above ? 0 : _line),
+              to: Offset(x, above ? _line - 2 : 2),
+              color: k.muted.withValues(alpha: 0.4),
+              seed: note.at.inSeconds,
+            ),
+          ),
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: above
+              ? [postIt, IgnorePointer(child: line)]
+              : [IgnorePointer(child: line), postIt],
+        );
+      },
+    );
+  }
 }

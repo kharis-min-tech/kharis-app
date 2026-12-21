@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -6,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:kharis_app/features/friends/data/friend_models.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/related_messages_provider.dart';
 import 'package:kharis_app/shared/providers/verse_marks_provider.dart';
@@ -168,11 +173,17 @@ class _VerseSheetState extends ConsumerState<VerseSheet> {
     final related = ref
         .watch(relatedMessagesProvider(_chapter))
         .forVerse(verse.verse);
+    final friendNotes =
+        ref.watch(friendVerseNotesProvider(_chapter))[verse.verse] ??
+        const <(Friend, String)>[];
     final status = _status;
 
     return SingleChildScrollView(
       // Keeps the note field above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(
+        // The keyboard inset can read below zero mid-animation on iOS.
+        bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -254,6 +265,22 @@ class _VerseSheetState extends ConsumerState<VerseSheet> {
                 onPressed: () =>
                     unawaited(ref.read(verseShareProvider)(_shareText)),
               ),
+              if (ref.watch(friendsEnabledProvider))
+                KButton(
+                  key: const Key('verse-send-friends'),
+                  label: 'Send to friends',
+                  icon: KIcons.users,
+                  variant: KButtonVariant.outline,
+                  onPressed: () => showSendToFriendsSheet(
+                    context,
+                    draft: ShareDraft.verse(
+                      usfm: widget.verse.usfm,
+                      reference: widget.reference,
+                      text: widget.text,
+                      version: widget.version,
+                    ),
+                  ),
+                ),
               KButton(
                 key: const Key('verse-copy'),
                 label: 'Copy',
@@ -304,6 +331,10 @@ class _VerseSheetState extends ConsumerState<VerseSheet> {
                   ),
               ],
             ),
+          ],
+          if (friendNotes.isNotEmpty) ...[
+            const SizedBox(height: KSpace.gutter),
+            _FriendVerseNotes(notes: friendNotes),
           ],
           if (related.isNotEmpty) ...[
             const SizedBox(height: KSpace.gutter),
@@ -357,4 +388,66 @@ ImageProvider? _artwork(Sermon message) {
     width: size,
     height: size,
   );
+}
+
+/// What friends wrote on this verse, each on a post-it that scrolls when
+/// long, tilted in turn and joined to the heading by a pencil line.
+class _FriendVerseNotes extends StatelessWidget {
+  const _FriendVerseNotes({required this.notes});
+
+  final List<(Friend, String)> notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            KIcon(KIcons.chat, size: KSize.iconXs, color: k.muted),
+            const SizedBox(width: KSpace.sm),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Notes from friends',
+                  style: KharisText.itemTitle.copyWith(color: k.text),
+                ),
+              ),
+            ),
+          ],
+        ),
+        for (final (i, (friend, text)) in notes.indexed) ...[
+          SizedBox(
+            height: 26,
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: KSketchLinePainter(
+                  from: Offset(i.isEven ? 24 : 80, 0),
+                  to: Offset(i.isEven ? 60 : 40, 24),
+                  color: k.muted.withValues(alpha: 0.4),
+                  seed: i,
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: i.isEven
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            child: KPostItNote(
+              key: Key('verse-friend-note-$i'),
+              alt: true,
+              width: 250,
+              maxLines: 3,
+              angle: i.isEven ? -0.025 : 0.025,
+              label: friend.firstName,
+              text: text,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

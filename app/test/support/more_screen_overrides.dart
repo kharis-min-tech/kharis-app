@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/notes/data/notepad.dart';
 import 'package:kharis_app/features/plans/data/plan_progress_repository.dart';
@@ -34,6 +35,8 @@ List<Override> moreScreenOverrides({
   List<String> activePlans = const [],
   DateTime? now,
 }) => [
+  // Friends is off, so its tile is the placeholder and reads no data.
+  friendsEnabledProvider.overrideWithValue(false),
   activePlansProvider.overrideWithValue([
     for (final id in activePlans)
       ActivePlan(
