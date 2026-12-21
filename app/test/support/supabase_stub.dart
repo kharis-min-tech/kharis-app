@@ -9,6 +9,10 @@ import 'package:kharis_app/core/services/content_api.dart';
 /// records every request. A table missing from [tables] (or every table
 /// while [offline]) fails like a dropped connection; while [rlsDenied],
 /// every request gets PostgREST's row-level-security 401 (code 42501).
+///
+/// The Kharis API's `/api/branches` is served from the same `branches` rows,
+/// in the API's own shape: `{status, message, data}` with camelCase keys.
+/// While [apiFailing], it replies with the API's error body instead.
 class SupabaseStub implements HttpClientAdapter {
   SupabaseStub(this.tables);
 
@@ -16,6 +20,7 @@ class SupabaseStub implements HttpClientAdapter {
   final List<RequestOptions> requests = [];
   bool offline = false;
   bool rlsDenied = false;
+  bool apiFailing = false;
 
   /// A [ContentApi] served by this stub.
   ContentApi api({CacheService? cache}) =>
@@ -49,14 +54,30 @@ class SupabaseStub implements HttpClientAdapter {
         },
       );
     }
+    final Object body = !options.uri.path.startsWith('/api/')
+        ? rows
+        : apiFailing
+        ? {'status': false, 'message': 'Something went wrong', 'data': null}
+        : {
+            'status': true,
+            'message': 'Branches retrieved successfully',
+            'data': [
+              for (final row in rows)
+                {for (final e in row.entries) _camelCase(e.key): e.value},
+            ],
+          };
     return ResponseBody.fromString(
-      jsonEncode(rows),
+      jsonEncode(body),
       200,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
   }
+
+  /// `hero_image_url` → `heroImageUrl`.
+  static String _camelCase(String key) =>
+      key.replaceAllMapped(RegExp('_([a-z])'), (m) => m[1]!.toUpperCase());
 
   @override
   void close({bool force = false}) {}

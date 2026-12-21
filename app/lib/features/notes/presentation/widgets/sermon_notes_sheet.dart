@@ -1,10 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
+import 'package:kharis_app/features/notes/data/notepad.dart';
 import 'package:kharis_app/features/notes/presentation/note_anchor.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/notepad_editor.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
+import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
@@ -77,6 +82,12 @@ class SermonNotesSheet extends ConsumerWidget {
     // once, from everything already written on this message.
     final notebook = ref.watch(notesProvider);
     final loaded = notebook.hasValue || notebook.hasError;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The drawing only shows when the notepad keeps room to write under it.
+    final roomy =
+        MediaQuery.sizeOf(context).height * _heightFactor -
+            KNoteTimeline.defaultHeight >
+        MediaQuery.textScalerOf(context).scale(260);
     final pad = loaded
         ? NotepadEditor(
             notes: ref.watch(sermonNotesProvider(key)),
@@ -95,12 +106,40 @@ class SermonNotesSheet extends ConsumerWidget {
               child: KSkeleton(height: KSpace.xxl, radius: KRadius.xs),
             ),
           );
-    if (page) return pad;
+    // The pinned moments, drawn. Folded away while typing, so the keyboard
+    // leaves the notepad its room.
+    final moments = AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      child: typing || !loaded || !roomy
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.only(top: KSpace.xl),
+              child: _Moments(
+                sermon: sermon,
+                notes: ref.watch(sermonNotesProvider(key)),
+                followsAudio: timeline == null,
+                onSeek: (position) => _seek(context, ref, key, position),
+              ),
+            ),
+    );
+    if (page) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          moments,
+          Expanded(child: pad),
+        ],
+      );
+    }
 
     return Padding(
       // Lift the notepad over the keyboard, so the field, the cursor and
       // Insert stay in view.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(
+        // The keyboard inset can read below zero mid-animation on iOS.
+        bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
+      ),
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * _heightFactor,
         child: Column(
@@ -109,11 +148,17 @@ class SermonNotesSheet extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    sermon.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KharisText.meta.copyWith(color: k.muted),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const KOverline('Notes on'),
+                      Text(
+                        sermon.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KharisText.itemTitle.copyWith(color: k.text),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: KSpace.md),
@@ -125,6 +170,7 @@ class SermonNotesSheet extends ConsumerWidget {
                 ),
               ],
             ),
+            moments,
             Expanded(child: pad),
           ],
         ),
@@ -158,6 +204,61 @@ class SermonNotesSheet extends ConsumerWidget {
         content: Text(NoteAnchor.failureMessage(result)),
         behavior: SnackBarBehavior.floating,
       ),
+    );
+  }
+}
+
+/// The message as a soundwave with the member's pinned moments, each note
+/// on a post-it at the end of a pencil line. Follows the play head when this
+/// message is playing in audio.
+class _Moments extends ConsumerWidget {
+  const _Moments({
+    required this.sermon,
+    required this.notes,
+    required this.followsAudio,
+    required this.onSeek,
+  });
+
+  final Sermon sermon;
+  final List<Note> notes;
+  final bool followsAudio;
+  final ValueChanged<Duration> onSeek;
+
+  /// Room after the last moment when the message's length is unknown.
+  static const double _tail = 1.25;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final moments = notepadMoments(notes);
+    final playing = ref.watch(currentSermonProvider);
+    final isThis =
+        followsAudio &&
+        playing != null &&
+        NoteTimelineKey.of(playing).canonical ==
+            NoteTimelineKey.of(sermon).canonical;
+    final position = isThis ? ref.watch(positionProvider).valueOrNull : null;
+    final playingLength = isThis
+        ? ref.watch(durationProvider).valueOrNull
+        : null;
+    final latest = moments.fold<Duration>(
+      Duration.zero,
+      (a, m) => m.position > a ? m.position : a,
+    );
+    final length =
+        sermon.duration ??
+        playingLength ??
+        (latest > Duration.zero ? latest * _tail : const Duration(minutes: 40));
+
+    return KNoteTimeline(
+      key: const Key('notes-timeline'),
+      moments: [
+        for (final m in moments) KNoteMoment(at: m.position, text: m.text),
+      ],
+      length: length,
+      position: position,
+      seed: sermon.id.hashCode,
+      emptyHint: 'Tap Insert while you listen to pin a moment here.',
+      onSeek: onSeek,
     );
   }
 }

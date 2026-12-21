@@ -36,6 +36,7 @@ class VideoTransport extends StatelessWidget {
     required this.speed,
     required this.repeatOn,
     required this.pins,
+    this.friendNotes = const [],
     required this.onSetSpeed,
     required this.onToggleRepeat,
     required this.onRestart,
@@ -49,6 +50,9 @@ class VideoTransport extends StatelessWidget {
 
   /// Note pins, already on the video timeline.
   final List<Duration> pins;
+
+  /// Friends' notes on the message, already on the video timeline.
+  final List<SeekBarFriendNote> friendNotes;
   final ValueChanged<double> onSetSpeed;
   final VoidCallback onToggleRepeat;
   final VoidCallback onRestart;
@@ -92,6 +96,7 @@ class VideoTransport extends StatelessWidget {
                   duration: duration,
                   onSeek: _seek,
                   pins: pins,
+                  friendNotes: friendNotes,
                   seed:
                       queue.items.elementAtOrNull(queue.index)?.id.hashCode ??
                       0,

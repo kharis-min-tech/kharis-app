@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kharis_app/core/utils/share_sermon.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/notes/data/notepad.dart' show noteMoments;
+import 'package:kharis_app/features/friends/data/friend_models.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_overlay_page.dart';
 import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
@@ -17,7 +20,8 @@ import 'package:kharis_app/shared/providers/notes_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The row of labelled player actions under the transport controls, each an
-/// icon over its name: Notes · Transcript · Queue · Share. The row scrolls
+/// icon over its name: Notes · Transcript · Queue · Send to friends (when
+/// Friends is on) · Share. The row scrolls
 /// sideways when they do not fit.
 ///
 /// Notes and Transcript open as pages over the player ([PlayerOverlayPage]),
@@ -116,6 +120,22 @@ class PlayerActions extends ConsumerWidget {
             icon: KIcons.sort,
             label: 'Queue',
             onTap: () => unawaited(QueueSheet.show(context)),
+          ),
+        if (ref.watch(friendsEnabledProvider))
+          _PlayerAction(
+            key: const Key('player-action-friends'),
+            icon: KIcons.users,
+            label: 'Send to friends',
+            onTap: () => unawaited(
+              showSendToFriendsSheet(
+                context,
+                draft: ShareDraft.message(
+                  messageId: NoteTimelineKey.of(target).canonical,
+                  title: target.title,
+                  speaker: target.speaker.isEmpty ? null : target.speaker,
+                ),
+              ),
+            ),
           ),
         _PlayerAction(
           key: const Key('player-action-share'),

@@ -12,6 +12,7 @@ import 'package:kharis_app/features/bible/presentation/widgets/reference_search.
 import 'package:kharis_app/features/bible/presentation/widgets/study_sheet.dart';
 import 'package:kharis_app/features/bible/presentation/widgets/translation_sheet.dart';
 import 'package:kharis_app/features/bible/presentation/widgets/verse_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/home/data/bible_reference.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
 import 'package:kharis_app/features/home/data/daily_content_repository.dart';
@@ -623,6 +624,15 @@ class _PassageViewState extends ConsumerState<_PassageView> {
                   chapter: location.chapter,
                 )),
               ),
+              friendNoted: ref
+                  .watch(
+                    friendVerseNotesProvider((
+                      book: location.usfm,
+                      chapter: location.chapter,
+                    )),
+                  )
+                  .keys
+                  .toSet(),
               verseKey: _verseKey,
               onVerse: _openVerse,
               onFootnote: _openFootnote,
@@ -721,6 +731,7 @@ class _PassageBody extends StatelessWidget {
     required this.layout,
     required this.marks,
     required this.related,
+    this.friendNoted = const {},
     required this.verseKey,
     required this.onVerse,
     required this.onFootnote,
@@ -731,6 +742,9 @@ class _PassageBody extends StatelessWidget {
   final KReaderLayout layout;
   final ChapterMarks marks;
   final RelatedMessages related;
+
+  /// Verses friends wrote notes on.
+  final Set<int> friendNoted;
   final GlobalKey verseKey;
   final void Function(int verse, String text) onVerse;
   final void Function(String letter, String note) onFootnote;
@@ -885,6 +899,7 @@ class _PassageBody extends StatelessWidget {
                 : marks.highlights[current]?.colour,
             marked: marked(current),
             related: isLast && related.has(current),
+            friendNoted: isLast && friendNoted.contains(current),
             onTap: current == null
                 ? null
                 : () => onVerse(current, texts[current] ?? ''),

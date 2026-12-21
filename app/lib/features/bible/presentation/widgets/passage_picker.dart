@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -118,7 +120,10 @@ class _PassagePickerState extends ConsumerState<PassagePicker> {
 
     return Padding(
       // Find a book stays above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(
+        // The keyboard inset can read below zero mid-animation on iOS.
+        bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
+      ),
       child: AnimatedSwitcher(
         duration: reduceMotion ? Duration.zero : KMotion.fast,
         // Books come from the left, chapters from the right.

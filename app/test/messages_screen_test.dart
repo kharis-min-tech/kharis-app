@@ -420,8 +420,13 @@ void main() {
           ],
         ),
       );
+      final hero = find.byKey(const Key('downloads-total'));
       expect(
-        find.text('2 messages \u00b7 48 MB on this phone'),
+        find.descendant(of: hero, matching: find.text('2 messages')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hero, matching: find.text('48 MB')),
         findsOneWidget,
       );
       expect(find.text('40 MB'), findsOneWidget);

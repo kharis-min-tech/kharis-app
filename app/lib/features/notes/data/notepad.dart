@@ -80,6 +80,38 @@ List<Duration> noteMoments(Note note) => [
   for (final stamp in findNoteTimestamps(note.body)) stamp.position,
 ];
 
+/// A moment a notepad marks, with what was written right after its stamp.
+@immutable
+class NotepadMoment {
+  const NotepadMoment(this.position, this.text);
+
+  final Duration position;
+
+  /// The words after the stamp, up to the next stamp or the end of the line.
+  final String text;
+}
+
+/// Every stamped moment in [notes], each with the words written after it.
+List<NotepadMoment> notepadMoments(List<Note> notes) {
+  final moments = <NotepadMoment>[];
+  for (final note in notes) {
+    final body = note.body;
+    if (note.positionMs case final ms?) {
+      moments.add(NotepadMoment(Duration(milliseconds: ms), body.trim()));
+    }
+    final stamps = findNoteTimestamps(body);
+    for (final (i, stamp) in stamps.indexed) {
+      final end = i + 1 < stamps.length ? stamps[i + 1].start : body.length;
+      final line = body
+          .substring(stamp.end, end)
+          .split('\n')
+          .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
+      moments.add(NotepadMoment(stamp.position, line.trim()));
+    }
+  }
+  return moments;
+}
+
 /// [value] with a token for [position] inserted at the cursor.
 ///
 /// A selection is kept, not replaced: the token goes in front of it. With no

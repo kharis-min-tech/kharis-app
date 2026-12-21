@@ -191,7 +191,7 @@ void main() {
         'notes': (
           home: const NotesScreen(),
           overrides: overrides(),
-          sees: 'Note',
+          sees: 'WHAT YOU\u2019VE NOTED',
         ),
         'notes, none yet': (
           home: const NotesScreen(),

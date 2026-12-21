@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:kharis_app/features/bible/presentation/bible_routes.dart';
+import 'package:kharis_app/features/friends/data/friend_models.dart';
+import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/reading_plans.dart';
@@ -37,6 +41,9 @@ class PlanDetailScreen extends ConsumerWidget {
     final progress = ref.watch(planProgressProvider)[plan.id];
     final next = progress?.nextDay(plan.length);
     final finished = next != null && next >= plan.length;
+    final friendsOn = ref.watch(friendsEnabledProvider)
+        ? ref.watch(friendsOnPlanProvider(plan.id))
+        : null;
     void read(int day) =>
         unawaited(context.push(bibleReaderPath(plan.days[day].first)));
 
@@ -114,6 +121,42 @@ class PlanDetailScreen extends ConsumerWidget {
                           expand: true,
                           onPressed: () =>
                               repository.setDayRead(plan.id, next, read: true),
+                        ),
+                      ],
+                      if (friendsOn != null) ...[
+                        const SizedBox(height: KSpace.section),
+                        const KSectionHeader(title: 'Read with friends'),
+                        if (friendsOn.isNotEmpty) ...[
+                          KListGroup(
+                            key: const Key('plan-friends'),
+                            children: [
+                              for (final f in friendsOn)
+                                KListRow(
+                                  key: Key('plan-friend-${f.id}'),
+                                  title: f.name,
+                                  meta: 'On this plan',
+                                  leading: KAvatar(initial: f.initial),
+                                  showChevron: true,
+                                  onTap: () =>
+                                      unawaited(context.push(friendPath(f.id))),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: KSpace.md),
+                        ],
+                        KButton(
+                          key: const Key('plan-invite-friends'),
+                          label: 'Invite friends',
+                          icon: KIcons.users,
+                          variant: KButtonVariant.tonal,
+                          expand: true,
+                          onPressed: () => showSendToFriendsSheet(
+                            context,
+                            draft: ShareDraft.plan(
+                              planId: plan.id,
+                              title: plan.title,
+                            ),
+                          ),
                         ),
                       ],
                       const SizedBox(height: KSpace.section),

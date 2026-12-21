@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/notes/data/notepad.dart' show noteMoments;
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart'
@@ -256,6 +257,22 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   /// Notes live on the AUDIO timeline (one per message), so video mode shifts
   /// them by the same offset the handoff and the notes binding use. Watching
   /// the notes keeps the pins live as the notepad saves.
+  /// Friends' notes on this message, on the timeline of the engine on
+  /// screen (shifted for video like [_notePins]).
+  List<SeekBarFriendNote> _friendNotes() {
+    final isVideo = _mode == MediaMode.video;
+    return [
+      for (final (friend, note) in ref.watch(
+        friendMessageNotesProvider(NoteTimelineKey.of(_sermon).canonical),
+      ))
+        SeekBarFriendNote(
+          at: isVideo ? _video.toVideo(note.at) : note.at,
+          name: friend.firstName,
+          text: note.text,
+        ),
+    ];
+  }
+
   List<Duration> _notePins() {
     final notes = ref.watch(sermonNotesProvider(NoteTimelineKey.of(_sermon)));
     final isVideo = _mode == MediaMode.video;
@@ -780,6 +797,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           duration: duration,
           onSeek: _audio.seek,
           pins: _notePins(),
+          friendNotes: _friendNotes(),
           seed: _sermon.id.hashCode,
         ),
         const SizedBox(height: KSpace.x3),
@@ -800,6 +818,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
             onRetry: _video.retry,
           );
     final pins = _notePins();
+    final friendNotes = _friendNotes();
     MediaPlayerScreen.debugLastVideoPins = pins;
     final controller = _video.controller;
     if (controller == null) {
@@ -820,6 +839,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           speed: speed,
           repeatOn: repeatOn,
           pins: pins,
+          friendNotes: friendNotes,
           onSetSpeed: (value) {
             _video.setSpeed(value);
             // One persisted rate for both engines.
