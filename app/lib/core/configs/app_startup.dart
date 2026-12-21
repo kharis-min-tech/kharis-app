@@ -15,6 +15,7 @@ class AppStartUp {
   Future<void> setUp() async {
     getIt.allowReassignment = true;
     await registerServices(getIt);
+    await loadInitialData();
     if (kUseFirebase) {
       await FirebaseService.init();
       await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
@@ -24,6 +25,7 @@ class AppStartUp {
     }
   }
 
+  Future<void> loadInitialData() async {}
   Future<void> registerServices(GetIt ioc) async {}
 
   Future<void> setRemoteConfig() async {

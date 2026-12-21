@@ -3,6 +3,11 @@ import 'dart:async' show unawaited;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kharis_app/core/configs/app_startup.dart';
+import 'package:kharis_app/core/constants/api_config.dart';
+import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
+import 'package:kharis_app/shared/storage.dart';
+import 'package:kharis_app/shared/utils/logout.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart'
@@ -100,12 +105,31 @@ String? _countLabel(
 
 /// The More tab: the member's card, shortcuts to their own things, their
 /// branch, settings, and the installed version.
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(currentUserProvider).valueOrNull;
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  Future<void> loadInitialData() async {
+    String? token = await LocalStorageUtils.read(AppConstants.userToken);
+    dynamic data = await LocalStorageUtils.readObject(AppConstants.userObject);
+
+    if (token != null && data != null) {
+      User user = User.fromJson(data);
+      UserTokenManager.insertAccessToken(token);
+      getIt.registerSingleton<User>(user);
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    //TODO: look for a better way to call this function to prevent trigerring rebuilds all times
+    loadInitialData();
+    final user = getIt.isRegistered<User>() ? getIt<User>() : null;
     final version = ref.watch(appVersionProvider).valueOrNull;
     final signedIn =
         user != null && user.role != 'guest' && user.email.isNotEmpty;
@@ -525,9 +549,14 @@ class _SettingsRows extends ConsumerWidget {
 }
 
 /// Asks before signing out: 'Sign out' above a plain 'Cancel'.
-class _SignOutDialog extends StatelessWidget {
+class _SignOutDialog extends ConsumerStatefulWidget {
   const _SignOutDialog();
 
+  @override
+  ConsumerState<_SignOutDialog> createState() => _SignOutDialogState();
+}
+
+class _SignOutDialogState extends ConsumerState<_SignOutDialog> {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
@@ -563,7 +592,12 @@ class _SignOutDialog extends StatelessWidget {
                 label: 'Sign out',
                 variant: KButtonVariant.inverse,
                 expand: true,
-                onPressed: () => Navigator.of(context).pop(true),
+                onPressed: () {
+                  //TODO remove device Token
+                  // ref.watch(authApiServiceProvider).removeDeviceToken();
+                  LogoutUtil.logoutUser();
+                  GoRouter.of(context).go('/login');
+                },
               ),
               const SizedBox(height: KSpace.md),
               KButton(

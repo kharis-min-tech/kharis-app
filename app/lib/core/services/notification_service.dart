@@ -331,6 +331,7 @@ class NotificationService {
     try {
       final token = await FirebaseMessaging.instance.getToken();
       await _saveTokenToProfile(token);
+      debugPrint('[FCM] token save skipped: $token');
     } catch (e) {
       debugPrint('[FCM] getToken skipped: $e');
     }
