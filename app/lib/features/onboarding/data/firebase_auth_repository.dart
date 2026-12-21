@@ -1,10 +1,15 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kharis_app/core/constants/api_config.dart';
+import 'package:kharis_app/features/onboarding/data/api_service.dart';
 
 import 'package:kharis_app/shared/models/user.dart';
+import 'package:kharis_app/shared/network/network_request.dart';
 import 'auth_repository.dart';
 
 /// Real authentication backed by Firebase Auth + a Firestore `users/{uid}`
@@ -12,6 +17,85 @@ import 'auth_repository.dart';
 ///
 /// The profile doc is the single source of truth for display name, branch,
 /// avatar and role.
+///
+
+// Dependency injection
+final authApiServiceProvider = Provider<AuthApiService>((ref) {
+  return AuthApiService(
+    http: HttpService(baseUrl: AppURL.baseUrl, hasAuthorization: true),
+  );
+});
+
+final authProvider = AsyncNotifierProvider<AuthNotifier, Response?>(
+  AuthNotifier.new,
+);
+
+class AuthNotifier extends AsyncNotifier<Response?> {
+  @override
+  Response? build() {
+    return null;
+  }
+
+  Future<void> deleteAccount() async {
+    state = const AsyncLoading();
+
+    try {
+      final service = ref.read(authApiServiceProvider);
+
+      final response = await service.deleteUser();
+      if (response.isSuccessful) {
+        state = AsyncData(response.data["message"]);
+      } else {
+        state = AsyncError(response.data["message"], StackTrace.current);
+      }
+    } on DioException catch (e) {
+      state = AsyncError(networkErrorHandler(e), StackTrace.current);
+    } catch (e, stackTrace) {
+      state = AsyncError(e, stackTrace);
+    }
+  }
+
+  Future<void> addDeviceToken() async {
+    state = const AsyncLoading();
+
+    try {
+      final service = ref.read(authApiServiceProvider);
+
+      final response = await service.addDeviceToken();
+
+      if (response.isSuccessful) {
+        state = AsyncData(response.data["message"]);
+      } else {
+        state = AsyncError(response.data["message"], StackTrace.current);
+      }
+    } on DioException catch (e) {
+      state = AsyncError(networkErrorHandler(e), StackTrace.current);
+    } catch (e, stackTrace) {
+      state = AsyncError(e, stackTrace);
+    }
+  }
+
+  Future<void> removeDeviceToken() async {
+    state = const AsyncLoading();
+
+    try {
+      final service = ref.read(authApiServiceProvider);
+
+      final response = await service.removeDeviceToken();
+
+      if (response.isSuccessful) {
+        state = AsyncData(response.data["message"]);
+      } else {
+        state = AsyncError(response.data["message"], StackTrace.current);
+      }
+    } on DioException catch (e) {
+      state = AsyncError(networkErrorHandler(e), StackTrace.current);
+    } catch (e, stackTrace) {
+      state = AsyncError(e, stackTrace);
+    }
+  }
+}
+
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository({fb.FirebaseAuth? auth, FirebaseFirestore? firestore})
     : _auth = auth ?? fb.FirebaseAuth.instance,
@@ -163,21 +247,7 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> deleteAccount() async {
-    final fbUser = _auth.currentUser;
-    if (fbUser == null) {
-      throw const InvalidCredentialsException('Not signed in');
-    }
-    try {
-      await fbUser.delete();
-      _cached = null;
-    } on fb.FirebaseAuthException catch (e) {
-      if (e.code == 'requires-recent-login') {
-        throw const RecentLoginRequiredException();
-      }
-      throw _mapError(e);
-    }
-  }
+  Future<void> deleteAccount() async {}
 
   /// Updates the signed-in user's editable profile fields and refreshes cache.
   Future<User> updateProfile({

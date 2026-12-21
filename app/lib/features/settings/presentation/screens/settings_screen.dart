@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kharis_app/core/configs/app_startup.dart';
 import 'package:kharis_app/core/constants/api_config.dart';
+import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
 import 'package:kharis_app/shared/storage.dart';
 import 'package:kharis_app/shared/utils/logout.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -536,9 +537,14 @@ class _SettingsRows extends ConsumerWidget {
 }
 
 /// Asks before signing out: 'Sign out' above a plain 'Cancel'.
-class _SignOutDialog extends StatelessWidget {
+class _SignOutDialog extends ConsumerStatefulWidget {
   const _SignOutDialog();
 
+  @override
+  ConsumerState<_SignOutDialog> createState() => _SignOutDialogState();
+}
+
+class _SignOutDialogState extends ConsumerState<_SignOutDialog> {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
@@ -575,6 +581,8 @@ class _SignOutDialog extends StatelessWidget {
                 variant: KButtonVariant.inverse,
                 expand: true,
                 onPressed: () {
+                  //TODO remove device Token
+                  // ref.watch(authApiServiceProvider).removeDeviceToken();
                   LogoutUtil.logoutUser();
                   GoRouter.of(context).go('/login');
                 },

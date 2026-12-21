@@ -1,10 +1,9 @@
-import 'dart:developer';
-
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kharis_app/core/configs/app_startup.dart';
 import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/features/onboarding/data/api_service.dart';
+import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
 import 'package:kharis_app/shared/models/model.dart/create_user.dart';
 import 'package:kharis_app/shared/models/user.dart';
 import 'package:kharis_app/shared/network/network_request.dart';
@@ -41,7 +40,6 @@ class OnboardingNotifier extends AsyncNotifier<Response?> {
       LocalStorageUtils.write(AppConstants.userPassword, user.password);
 
       var accessToken = data["token"];
-      log("Access Token: $accessToken");
       UserTokenManager.insertAccessToken(
         accessToken,
       ); // Save User Token on device
@@ -74,7 +72,6 @@ class OnboardingNotifier extends AsyncNotifier<Response?> {
       LocalStorageUtils.write(AppConstants.userPassword, password);
       // getRegisteredAddress(user.addressBook ?? []);
       var accessToken = data["token"];
-      log("Access Token: $accessToken");
       UserTokenManager.insertAccessToken(
         accessToken,
       ); // Save User Token on device

@@ -10,7 +10,6 @@ class LogoutUtil {
     //     .removeDeviceToken(userId: getIt.get<User>().sId!);
     clearUserData();
     //Fix for clearing wallet setup.
-    getIt.unregister<User>();
   }
 
   static void sessionTimeOut() {
@@ -25,7 +24,7 @@ class LogoutUtil {
 
   static void clearUserData() {
     if (getIt.isRegistered<User>()) {
-      // getIt<SettingsCubit>().removeDeviceToken(getIt<User>().id);
+      getIt.unregister<User>();
     }
     LocalStorageUtils.delete(AppConstants.userObject);
     LocalStorageUtils.delete(AppConstants.userToken);

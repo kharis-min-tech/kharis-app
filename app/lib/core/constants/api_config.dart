@@ -101,4 +101,6 @@ class AppURL {
   static const String registerUser = "auth/register";
   static const String loginUser = "auth/login";
   static const String logoutUser = "auth/logout";
+  static const String user = "users/me";
+  static const String deviceToken = "users/devices";
 }
