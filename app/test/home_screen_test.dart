@@ -309,7 +309,26 @@ void main() {
         final home = await _pump(tester, sermons: [_sermon()]);
 
         expect(find.text('Good evening'), findsOneWidget);
-        expect(find.byKey(const Key('home-logo')), findsOneWidget);
+        final logo = tester.getRect(find.byKey(const Key('home-logo')));
+        // The greeting and branch are one block, level with the logo and
+        // the buttons.
+        final text = tester
+            .getRect(find.text('Good evening'))
+            .expandToInclude(
+              tester.getRect(
+                find
+                    .descendant(
+                      of: find.byKey(const Key('home-branch-change')),
+                      matching: find.byType(Text),
+                    )
+                    .last,
+              ),
+            );
+        expect(text.center.dy, moreOrLessEquals(logo.center.dy, epsilon: 2));
+        expect(
+          tester.getCenter(find.byKey(const Key('home-avatar'))).dy,
+          moreOrLessEquals(logo.center.dy, epsilon: 2),
+        );
         await _tap(tester, find.byKey(const Key('home-avatar')));
         expect(home.routes.opened, ['/more']);
       },
@@ -530,6 +549,32 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('day streak'), findsNWidgets(2));
+    });
+
+    testWidgets('without a streak a cell invites one instead of showing 0', (
+      tester,
+    ) async {
+      final home = await _pump(
+        tester,
+        streaks: const Streaks(
+          readToday: false,
+          readingStreak: 0,
+          listenedToday: true,
+          messagesStreak: 1,
+          weekRead: [false, false, false, false, false, false, false],
+          todayIndex: 2,
+        ),
+      );
+
+      final reading = find.byKey(const Key('home-stat-reading-streak'));
+      expect(
+        find.descendant(of: reading, matching: find.text('Start today')),
+        findsOneWidget,
+      );
+      expect(find.text('0'), findsNothing);
+      expect(find.text('day streak'), findsOneWidget);
+      await _tap(tester, reading);
+      expect(home.routes.opened, ['/bible']);
     });
 
     for (final scale in [1.0, 1.3, 2.0]) {
@@ -830,6 +875,13 @@ void main() {
       expect(find.text('Continue listening'), findsOneWidget);
       expect(find.text('Walking in love'), findsOneWidget);
       expect(
+        tester.getTopLeft(find.text('Continue listening')).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const Key('home-branch-header'))).dy,
+        ),
+        reason: 'straight under the stats, before the branch',
+      );
+      expect(
         find.text('Pastor David Antwi \u00b7 28 min left'),
         findsOneWidget,
       );
@@ -856,10 +908,6 @@ void main() {
       await _pump(tester, moments: () async => const [clip]);
 
       expect(find.text('Moments'), findsOneWidget);
-      expect(
-        find.text('Our latest shorts. Tap to watch, swipe for more.'),
-        findsOneWidget,
-      );
       expect(find.text('0:52'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('home-moment-short1')));

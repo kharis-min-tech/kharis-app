@@ -401,23 +401,12 @@ class _HomeMomentsState extends ConsumerState<HomeMoments>
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Moments',
-                    style: KharisText.section.copyWith(color: k.text),
-                  ),
-                ),
-                const SizedBox(height: KSpace.xxs),
-                Text(
-                  'Our latest shorts. Tap to watch, swipe for more.',
-                  style: KharisText.meta.copyWith(color: k.muted),
-                ),
-              ],
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Moments',
+                style: KharisText.section.copyWith(color: k.text),
+              ),
             ),
           ),
           const SizedBox(height: KSpace.xl),

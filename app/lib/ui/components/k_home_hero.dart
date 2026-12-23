@@ -108,7 +108,7 @@ class KHomeHero extends StatelessWidget {
               children: [
                 header,
                 if (message != null) ...[
-                  const SizedBox(height: KSpace.sectionTop * 2),
+                  const SizedBox(height: KSpace.sectionTop),
                   message!,
                 ],
               ],
@@ -120,7 +120,9 @@ class KHomeHero extends StatelessWidget {
   }
 }
 
-/// The greeting line with the branch switcher under it, on ink.
+/// The greeting line with the branch switcher close under it, on ink: one
+/// block, so it centres on the logo and buttons beside it. All of it is the
+/// switcher's touch target, which keeps the two lines together.
 class KHeroGreeting extends StatelessWidget {
   const KHeroGreeting({
     super.key,
@@ -142,30 +144,30 @@ class KHeroGreeting extends StatelessWidget {
     final k = context.k;
     final soft = k.onInk.withValues(alpha: _softText);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          greeting,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: KharisText.button.copyWith(color: k.onInk),
-        ),
-        Semantics(
-          button: true,
-          label: branchSemanticLabel,
-          onTap: onBranch,
-          excludeSemantics: true,
-          child: InkWell(
-            key: branchKey,
-            onTap: onBranch,
-            borderRadius: const BorderRadius.all(
-              Radius.circular(KRadius.button),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: KSize.touchMin),
-              child: Row(
+    return Semantics(
+      button: true,
+      label: '$greeting. $branchSemanticLabel',
+      onTap: onBranch,
+      excludeSemantics: true,
+      child: InkWell(
+        key: branchKey,
+        onTap: onBranch,
+        borderRadius: const BorderRadius.all(Radius.circular(KRadius.button)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: KSize.touchMin),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                greeting,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: KharisText.button.copyWith(color: k.onInk),
+              ),
+              const SizedBox(height: KSpace.xxs),
+              Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   KIcon(KIcons.pin, size: KSize.iconXs, color: soft),
@@ -182,10 +184,10 @@ class KHeroGreeting extends StatelessWidget {
                   KIcon(KIcons.chevronDown, size: KSize.iconXs, color: soft),
                 ],
               ),
-            ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
