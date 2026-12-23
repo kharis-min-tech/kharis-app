@@ -360,7 +360,6 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
                           child: MessageRow(
                             key: ValueKey('search-${results[i].id}'),
                             sermon: results[i],
-                            queue: results,
                           ),
                         ),
                       ),

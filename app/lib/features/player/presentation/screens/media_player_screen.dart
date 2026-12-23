@@ -16,7 +16,7 @@ import 'package:kharis_app/features/player/presentation/media_mode.dart';
 import 'package:kharis_app/features/player/presentation/message_video_engine.dart';
 import 'package:kharis_app/features/player/presentation/player_explore.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart'
-    show startAudioPlayback;
+    show seriesQueue, startAudioPlayback;
 import 'package:kharis_app/features/player/presentation/widgets/media_mode_toggle.dart';
 import 'package:kharis_app/features/player/presentation/widgets/compact_player_bar.dart';
 import 'package:kharis_app/features/player/presentation/widgets/playback_error_banner.dart';
@@ -71,6 +71,7 @@ class MediaPlayerScreen extends ConsumerStatefulWidget {
     required this.sermon,
     this.mode,
     this.queue,
+    this.queueTitle,
     this.startAt,
   });
 
@@ -83,6 +84,9 @@ class MediaPlayerScreen extends ConsumerStatefulWidget {
   /// The list playback was launched from. Null uses the audio engine's
   /// current queue (opened from the mini player).
   final List<Sermon>? queue;
+
+  /// What [queue] is called ("The Portraits Of Christ"), for the queue sheet.
+  final String? queueTitle;
 
   /// Where to open, on the AUDIO timeline (a shared link's `t`). Wins over
   /// the live and saved positions; null keeps the usual resume behaviour.
@@ -145,6 +149,11 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   /// which holds the queue in audio mode, is stopped then).
   List<Sermon> _queueItems = const [];
 
+  /// The name of the list [_queueItems] came from, and which of them the
+  /// member queued themselves: handed back to the audio engine with them.
+  String? _queueTitle;
+  Set<String> _yours = const {};
+
   late final PlaybackHistory _history;
   late final AudioPlayerService _audio;
 
@@ -200,8 +209,17 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       onShow: _onAppShown,
     );
     _mode = resolveInitialMode(widget.sermon, widget.mode);
-    _queueItems = widget.queue ?? _audio.queue?.items ?? const <Sermon>[];
+    final live = _audio.queue;
+    if (widget.queue == null && live != null) {
+      _adopt(live);
+    } else {
+      _queueItems = widget.queue ?? const <Sermon>[];
+      _queueTitle = widget.queueTitle;
+    }
     if (_mode == MediaMode.video) {
+      // The stop below clears the engine's queue; what the member queued
+      // themselves still plays next.
+      if (widget.queue != null) _queueFor(_sermon, live?.yours ?? const []);
       final startAt = widget.startAt;
       final handoff = startAt != null
           ? startAt + _video.offsetFor(_sermon)
@@ -219,6 +237,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           _sermon,
           startAt: widget.startAt,
           queue: _queueItems,
+          title: _queueTitle,
+          yours: _yours,
         ),
       );
     } else {
@@ -304,8 +324,20 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     if (_audio.currentSermon?.id == _sermon.id && _audio.failure == null) {
       return;
     }
-    unawaited(startAudioPlayback(ref, _sermon, queue: _queueItems));
+    _startAudio(_sermon);
   }
+
+  /// Starts [sermon] on the audio engine in the queue held here.
+  void _startAudio(Sermon sermon, {Duration? startAt}) => unawaited(
+    startAudioPlayback(
+      ref,
+      sermon,
+      startAt: startAt,
+      queue: _queueItems,
+      title: _queueTitle,
+      yours: _yours,
+    ),
+  );
 
   /// Switches engines in place, handing the playback position across
   /// (mapped through [Sermon.videoStart], see [MediaPlayerScreen]).
@@ -351,14 +383,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     });
     // The engine seeks at load time, so the member hears the handoff
     // point straight away instead of a blip from the old resume point.
-    unawaited(
-      startAudioPlayback(
-        ref,
-        twin,
-        startAt: handoff > Duration.zero ? handoff : null,
-        queue: _queueItems,
-      ),
-    );
+    _startAudio(twin, startAt: handoff > Duration.zero ? handoff : null);
   }
 
   /// The app left the screen (home, app switcher, lock): a playing video
@@ -420,7 +445,30 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
 
   /// The video-mode queue: any entry with a medium to play.
   PlaybackQueue get _videoQueue =>
-      PlaybackQueue.from(_sermon, _queueItems, (s) => s.hasAudio || s.hasVideo);
+      PlaybackQueue.from(_sermon, _queueItems, _playable);
+
+  static bool _playable(Sermon s) => s.hasAudio || s.hasVideo;
+
+  /// Makes [added] (what the member queued) play straight after [sermon] in
+  /// [_queueItems], ahead of the rest.
+  void _queueFor(Sermon sermon, List<Sermon> added) {
+    if (added.isEmpty) return;
+    final queue = PlaybackQueue.from(
+      sermon,
+      _queueItems,
+      _playable,
+    ).carrying(added);
+    _queueItems = queue.items;
+    _yours = {for (final s in queue.yours) s.id};
+  }
+
+  /// Takes the audio engine's [queue] as this screen's, less the message
+  /// Autoplay picked: the engine picks its own again.
+  void _adopt(PlaybackQueue queue) {
+    _queueItems = queue.withPick(null).items;
+    _queueTitle = queue.title;
+    _yours = {for (final s in queue.yours) s.id};
+  }
 
   /// Opens [target] in place: video when it has one, else hands it to audio.
   void _openInVideoMode(Sermon target) {
@@ -439,7 +487,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       _sermon = target;
       _mode = MediaMode.audio;
     });
-    unawaited(startAudioPlayback(ref, target, queue: _queueItems));
+    _startAudio(target);
   }
 
   /// Follows the audio engine through its queue (Next, lock-screen skip,
@@ -454,15 +502,12 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   void _followAudioQueue(PlaybackQueue? queue) {
     if (queue == null || _mode != MediaMode.audio || !mounted) return;
     final current = queue.current;
-    if (_queueItems.any((s) => _sameMessage(s, current))) {
-      _adoptIntoQueue(current);
-      _queueItems = PlaybackQueue.mergeLaunchList(
-        queue.items,
-        _queueItems,
-        (s) => !s.hasAudio && !queue.items.any((e) => _sameMessage(e, s)),
-      );
-    } else {
-      _queueItems = queue.items;
+    final launched = _queueItems;
+    _adopt(queue);
+    if (launched.any((s) => _sameMessage(s, current))) {
+      _queueItems = PlaybackQueue.mergeLaunchList(_queueItems, [
+        for (final s in launched) _sameMessage(s, current) ? current : s,
+      ], (s) => !s.hasAudio && !queue.items.any((e) => _sameMessage(e, s)));
     }
     if (current.id != _sermon.id) {
       setState(() => _sermon = current);
@@ -484,41 +529,30 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
         : Duration.zero;
   }
 
-  // ── Up next / More like this ───────────────────────────────────────────────
+  // ── More to play ───────────────────────────────────────────────────────────
 
-  /// The message Next moves to: the video queue's in video mode, else the
-  /// audio engine's while it plays the message on screen. Null at the end
-  /// of the queue (the card hides; Next is disabled there too).
-  Sermon? _upNext() {
-    if (_mode == MediaMode.video) return _videoQueue.next;
-    final queue = ref.watch(playbackQueueProvider).valueOrNull;
-    if (queue == null || !_sameMessage(queue.current, _sermon)) return null;
-    return queue.next;
-  }
-
-  /// Same as the Next control: the audio engine skips (the screen follows
-  /// it), or video opens the next entry in place.
-  void _playUpNext(Sermon next) {
+  /// Plays [target], a suggestion under the player, in place, as a tap in
+  /// Messages would: the rest of its series follows it, and what the member
+  /// queued themselves still plays next.
+  void _openSuggestion(Sermon target) {
     _scrollToTop();
-    if (_mode == MediaMode.video) {
-      _openInVideoMode(next);
-      return;
-    }
-    unawaited(_audio.skipToNext());
-  }
-
-  /// Plays [target] from the "More like this" [rail] in place. The rail
-  /// becomes the queue, so Next and Up next carry on through it.
-  void _openRelated(Sermon target, List<Sermon> rail) {
-    _scrollToTop();
-    _queueItems = rail;
+    final added = _mode == MediaMode.video
+        ? _videoQueue.marking(_yours).yours
+        : _audio.queue?.yours ?? const <Sermon>[];
+    _queueItems = seriesQueue(ref, target);
+    _queueTitle = target.series?.trim();
+    _yours = const {};
+    _queueFor(target, [
+      for (final s in added)
+        if (s.id != target.id) s,
+    ]);
     if (_mode == MediaMode.video) {
       _openInVideoMode(target);
       return;
     }
     if (target.hasAudio) {
       setState(() => _sermon = target);
-      unawaited(startAudioPlayback(ref, target, queue: rail));
+      _startAudio(target);
       return;
     }
     // A video-only message: video takes over in place, as in the toggle.
@@ -576,7 +610,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     }
     final k = context.k;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final upNext = _upNext();
+    final nextPart = ref.watch(nextInSeriesProvider(_sermon));
     final related = ref.watch(relatedMessagesProvider(_sermon));
     final explore = PlayerExplore(context: context, ref: ref, sermon: _sermon);
     final exploreTiles = explore.tiles();
@@ -707,7 +741,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                             ),
                           ),
                           // Below the player, Spotify-style panels: about the
-                          // message, more like it, where to explore, up next.
+                          // message, its series' next part, more like it,
+                          // where to explore.
                           if ((_sermon.description?.trim() ?? '').isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: KSpace.md),
@@ -718,15 +753,29 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                 ),
                               ),
                             ),
+                          if (nextPart != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: KSpace.xl),
+                              child: PlayerDiscoveryPanel(
+                                child: SuggestedMessages(
+                                  key: const Key('player-next-part'),
+                                  title: 'Next in this series',
+                                  sermons: [nextPart],
+                                  onOpen: _openSuggestion,
+                                  onSeeAll: explore.series(),
+                                ),
+                              ),
+                            ),
                           if (related.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: KSpace.xl),
                               child: PlayerDiscoveryPanel(
-                                child: RelatedMessagesRail(
+                                child: SuggestedMessages(
+                                  key: const Key('player-related'),
+                                  title: 'You might also like',
                                   sermons: related,
-                                  onOpen: (target) =>
-                                      _openRelated(target, related),
-                                  onSeeAll: () => explore.openMessages((_) {}),
+                                  onOpen: _openSuggestion,
+                                  onSeeAll: explore.theme(),
                                 ),
                               ),
                             ),
@@ -735,16 +784,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                               padding: const EdgeInsets.only(top: KSpace.xl),
                               child: PlayerDiscoveryPanel(
                                 child: ExploreMessagesRow(tiles: exploreTiles),
-                              ),
-                            ),
-                          if (upNext != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: KSpace.xl),
-                              child: PlayerDiscoveryPanel(
-                                child: UpNextCard(
-                                  sermon: upNext,
-                                  onTap: () => _playUpNext(upNext),
-                                ),
                               ),
                             ),
                         ],

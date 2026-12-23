@@ -8,11 +8,19 @@ import 'package:kharis_app/shared/models/sermon.dart';
 
 /// One [FakeAudioPlayerService.play] request, as the caller made it.
 class PlayCall {
-  const PlayCall(this.sermon, {this.startAt, this.queue});
+  const PlayCall(
+    this.sermon, {
+    this.startAt,
+    this.queue,
+    this.title,
+    this.yours = const {},
+  });
 
   final Sermon sermon;
   final Duration? startAt;
   final List<Sermon>? queue;
+  final String? title;
+  final Set<String> yours;
 }
 
 /// [AudioPlayerService] with no just_audio engine behind it.
@@ -136,11 +144,26 @@ class FakeAudioPlayerService implements AudioPlayerService {
     Sermon sermon, {
     Duration? startAt,
     List<Sermon>? queue,
+    String? title,
+    Set<String> yours = const {},
   }) async {
-    calls.add(PlayCall(sermon, startAt: startAt, queue: queue));
+    calls.add(
+      PlayCall(
+        sermon,
+        startAt: startAt,
+        queue: queue,
+        title: title,
+        yours: yours,
+      ),
+    );
     if (!playResult) return false;
     current = sermon;
-    _setQueue(PlaybackQueue.from(sermon, queue));
+    final launched = PlaybackQueue.from(sermon, queue, null, title);
+    _setQueue(
+      yours.isNotEmpty
+          ? launched.marking(yours)
+          : launched.carrying(_queue?.yours ?? const []),
+    );
     if (startAt != null) positionValue = startAt;
     final gate = playGate;
     if (gate != null) await gate;
@@ -220,10 +243,26 @@ class FakeAudioPlayerService implements AudioPlayerService {
   }
 
   @override
-  Future<void> clearUpNext() async {
+  Future<void> clearYours() async {
     final queue = _queue;
-    if (queue != null) _setQueue(queue.clearUpNext());
+    if (queue != null) _setQueue(queue.clearYours());
   }
+
+  @override
+  Future<void> clearRest() async {
+    final queue = _queue;
+    if (queue != null) _setQueue(queue.clearRest());
+  }
+
+  @override
+  Future<void> undoAdd(Sermon sermon, PlaybackQueue before) async =>
+      _setQueue(before);
+
+  @override
+  Future<void> refreshPick() async {}
+
+  /// Gives the queue Autoplay's [sermon], as the engine does by itself.
+  void pick(Sermon sermon) => _setQueue(_queue!.withPick(sermon));
 
   @override
   Future<void> moveInQueue(int from, int to) async {
@@ -249,7 +288,8 @@ class FakeAudioPlayerService implements AudioPlayerService {
     queueItemSkips.add(index);
     final queue = _queue;
     if (queue == null || index == queue.index) return;
-    _setQueue(queue.moveTo(index));
+    final (ready, at) = queue.jumpingTo(index);
+    _setQueue(ready.moveTo(at));
     current = _queue!.current;
     positionValue = Duration.zero;
   }

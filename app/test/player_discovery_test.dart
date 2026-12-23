@@ -72,12 +72,32 @@ void main() {
   // ── Ranking ─────────────────────────────────────────────────────────────────
 
   group('relatedMessages', () {
-    final current = _s(
+    Sermon themed(
+      String id,
+      String title, {
+      DateTime? at,
+      String? theme,
+      List<String> passages = const [],
+      String? series,
+      String? videoId,
+      List<String> related = const [],
+    }) => _s(
+      id,
+      series: series,
+      at: at,
+      videoId: videoId,
+      related: related,
+    ).copyWith(title: title, category: theme, passages: passages);
+
+    final current = themed(
       '100',
+      'Walking By Faith',
+      theme: 'Faith & Growth',
       series: 'Faith Walk',
       at: DateTime(2024, 5, 10),
       videoId: 'v100',
-      related: ['300', '200', '999', '100'],
+      related: ['300', '999', '100', 'part'],
+      passages: ['Hebrews 11:1-6'],
     );
     // The CMS copy of the same message, carrying one more site pick.
     final currentVariant = _s(
@@ -87,59 +107,131 @@ void main() {
       related: ['400'],
     );
     final library = [
-      _s('p-old', at: DateTime(2020)),
-      _s('p-nodate'),
-      _s('p-new', at: DateTime(2025)),
-      // Another variant of 300: listed once only.
-      _s('yt_v300', audio: false, videoId: 'v300', at: DateTime(2026)),
-      _s('s-nodate', speaker: 'Other', series: 'faith walk '),
-      _s('s-far', speaker: 'Other', series: 'Faith Walk', at: DateTime(2023)),
-      _s(
-        's-near',
-        speaker: 'Other',
+      themed(
+        'theme-far',
+        'Standing Firm',
+        theme: 'Faith & Growth',
+        at: DateTime(2020),
+      ),
+      themed(
+        'theme-near',
+        'Growing Up',
+        theme: 'Faith & Growth',
+        at: DateTime(2024, 6),
+      ),
+      themed(
+        'theme-title',
+        'The Faith That Speaks',
+        theme: 'Faith & Growth',
+        at: DateTime(2015),
+      ),
+      themed(
+        'chapter',
+        'The Substance',
+        theme: 'Prayer & Fasting',
+        passages: ['Hebrews 11:32'],
+      ),
+      themed(
+        'other-chapter',
+        'Entering Rest',
+        theme: 'Prayer & Fasting',
+        passages: ['Hebrews 1:1'],
+      ),
+      // By the same speaker and new, but about something else.
+      themed('newest', 'Raising Teens', theme: 'Parenting & Children'),
+      themed(
+        'part',
+        'Walking By Faith Part 2',
+        theme: 'Faith & Growth',
         series: 'Faith Walk',
-        at: DateTime(2024, 5, 3),
       ),
       _s('short', videoId: 'vs', duration: const Duration(minutes: 1)),
-      _s('silent', audio: false),
       _s('400', speaker: 'Other'),
+      _s('yt_v300', audio: false, videoId: 'v300'),
       _s('300', speaker: 'Other', videoId: 'v300'),
-      _s('200', speaker: 'Other'),
       currentVariant,
       current,
     ];
+    List<String> ids(Iterable<Sermon> sermons) => [
+      for (final s in sermons) s.id,
+    ];
 
-    test('site picks, then series by date distance, then speaker newest', () {
-      expect(relatedMessages(current, library).map((s) => s.id), [
+    test('site picks, then the same Bible chapter, then the same theme: '
+        'closest title, then closest in time', () {
+      expect(ids(relatedMessages(current, library, limit: 20)), [
         '300',
-        '200',
         '400',
-        's-near',
-        's-far',
-        's-nodate',
-        'p-new',
-        'p-old',
-        'p-nodate',
+        'chapter',
+        'theme-title',
+        'theme-near',
+        'theme-far',
       ]);
     });
-    test('opened from another variant, the same messages come back', () {
+
+    test('never padded with the speaker\'s newest, and the rest of the '
+        'series is left to its own block', () {
+      final all = ids(relatedMessages(current, library, limit: 20));
+      expect(all, isNot(contains('newest')));
+      expect(all, isNot(contains('other-chapter')));
+      expect(all, isNot(contains('part')));
+    });
+
+    test('at most five, and what is skipped makes room for the next', () {
+      expect(ids(relatedMessages(current, library)), hasLength(5));
       expect(
-        relatedMessages(currentVariant, library).map((s) => s.id),
-        unorderedEquals(relatedMessages(current, library).map((s) => s.id)),
+        ids(
+          relatedMessages(
+            current,
+            library,
+            limit: 2,
+            skip: (s) => s.id == '300',
+          ),
+        ),
+        ['400', 'chapter'],
       );
-    });
-
-    test('caps at the limit', () {
-      expect(relatedMessages(current, library, limit: 3).map((s) => s.id), [
-        '300',
-        '200',
-        '400',
-      ]);
     });
 
     test('nothing related: empty, never the message itself', () {
       expect(relatedMessages(current, [current, currentVariant]), isEmpty);
-      expect(relatedMessages(_s('x', speaker: ' '), library), isEmpty);
+      final odd = themed('x', 'Untitled', theme: 'Other');
+      expect(
+        relatedMessages(odd, [odd, themed('y', 'Untitled', theme: 'Other')]),
+        isEmpty,
+        reason: 'the catch-all theme relates nothing',
+      );
+    });
+  });
+
+  group('a series', () {
+    final day = DateTime(2026, 11);
+    final parts = [
+      // The library is newest first; parts 2 and 3 share a day.
+      _s('4', series: 'Portraits', at: DateTime(2026, 11, 22)),
+      _s(
+        '2',
+        series: 'Portraits',
+        at: DateTime(2026, 11, 8),
+      ).copyWith(title: 'Portraits: Part 2'),
+      _s(
+        '3',
+        series: ' portraits',
+        at: DateTime(2026, 11, 8),
+      ).copyWith(title: 'Portraits: Part 3'),
+      _s('1', series: 'Portraits', at: day),
+      _s('else', at: DateTime(2026, 12)),
+    ];
+
+    test('runs in preaching order, whatever part it is opened from', () {
+      for (final part in parts.take(4)) {
+        expect(seriesOf(part, parts).map((s) => s.id), ['1', '2', '3', '4']);
+      }
+      expect(seriesOf(parts.last, parts), isEmpty);
+    });
+
+    test('the next part follows; the last has none', () {
+      expect(nextInSeries(parts[1], parts)?.id, '3');
+      expect(nextInSeries(parts[0], parts), isNull);
+      expect(nextInSeries(parts.last, parts), isNull);
     });
   });
 
@@ -188,108 +280,104 @@ void main() {
       await tester.pump();
     }
 
-    Finder inUpNext(String text) => find.descendant(
-      of: find.byKey(const Key('player-up-next')),
-      matching: find.text(text),
-    );
-
-    group('Up next', () {
-      final queue = [_s('1'), _s('2'), _s('3')];
-
-      testWidgets('shows the queue\'s next message; a tap skips to it', (
-        tester,
-      ) async {
-        await audio.play(queue.first, queue: queue);
-        await open(tester, queue.first, queue: queue);
-
-        expect(inUpNext('Message 2'), findsOneWidget);
-        expect(
-          find.bySemanticsLabel(RegExp('^Up next, Message 2')),
-          findsOneWidget,
-        );
-
-        await tester.ensureVisible(find.byKey(const Key('player-up-next')));
-        await tester.tap(find.byKey(const Key('player-up-next')));
-        await tester.pumpAndSettle();
-
-        expect(audio.nextCalls, 1);
-        expect(audio.current?.id, '2');
-        expect(inUpNext('Message 3'), findsOneWidget);
-      });
-
-      testWidgets('hidden at the end of the queue', (tester) async {
-        await audio.play(queue.last, queue: queue);
-        await open(tester, queue.last, queue: queue);
-
-        expect(find.byKey(const Key('player-up-next')), findsNothing);
-      });
-
-      testWidgets('video mode walks the video queue', (tester) async {
-        MediaPlayerScreen.debugDisableVideoEngine = true;
-        addTearDown(() => MediaPlayerScreen.debugDisableVideoEngine = false);
-        final videos = [
-          _s('5', audio: false, videoId: 'v5'),
-          _s('6', audio: false, videoId: 'v6'),
-        ];
-        await open(tester, videos.first, queue: videos, mode: MediaMode.video);
-
-        expect(inUpNext('Message 6'), findsOneWidget);
-        await tester.ensureVisible(find.byKey(const Key('player-up-next')));
-        await tester.tap(find.byKey(const Key('player-up-next')));
-        await tester.pumpAndSettle();
-
-        expect(find.byKey(const Key('player-up-next')), findsNothing);
-        expect(audio.calls, isEmpty, reason: 'video stays in video');
-      });
-    });
-
-    group('You might also like', () {
+    group('under the player', () {
       final current = _s('1', series: 'Grace', related: ['9']);
       final library = [
-        current,
-        _s('2', speaker: 'Other', series: 'Grace'),
-        _s('9', speaker: 'Other'),
+        _s('2', series: 'Grace', at: DateTime(2026, 2)),
+        current.copyWith(publishedAt: DateTime(2026)),
+        _s('9', at: DateTime(2021, 5), duration: const Duration(minutes: 41)),
       ];
 
-      testWidgets('lists related messages; a tap plays it with the rail as '
-          'the queue', (tester) async {
+      testWidgets('the next part of the series, then what is related, by date '
+          'and length', (tester) async {
         await audio.play(current, queue: [current]);
-        await open(tester, current, library: library, queue: [current]);
+        await open(tester, library[1], library: library, queue: [current]);
 
-        final rail = find.byKey(const Key('player-related'));
-        expect(rail, findsOneWidget);
-        expect(find.text('You might also like'), findsOneWidget);
-        final first = find.descendant(
-          of: rail,
-          matching: find.text('Message 9'),
-        );
-        final second = find.descendant(
-          of: rail,
-          matching: find.text('Message 2'),
-        );
-        // Listed as rows, the closest match first.
         expect(
-          tester.getTopLeft(first).dy,
-          lessThan(tester.getTopLeft(second).dy),
+          find.descendant(
+            of: find.byKey(const Key('player-next-part')),
+            matching: find.text('Message 2'),
+          ),
+          findsOneWidget,
         );
+        final rail = find.byKey(const Key('player-related'));
+        expect(
+          find.descendant(of: rail, matching: find.text('Message 9')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: rail, matching: find.text('1 May 2021 · 41 min')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: rail, matching: find.text('Message 2')),
+          findsNothing,
+        );
+        expect(find.text('Up next'), findsNothing, reason: 'the queue has it');
+      });
 
-        await tester.ensureVisible(first);
-        await tester.tap(first);
+      testWidgets('a tap plays it and leaves the member\'s queue next', (
+        tester,
+      ) async {
+        await audio.play(current, queue: [current]);
+        await audio.addToQueue(_s('7'));
+        await open(tester, current, library: library);
+
+        final row = find.text('Message 9');
+        await tester.ensureVisible(row);
+        await tester.tap(row);
         await tester.pumpAndSettle();
 
-        expect(audio.calls.last.sermon.id, '9');
-        expect(audio.calls.last.queue?.map((s) => s.id), ['9', '2']);
-        // The rail is the queue now, so Up next follows it.
-        expect(inUpNext('Message 2'), findsOneWidget);
+        expect(audio.current?.id, '9');
+        expect([for (final s in audio.queue!.items) s.id], ['9', '7']);
+        expect([for (final s in audio.queue!.yours) s.id], ['7']);
+      });
+
+      testWidgets('the member\'s queue survives a switch to Watch and back', (
+        tester,
+      ) async {
+        MediaPlayerScreen.debugDisableVideoEngine = true;
+        addTearDown(() => MediaPlayerScreen.debugDisableVideoEngine = false);
+        final both = _s('1', videoId: 'v1');
+        await audio.play(both, queue: [both, _s('2')], title: 'Grace');
+        await audio.addToQueue(_s('7'));
+        await open(tester, both);
+
+        await tester.tap(find.text('Watch'));
+        await tester.pumpAndSettle();
+        expect(audio.queue, isNull, reason: 'video owns playback');
+        await tester.tap(find.text('Listen'));
+        await tester.pumpAndSettle();
+
+        expect([for (final s in audio.queue!.yours) s.id], ['7']);
+        expect([for (final s in audio.queue!.rest) s.id], ['2']);
+        expect(audio.queue!.title, 'Grace');
       });
 
       testWidgets('hidden when nothing is related', (tester) async {
         await audio.play(current, queue: [current]);
         await open(tester, current, library: [current], queue: [current]);
 
+        expect(find.byKey(const Key('player-next-part')), findsNothing);
         expect(find.byKey(const Key('player-related')), findsNothing);
         expect(find.text('You might also like'), findsNothing);
       });
+    });
+
+    testWidgets('Explore leaves out the speaker of most of the library', (
+      tester,
+    ) async {
+      final guest = _s('5', speaker: 'Guest Speaker');
+      final library = [_s('1'), _s('2'), _s('3'), guest];
+
+      await audio.play(library.first);
+      await open(tester, library.first, library: library);
+      expect(find.byKey(const Key('player-explore-speaker')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await audio.play(guest);
+      await open(tester, guest, library: library);
+      expect(find.byKey(const Key('player-explore-speaker')), findsOneWidget);
     });
 
     group('Explore', () {
@@ -307,9 +395,8 @@ void main() {
               routes: [
                 GoRoute(
                   path: 'collection',
-                  builder: (_, state) => Text(
-                    'collection ${state.uri.queryParameters}',
-                  ),
+                  builder: (_, state) =>
+                      Text('collection ${state.uri.queryParameters}'),
                 ),
               ],
             ),
@@ -388,9 +475,8 @@ void main() {
                 routes: [
                   GoRoute(
                     path: 'collection',
-                    builder: (_, state) => Text(
-                      'collection ${state.uri.queryParameters}',
-                    ),
+                    builder: (_, state) =>
+                        Text('collection ${state.uri.queryParameters}'),
                   ),
                 ],
               ),
@@ -458,12 +544,9 @@ void main() {
     });
 
     group('compact bar', () {
-      final current = _s('1', series: 'Grace', related: ['9']);
-      final library = [
-        current,
-        _s('2', speaker: 'Other', series: 'Grace'),
-        _s('9', speaker: 'Other'),
-      ];
+      // Enough under the player for the transport to scroll away.
+      final current = _s('1', related: ['6', '7', '8', '9']);
+      final library = [current, for (final id in current.relatedIds) _s(id)];
 
       bool barShown(WidgetTester tester) =>
           tester

@@ -43,8 +43,7 @@ class _FullPlayerScreenState extends ConsumerState<FullPlayerScreen> {
       key: ValueKey('full-player-${sermon.id}'),
       sermon: sermon,
       mode: MediaMode.audio,
-      // Previous / Next keep walking the list playback was launched from.
-      queue: ref.read(audioPlayerServiceProvider).queue?.items,
+      // No queue: Previous / Next keep walking the audio engine's.
     );
   }
 }

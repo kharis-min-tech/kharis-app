@@ -211,6 +211,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
                     ref,
                     sermons.first,
                     queue: sermons,
+                    title: playlist.name,
                   ),
                 ),
                 const SizedBox(height: KSpace.x3),
@@ -222,8 +223,13 @@ class PlaylistDetailScreen extends ConsumerWidget {
                         sermon: sermon,
                         removeLabel:
                             'Remove ${sermon.title} from this collection',
-                        onTap: () =>
-                            startPlayback(context, ref, sermon, queue: sermons),
+                        onTap: () => startPlayback(
+                          context,
+                          ref,
+                          sermon,
+                          queue: sermons,
+                          title: playlist.name,
+                        ),
                         onRemove: () => _removeSermon(context, ref, sermon),
                       ),
                   ],

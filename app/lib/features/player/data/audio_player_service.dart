@@ -18,6 +18,10 @@ import 'package:kharis_app/shared/models/sermon.dart';
 export 'package:kharis_app/features/player/data/playback_network_lock.dart';
 export 'package:kharis_app/features/player/data/playback_queue.dart';
 
+/// What Autoplay plays after [queue], never one of [declined]; null when
+/// nothing is related enough.
+typedef PickNext = Sermon? Function(PlaybackQueue queue, Set<String> declined);
+
 /// A playback load that failed, carried with the sermon it belongs to so a
 /// banner never outlives the message it describes.
 @immutable
@@ -45,12 +49,13 @@ class PlaybackFailure {
 /// Lifecycle: create once, dispose when the owning scope is destroyed.
 /// The Riverpod provider calls [dispose] via [ref.onDispose].
 ///
-/// Queue: every [play] carries the list the member launched from as a
-/// [PlaybackQueue]. The native player holds a window of that queue (the
-/// current message and its neighbours) as the player's playlist, so a
-/// finished message advances on its own. The window grows at its edges as
-/// the member moves, never reloading the message on air. The OS media
-/// controls (notification, lock screen, CarPlay) drive this service through
+/// Queue: a [PlaybackQueue] holds what the member added, then the rest of the
+/// list they launched from, then one message Autoplay picks. The native player
+/// holds a window of that queue (the current message and its neighbours) as the
+/// player's playlist, so a finished message advances on its own. The window
+/// grows at its edges as the member moves, never reloading the message on air.
+/// The OS media controls (notification, lock screen, CarPlay) drive this
+/// service through
 /// `KharisAudioHandler`.
 ///
 /// Playback resume: position is persisted through [PlaybackHistory] every
@@ -73,12 +78,16 @@ class AudioPlayerService {
   /// [networkLock] keeps the Wi-Fi radio awake while a stream plays; the
   /// platform one by default.
   ///
+  /// [pickNext] chooses what Autoplay plays once the queue runs out; without
+  /// it playback stops there.
+  ///
   /// [interruptions] and [becomingNoisy] stand in for the audio session's
   /// own streams (tests); see [interrupted].
   AudioPlayerService(
     this._cache, {
     PlaybackHistory? history,
     this._localAudio,
+    this._pickNext,
     PlaybackNetworkLock? networkLock,
     Stream<AudioInterruptionEvent>? interruptions,
     Stream<void>? becomingNoisy,
@@ -119,7 +128,7 @@ class AudioPlayerService {
   /// Preference key of the persisted Autoplay setting (on unless set off).
   static const String autoplayPreferenceKey = 'playback_autoplay';
 
-  /// Whether a finished message rolls on to the next one in the queue.
+  /// Whether a related message plays once the queue runs out.
   late bool _autoplay;
   final StreamController<bool> _autoplayController =
       StreamController<bool>.broadcast();
@@ -135,6 +144,10 @@ class AudioPlayerService {
   final CacheService _cache;
   final PlaybackHistory _history;
   final Uri? Function(Sermon sermon)? _localAudio;
+  final PickNext? _pickNext;
+
+  /// Autoplay picks the member took off the queue: not offered again.
+  final Set<String> _declinedPicks = {};
   Sermon? _currentSermon;
 
   /// The list playback was launched from, positioned on [_currentSermon].
@@ -581,24 +594,42 @@ class AudioPlayerService {
     _cache.cachePreference(queuePreferenceKey, {
       'current': queue.current.id,
       'items': [for (var i = from; i < to; i++) queue.items[i].toJson()],
+      'queued': math.min(queue.queued, _savedUpNext),
+      'picked': queue.picked && to == queue.items.length,
+      'title': ?queue.title,
     });
   }
 
-  /// The saved queue's messages when it was saved around [sermon], else
-  /// null.
-  List<Sermon>? _savedQueueAround(Sermon sermon) {
+  /// The queue saved around [sermon], or [sermon] alone when there is none.
+  ///
+  /// One saved before queues said which messages the member added held the
+  /// whole library, so it is left behind.
+  PlaybackQueue _savedQueueAround(Sermon sermon) {
+    final alone = PlaybackQueue.from(sermon);
     final raw = _cache.getPreference<Object?>(queuePreferenceKey, null);
-    if (raw is! Map || raw['current'] != sermon.id) return null;
+    if (raw is! Map || raw['current'] != sermon.id) return alone;
     final items = raw['items'];
-    if (items is! List) return null;
+    final queued = raw['queued'];
+    final title = raw['title'];
+    if (items is! List || queued is! int) return alone;
     try {
-      return [
+      final messages = [
         for (final json in items)
           if (json is Map) Sermon.fromJson(Map<String, dynamic>.from(json)),
       ];
+      final pick = raw['picked'] == true ? messages.removeLast() : null;
+      final queue = PlaybackQueue.from(
+        sermon,
+        messages,
+        null,
+        title is String ? title : null,
+      );
+      return queue
+          .marking({for (final s in queue.upNext.take(queued)) s.id})
+          .withPick(pick);
     } catch (_) {
       // A snapshot from an older model that no longer parses: no queue.
-      return null;
+      return alone;
     }
   }
 
@@ -664,8 +695,8 @@ class AudioPlayerService {
   double get speed => _player.speed;
   Stream<double> get speedStream => _player.speedStream;
 
-  /// Whether a finished message rolls on to the next one in the queue.
-  /// Persisted; on by default.
+  /// Whether a related message plays once the queue runs out. Persisted; on
+  /// by default.
   bool get autoplay => _autoplay;
 
   /// Emits [autoplay] whenever it changes.
@@ -738,7 +769,7 @@ class AudioPlayerService {
       // The engine moved on by itself at the end of a message.
       _leave(left, live.$2, length);
     }
-    _queue = queue.moveTo(index);
+    _queue = _withPick(queue.moveTo(index));
     _currentSermon = sermon;
     _lastPositionSave = null;
     _recoveredFrom = null;
@@ -779,9 +810,9 @@ class AudioPlayerService {
     final queue = _queue;
     if (!_hasWindow || queue == null) return;
     final end = _windowStart + _player.audioSources.length;
-    // With Autoplay off (or the sleep timer holding at the end) the next
-    // message is not lined up, so the engine stops at the end of this one.
-    // Next still reaches it with a fresh load.
+    // With the sleep timer holding at the end the next message is not lined
+    // up, so the engine stops at the end of this one. Next still reaches it
+    // with a fresh load.
     if (_linesUpNext &&
         queue.hasNext &&
         queue.index + 1 >= end &&
@@ -994,7 +1025,11 @@ class AudioPlayerService {
 
   /// Plays [sermon] as part of [queue] (the list the member launched from;
   /// null plays it alone), from [startAt] when given or else the saved
-  /// resume point.
+  /// resume point. [title] names that list.
+  ///
+  /// What the member added themselves ([PlaybackQueue.yours]) is kept and
+  /// still plays next. [yours] names those messages when [queue] already
+  /// holds them: a queue handed back from the video engine.
   ///
   /// Re-requesting the message already on air does not reload it: the queue
   /// is adopted, [startAt] is sought, and paused or finished playback
@@ -1008,33 +1043,45 @@ class AudioPlayerService {
     Sermon sermon, {
     Duration? startAt,
     List<Sermon>? queue,
+    String? title,
+    Set<String> yours = const {},
+  }) async {
+    final launched = PlaybackQueue.from(sermon, queue, null, title);
+    final next = _withPick(
+      yours.isNotEmpty
+          ? launched.marking(yours)
+          : launched.carrying(_queue?.yours ?? const []),
+    );
+    if (!_isLive(sermon)) return _playFrom(next, startAt: startAt);
+
+    _setInterrupted(false);
+    if (queue != null && next != _queue) {
+      _queue = next;
+      _emitQueue();
+      await _safely(_rebuildWindow());
+    }
+    if (startAt != null) {
+      await _player.seek(startAt);
+    } else if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero, index: _player.currentIndex);
+    }
+    await _startEngine();
+    return true;
+  }
+
+  /// Loads [playbackQueue]'s current message and starts it; see [play].
+  Future<bool> _playFrom(
+    PlaybackQueue playbackQueue, {
+    Duration? startAt,
   }) async {
     _setInterrupted(false);
-    if (_isLive(sermon)) {
-      if (queue != null) {
-        final next = PlaybackQueue.from(sermon, queue);
-        if (next != _queue) {
-          _queue = next;
-          _emitQueue();
-          await _safely(_rebuildWindow());
-        }
-      }
-      if (startAt != null) {
-        await _player.seek(startAt);
-      } else if (_player.processingState == ProcessingState.completed) {
-        await _player.seek(Duration.zero, index: _player.currentIndex);
-      }
-      await _startEngine();
-      return true;
-    }
-
+    final sermon = playbackQueue.current;
     final token = ++_loadToken;
     if (_currentSermon?.id == sermon.id) {
       _saveCurrentPosition();
     } else {
       _leaveOnAir();
     }
-    final playbackQueue = PlaybackQueue.from(sermon, queue);
     _queue = playbackQueue;
     _currentSermon = sermon;
     _expectedIndex = null;
@@ -1098,9 +1145,9 @@ class AudioPlayerService {
   /// Re-attempts the loaded sermon after a failure, in the same queue. False
   /// when there is nothing loaded to retry.
   Future<bool> retry() {
-    final sermon = _currentSermon;
-    if (sermon == null) return Future.value(false);
-    return play(sermon, queue: _queue?.items);
+    final queue = _queue;
+    if (queue == null) return Future.value(false);
+    return _playFrom(queue);
   }
 
   /// Loads [sermon] paused at its saved resume position, without starting
@@ -1114,7 +1161,7 @@ class AudioPlayerService {
   Future<void> loadPaused(Sermon sermon) async {
     if (_currentSermon != null || !sermon.hasAudio) return;
     final token = ++_loadToken;
-    final queue = PlaybackQueue.from(sermon, _savedQueueAround(sermon));
+    final queue = _withPick(_savedQueueAround(sermon));
     _currentSermon = sermon;
     _queue = queue;
     _emitQueue();
@@ -1142,7 +1189,8 @@ class AudioPlayerService {
   Future<bool> playNext(Sermon sermon) =>
       _addToQueue(sermon, (queue) => queue.playNext(sermon));
 
-  /// Puts [sermon] at the end of the queue ("Add to queue"); see [playNext].
+  /// Puts [sermon] after what the member already added ("Add to queue"),
+  /// ahead of the rest of the list playing; see [playNext].
   Future<bool> addToQueue(Sermon sermon) =>
       _addToQueue(sermon, (queue) => queue.add(sermon));
 
@@ -1159,13 +1207,31 @@ class AudioPlayerService {
     return true;
   }
 
-  /// Takes the entry at [index] (into [PlaybackQueue.items]) out of the
-  /// queue. The message playing cannot be removed.
-  Future<void> removeFromQueue(int index) =>
-      _editQueue((queue) => queue.removeAt(index));
+  /// Takes back adding [sermon]: the queue as it was [before], or, when
+  /// another message has started since, the queue without [sermon].
+  Future<void> undoAdd(Sermon sermon, PlaybackQueue before) =>
+      _editQueue((queue) {
+        if (queue.current.id == before.current.id) return before;
+        final at = queue.items.indexWhere((s) => s.id == sermon.id);
+        return at < 0 ? queue : queue.removeAt(at);
+      });
 
-  /// Empties Up next: the message playing stays, and is the last.
-  Future<void> clearUpNext() => _editQueue((queue) => queue.clearUpNext());
+  /// Takes the entry at [index] (into [PlaybackQueue.items]) out of the
+  /// queue. The message playing cannot be removed. Removing Autoplay's pick
+  /// brings up another.
+  Future<void> removeFromQueue(int index) => _editQueue((queue) {
+    final pick = queue.pick;
+    if (pick != null && index == queue.items.length - 1) {
+      _declinedPicks.add(pick.id);
+    }
+    return queue.removeAt(index);
+  });
+
+  /// Empties the member's own queue; the rest of the list stays.
+  Future<void> clearYours() => _editQueue((queue) => queue.clearYours());
+
+  /// Empties the rest of the list playback was launched from.
+  Future<void> clearRest() => _editQueue((queue) => queue.clearRest());
 
   /// Moves the queue entry at [from] to [to] (indexes into
   /// [PlaybackQueue.items]).
@@ -1177,13 +1243,25 @@ class AudioPlayerService {
   ) async {
     final queue = _queue;
     if (queue == null) return;
-    final edited = edit(queue);
-    if (identical(edited, queue)) return;
+    final edited = _withPick(edit(queue));
+    if (edited == queue) return;
     _queue = edited;
     _emitQueue();
     // Mid-load the load re-syncs the window itself once it lands.
     if (_loadsInFlight == 0) await _safely(_syncWindow());
   }
+
+  /// [queue] with a message for Autoplay at its end, unless it already has
+  /// one, or with none while Autoplay is off.
+  PlaybackQueue _withPick(PlaybackQueue queue) {
+    if (!_autoplay) return queue.withPick(null);
+    if (queue.picked) return queue;
+    return queue.withPick(_pickNext?.call(queue, _declinedPicks));
+  }
+
+  /// Gives Autoplay its message when there was none to pick from before: the
+  /// library has loaded since the player came back at launch.
+  Future<void> refreshPick() => _editQueue((queue) => queue);
 
   /// Moves to the next message in the queue. No-op at the end.
   Future<void> skipToNext() async {
@@ -1203,7 +1281,7 @@ class AudioPlayerService {
           await _player.seek(Duration.zero, index: _player.currentIndex);
           await _startEngine();
         } else {
-          await play(queue.current, startAt: Duration.zero, queue: queue.items);
+          await _playFrom(queue, startAt: Duration.zero);
         }
       case PreviousAction.previousItem:
         await _moveTo(queue.index - 1);
@@ -1213,13 +1291,15 @@ class AudioPlayerService {
   }
 
   /// Moves to the queue entry at [index] (into [PlaybackQueue.items]), from
-  /// its resume point: a row tapped in the queue sheet. No-op for the
-  /// message already playing.
+  /// its resume point: a row tapped in the queue sheet. What the member
+  /// added is not skipped: it plays after this one. No-op for the message
+  /// already playing.
   Future<void> skipToQueueItem(int index) async {
     final queue = _queue;
     if (queue == null || index == queue.index) return;
-    RangeError.checkValidIndex(index, queue.items, 'index');
-    await _moveTo(index);
+    final (ready, at) = queue.jumpingTo(index);
+    await _editQueue((_) => ready);
+    await _moveTo(at);
   }
 
   Future<void> _moveTo(int index) async {
@@ -1233,7 +1313,7 @@ class AudioPlayerService {
     if (!inWindow || !_isLive(queue.current)) {
       // Nothing live to move within (failed or released): load the target
       // fresh, keeping the queue.
-      await play(target, queue: queue.items);
+      await _playFrom(_withPick(queue.moveTo(index)));
       return;
     }
     _leaveOnAir();
@@ -1266,12 +1346,12 @@ class AudioPlayerService {
   /// that played to the end starts over instead of sitting on its last frame.
   Future<void> resume() async {
     _setInterrupted(false);
-    final sermon = _currentSermon;
-    if (sermon == null) return;
+    final queue = _queue;
+    if (queue == null) return;
     if (_failure != null ||
         !_hasWindow ||
         _player.processingState == ProcessingState.idle) {
-      await play(sermon, queue: _queue?.items);
+      await _playFrom(queue);
       return;
     }
     if (_player.processingState == ProcessingState.completed) {
@@ -1325,27 +1405,26 @@ class AudioPlayerService {
     return _player.setSpeed(speed);
   }
 
-  /// Turns Autoplay on or off and persists it. Off takes the next message
-  /// out of the native window at once, so the message playing is the last
-  /// the engine will play by itself; on lines it up again.
+  /// Turns Autoplay on or off and persists it. Off takes its message off the
+  /// end of the queue; what the member queued or launched still plays.
   Future<void> setAutoplay(bool enabled) async {
     _cache.cachePreference(autoplayPreferenceKey, enabled);
     if (_autoplay == enabled) return;
     _autoplay = enabled;
     if (!_autoplayController.isClosed) _autoplayController.add(enabled);
-    await _lineUpChanged();
+    await _editQueue((queue) => queue);
   }
 
   /// Set by the sleep timer's "End of this message": the engine stops at the
-  /// end of the message playing whatever Autoplay says. Not persisted.
+  /// end of the message playing whatever is queued. Not persisted.
   bool _stopAtEnd = false;
 
   /// Whether the next message is lined up in the native window, so the
   /// engine rolls on to it by itself.
-  bool get _linesUpNext => _autoplay && !_stopAtEnd;
+  bool get _linesUpNext => !_stopAtEnd;
 
   /// Makes the engine stop at the end of the message playing ([hold]), or
-  /// lets it roll on again as Autoplay says. For the sleep timer.
+  /// lets it roll on through the queue again. For the sleep timer.
   Future<void> stopAtEndOfMessage(bool hold) async {
     if (_stopAtEnd == hold) return;
     _stopAtEnd = hold;

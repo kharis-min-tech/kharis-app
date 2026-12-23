@@ -429,7 +429,7 @@ void main() {
         find.descendant(of: hero, matching: find.text('48 MB')),
         findsOneWidget,
       );
-      expect(find.text('40 MB'), findsOneWidget);
+      expect(find.textContaining('40 MB'), findsOneWidget);
     });
 
     testWidgets('a request for the Downloads tab (More, /downloads) opens '

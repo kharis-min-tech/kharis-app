@@ -50,24 +50,146 @@ void main() {
   });
 
   group('add', () {
-    test('appends a new message', () {
-      final q = queue.add(sermon(9));
-      expect(ids(q), ['s1', 's2', 's3', 's4', 's5', 's9']);
+    test('goes after what the member added, before the rest', () {
+      final q = queue.add(sermon(8)).add(sermon(9));
+      expect(ids(q), ['s1', 's2', 's3', 's8', 's9', 's4', 's5']);
       expect(q.current.id, 's3');
+      expect([for (final s in q.yours) s.id], ['s8', 's9']);
+      expect([for (final s in q.rest) s.id], ['s4', 's5']);
     });
 
-    test('a message already coming up keeps its place', () {
-      expect(queue.add(library[3]), same(queue));
+    test('a message already added keeps its place', () {
+      final q = queue.add(sermon(8)).add(sermon(9));
+      expect(q.add(sermon(8)), same(q));
     });
 
-    test('an earlier message moves to the end to play again', () {
+    test('one from the rest of the list becomes the member\'s own', () {
+      final q = queue.add(library[4]);
+      expect(ids(q), ['s1', 's2', 's3', 's5', 's4']);
+      expect([for (final s in q.yours) s.id], ['s5']);
+    });
+
+    test('an earlier message comes round again', () {
       final q = queue.add(library[0]);
-      expect(ids(q), ['s2', 's3', 's4', 's5', 's1']);
+      expect(ids(q), ['s2', 's3', 's1', 's4', 's5']);
       expect(q.current.id, 's3');
     });
 
     test('the current message is left alone', () {
       expect(queue.add(library[2]), same(queue));
+    });
+  });
+
+  group('your queue', () {
+    // s1 s2 [s3] (s8 s9) s4 s5
+    final mine = queue.add(sermon(8)).add(sermon(9));
+    List<String> yours(PlaybackQueue q) => [for (final s in q.yours) s.id];
+
+    test('Play next goes to the head of it', () {
+      expect(yours(mine.playNext(sermon(7))), ['s7', 's8', 's9']);
+    });
+
+    test('shrinks as it plays, and is gone past its end', () {
+      expect(yours(mine.moveTo(3)), ['s9']);
+      expect(yours(mine.moveTo(4)), isEmpty);
+      expect(yours(mine.moveTo(6)), isEmpty);
+    });
+
+    test('Previous: the message stepped back over plays first again', () {
+      final q = mine.moveTo(1);
+      expect(yours(q), ['s3', 's8', 's9']);
+      expect([for (final s in q.rest) s.id], ['s4', 's5']);
+    });
+
+    test('with nothing added, going back adds nothing', () {
+      expect(yours(queue.moveTo(1)), isEmpty);
+    });
+
+    test('jumping into the rest of the list keeps it next', () {
+      final (ready, at) = mine.jumpingTo(6);
+      final q = ready.moveTo(at);
+      expect(q.current.id, 's5');
+      expect(yours(q), ['s8', 's9']);
+      expect(ids(q), ['s1', 's2', 's3', 's4', 's5', 's8', 's9']);
+    });
+
+    test('jumping within it plays on from there', () {
+      final (ready, at) = mine.jumpingTo(4);
+      expect(ready, same(mine));
+      expect(ready.moveTo(at).current.id, 's9');
+    });
+
+    test('clears on its own, and so does the rest', () {
+      expect(ids(mine.clearYours()), ['s1', 's2', 's3', 's4', 's5']);
+      expect(ids(mine.clearRest()), ['s1', 's2', 's3', 's8', 's9']);
+      expect(queue.clearYours(), same(queue));
+      expect(mine.clearYours().clearRest().hasNext, isFalse);
+    });
+
+    test('carries over to a new launch, without the message launched', () {
+      final q = PlaybackQueue.from(
+        sermon(9),
+        [sermon(9), sermon(20)],
+        null,
+        'Grace',
+      ).carrying(mine.yours);
+      expect(ids(q), ['s9', 's8', 's20']);
+      expect(yours(q), ['s8']);
+      expect(q.title, 'Grace');
+    });
+
+    test('is found again in a plain list of the messages', () {
+      final q = PlaybackQueue.from(library[2], mine.items);
+      expect(yours(q.marking({'s8', 's9'})), ['s8', 's9']);
+      expect(q.marking(const {}).queued, 0);
+    });
+
+    test('reordering keeps it apart from the rest', () {
+      expect(yours(mine.move(4, 3)), ['s9', 's8']);
+      expect(yours(mine.move(3, 6)), ['s9']);
+      expect(yours(mine.move(6, 3)), ['s5', 's8', 's9']);
+    });
+  });
+
+  group('Autoplay\'s pick', () {
+    final picked = queue.withPick(sermon(9));
+
+    test('is last, and not part of the rest', () {
+      expect(picked.pick?.id, 's9');
+      expect([for (final s in picked.rest) s.id], ['s4', 's5']);
+      expect(ids(picked.clearRest()), ['s1', 's2', 's3', 's9']);
+      expect(picked.clearRest().pick?.id, 's9');
+    });
+
+    test('added messages go before it', () {
+      expect(ids(picked.add(sermon(8))), [
+        's1',
+        's2',
+        's3',
+        's8',
+        's4',
+        's5',
+        's9',
+      ]);
+      expect(picked.add(sermon(8)).pick?.id, 's9');
+    });
+
+    test('is an ordinary message once added, removed or playing', () {
+      expect(picked.add(sermon(9)).pick, isNull);
+      expect([for (final s in picked.add(sermon(9)).yours) s.id], ['s9']);
+      expect(picked.removeAt(5).pick, isNull);
+      expect(picked.moveTo(5).pick, isNull);
+      final (ready, at) = picked.add(sermon(8)).jumpingTo(6);
+      expect(ready.pick, isNull);
+      expect(ready.moveTo(at).current.id, 's9');
+      expect([for (final s in ready.moveTo(at).yours) s.id], ['s8']);
+    });
+
+    test('gives way to another, or to none', () {
+      expect(picked.withPick(sermon(8)).pick?.id, 's8');
+      expect(picked.withPick(sermon(8)).items, hasLength(6));
+      expect(picked.withPick(null), queue);
+      expect(queue.withPick(library[0]), queue, reason: 'already in it');
     });
   });
 
@@ -87,14 +209,6 @@ void main() {
     test('the current message cannot be removed', () {
       expect(queue.removeAt(2), same(queue));
     });
-  });
-
-  test('clearUpNext keeps everything up to the current message', () {
-    final q = queue.clearUpNext();
-    expect(ids(q), ['s1', 's2', 's3']);
-    expect(q.current.id, 's3');
-    expect(q.hasNext, isFalse);
-    expect(q.clearUpNext(), same(q));
   });
 
   group('move', () {

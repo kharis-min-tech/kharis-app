@@ -3,6 +3,8 @@ import 'package:flutter/semantics.dart';
 
 import '../../theme/kharis_theme.dart';
 import 'k_badge.dart';
+import 'k_icon.dart';
+import 'k_icon_button.dart';
 import 'k_layout.dart';
 import 'k_progress_bar.dart';
 import 'k_thumbnail.dart';
@@ -11,9 +13,9 @@ import 'k_thumbnail.dart';
 /// 2026"), the passage it is preached from as a badge, and its length (or
 /// any other short fact, such as a file size) at the end.
 ///
-/// [progress] adds the listening bar under the text. [onMore] is the row's
-/// second action (add to a collection, notes): a long press opens it, and
-/// screen readers get it as a named action.
+/// [progress] adds the listening bar under the text. [onMore] opens the
+/// row's menu: from a ⋯ at the end (unless [trailing] is there instead), on a
+/// long press, and as a named action for screen readers.
 ///
 /// Put rows in a [KListGroup], or a [KSliverListGroup] for a long list.
 class KMessageRow extends StatelessWidget {
@@ -41,7 +43,8 @@ class KMessageRow extends StatelessWidget {
   /// For example "48 min".
   final String? trailingLabel;
 
-  /// A control after [trailingLabel], such as a remove button.
+  /// A control after [trailingLabel], such as a remove button, in place of
+  /// the ⋯.
   final Widget? trailing;
 
   /// Null shows the surface2 placeholder.
@@ -125,7 +128,17 @@ class KMessageRow extends StatelessWidget {
           if (trailing != null) ...[
             const SizedBox(width: KSpace.md),
             trailing!,
-          ],
+          ] else if (onMore != null)
+            // Named by the row's own action, so it is read once.
+            ExcludeSemantics(
+              child: KIconButton(
+                key: const Key('message-more'),
+                icon: KIcons.ellipsis,
+                label: moreLabel,
+                color: k.muted,
+                onPressed: onMore,
+              ),
+            ),
         ],
       ),
     );

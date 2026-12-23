@@ -178,18 +178,23 @@ void main() {
     expect(service.calls.single.queue?.map((s) => s.id), ['s1', 's2', 's3']);
   });
 
-  testWidgets('no list falls back to the library order', (tester) async {
+  testWidgets('no list plays the rest of the series, not the library', (
+    tester,
+  ) async {
     final service = FakeAudioPlayerService();
+    // Newest first, as the library comes.
     final library = [
-      for (var n = 1; n <= 3; n++)
+      for (var n = 4; n >= 1; n--)
         Sermon(
           id: 's$n',
           title: 'M$n',
           speaker: 'A',
           audioUrl: 'https://a/$n.mp3',
+          series: n == 4 ? null : 'Grace',
+          publishedAt: DateTime(2026, 9, n),
         ),
     ];
-    await tester.pumpWidget(_harness(service, library.first, library: library));
+    await tester.pumpWidget(_harness(service, library[2], library: library));
     // The library is loaded by the time a member taps (Messages watches it).
     await ProviderScope.containerOf(
       tester.element(find.byType(TextButton)),
@@ -199,6 +204,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.calls.single.queue?.map((s) => s.id), ['s1', 's2', 's3']);
+    expect(service.calls.single.title, 'Grace');
+    expect(service.queue!.next?.id, 's3', reason: 'forward, not backwards');
   });
 
   testWidgets('MediaMode.video opens an audio twin as video without audio', (

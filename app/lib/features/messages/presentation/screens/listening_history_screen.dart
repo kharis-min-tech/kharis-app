@@ -14,7 +14,6 @@ class ListeningHistoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plays = ref.watch(listeningHistoryProvider);
-    final queue = [for (final p in plays) p.sermon];
 
     return Scaffold(
       body: SafeArea(
@@ -41,7 +40,6 @@ class ListeningHistoryScreen extends ConsumerWidget {
                   itemBuilder: (context, i) => MessageRow(
                     key: ValueKey('history-${plays[i].sermon.id}'),
                     sermon: plays[i].sermon,
-                    queue: queue,
                   ),
                 ),
               ),

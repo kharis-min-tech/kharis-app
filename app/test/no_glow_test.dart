@@ -203,15 +203,14 @@ void main() {
         expect(_gloss(tester, flatFills: true), isEmpty);
       });
 
-      testWidgets('full player: artwork, Up next, More like this', (
-        tester,
-      ) async {
+      testWidgets('full player: artwork, You might also like', (tester) async {
         final sermon = Sermon(
           id: 's1',
           title: 'Message 1',
           speaker: 'Pastor A',
           audioUrl: 'https://cdn.example/s1.mp3',
           artworkUrl: 'https://cdn.example/s1.jpg',
+          relatedIds: [_sermon(2).id, _sermon(3).id],
         );
         final queue = [sermon, _sermon(2), _sermon(3)];
         await audio.play(sermon, queue: queue);
@@ -230,7 +229,6 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('player-up-next')), findsOneWidget);
         expect(find.byKey(const Key('player-related')), findsOneWidget);
         expect(_gloss(tester, flatFills: true), isEmpty);
       });

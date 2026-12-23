@@ -78,6 +78,7 @@ class DownloadsList extends ConsumerWidget {
                 child: MessageRow(
                   sermon: d.sermon,
                   queue: queue,
+                  queueTitle: 'Downloads',
                   trailingLabel: formatBytes(d.bytes),
                   trailing: KIconButton(
                     key: ValueKey('download-remove-${d.sermon.id}'),

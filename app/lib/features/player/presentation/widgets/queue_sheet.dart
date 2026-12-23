@@ -17,10 +17,12 @@ import 'package:kharis_app/ui/components/components.dart';
 ///
 /// From the top: what was played earlier today, folded to one line (tap a
 /// message to carry on from where it stopped); the message playing, with
-/// Previous, Next and the time left; Up next, where a row plays when tapped,
-/// drags by its handle, swipes away, and on a long press (or as screen-reader
-/// actions) moves to the top or bottom or comes off the queue; Clear, which
-/// asks first; and the Autoplay switch.
+/// Previous, Next and the time left; "Your queue", what the member added,
+/// where a row drags by its handle and moves to the top or bottom on a long
+/// press; "Next in …", the rest of the series or list they launched from,
+/// folded to its first few; and Autoplay, its switch with the message it will
+/// play. Every row plays when tapped, swipes away, and offers the same to
+/// screen readers. Clear, on the first two, asks first.
 ///
 /// Every edit goes to the audio engine, which owns the queue. The sheet shows
 /// the edited queue straight away, so a dragged or swiped row does not jump
@@ -47,6 +49,10 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
   PlaybackQueue? _edited;
   bool _historyOpen = false;
 
+  /// The rest of the list shows whole, not just its first [_restShown].
+  bool _restOpen = false;
+  static const int _restShown = 3;
+
   AudioPlayerService get _audio => ref.read(audioPlayerServiceProvider);
 
   PlaybackQueue? get _queue =>
@@ -57,14 +63,22 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
     unawaited(apply());
   }
 
+  /// Moves one of the member's own messages to the top or bottom of them.
   void _moveUp(Sermon sermon, {required bool toTop}) {
     final queue = _queue;
     if (queue == null) return;
     final from = queue.items.indexWhere((s) => s.id == sermon.id);
     if (from <= queue.index) return;
-    final to = toTop ? queue.index + 1 : queue.items.length - 1;
+    final to = queue.index + (toTop ? 1 : queue.queued);
     if (from == to) return;
     _edit(queue.move(from, to), () => _audio.moveInQueue(from, to));
+  }
+
+  /// Puts a message from the rest of the list at the top of the member's own.
+  void _playNext(Sermon sermon) {
+    final queue = _queue;
+    if (queue == null) return;
+    _edit(queue.playNext(sermon), () => _audio.playNext(sermon));
   }
 
   void _remove(Sermon sermon) {
@@ -75,7 +89,7 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
     _edit(queue.removeAt(at), () => _audio.removeFromQueue(at));
   }
 
-  /// A drag in Up next from row [from] to row [target].
+  /// A drag in Your queue from row [from] to row [target].
   void _reorder(int from, int target) {
     final queue = _queue;
     if (queue == null || target == from) return;
@@ -86,20 +100,24 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
     );
   }
 
-  Future<void> _clear(int count) async {
+  /// Asks, then empties Your queue, or ([rest]) the rest of the list.
+  Future<void> _clear(int count, {required bool rest}) async {
+    final what = count == 1
+        ? 'This message comes'
+        : 'These $count messages come';
     final confirmed = await showConfirmSheet(
       context,
-      title: 'Clear Up next?',
-      message: count == 1
-          ? 'The message after this one comes off the queue. '
-                "What's playing carries on."
-          : 'The $count messages after this one come off the queue. '
-                "What's playing carries on.",
-      confirmLabel: 'Clear Up next',
+      title: rest ? 'Clear the rest of this list?' : 'Clear your queue?',
+      message: "$what off the queue. What's playing carries on.",
+      confirmLabel: 'Clear',
     );
     final queue = _queue;
     if (!confirmed || !mounted || queue == null) return;
-    _edit(queue.clearUpNext(), _audio.clearUpNext);
+    if (rest) {
+      _edit(queue.clearRest(), _audio.clearRest);
+    } else {
+      _edit(queue.clearYours(), _audio.clearYours);
+    }
   }
 
   /// Plays [sermon] from the history: where it is in the queue, or else
@@ -116,6 +134,7 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
     if (queue == null) return;
     final at = queue.items.indexWhere((s) => s.id == sermon.id);
     if (at <= queue.index) return;
+    final mine = at <= queue.index + queue.queued;
     final k = context.k;
     final choice = await showKBottomSheet<_QueueOption>(
       context: context,
@@ -127,14 +146,21 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (at > queue.index + 1)
+            if (!mine)
+              KListRow(
+                key: const Key('queue-play-next'),
+                title: 'Play next',
+                leading: KIcon(KIcons.playCircle, color: k.muted),
+                onTap: () => pick(_QueueOption.next),
+              ),
+            if (mine && at > queue.index + 1)
               KListRow(
                 key: const Key('queue-move-top'),
                 title: 'Move to top',
                 leading: KIcon(KIcons.chevronUp, color: k.muted),
                 onTap: () => pick(_QueueOption.top),
               ),
-            if (at < queue.items.length - 1)
+            if (mine && at < queue.index + queue.queued)
               KListRow(
                 key: const Key('queue-move-bottom'),
                 title: 'Move to bottom',
@@ -153,6 +179,8 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
     );
     if (!mounted) return;
     switch (choice) {
+      case _QueueOption.next:
+        _playNext(sermon);
       case _QueueOption.top:
         _moveUp(sermon, toTop: true);
       case _QueueOption.bottom:
@@ -192,7 +220,11 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
       );
     }
     final played = _earlierToday(queue);
-    final upNext = queue.upNext;
+    final yours = queue.yours;
+    final rest = queue.rest;
+    final pick = queue.pick;
+    final folded = !_restOpen && rest.length > _restShown + 1;
+    final title = queue.title ?? '';
     final autoplay = ref.watch(autoplayProvider).valueOrNull ?? true;
 
     return CustomScrollView(
@@ -200,22 +232,17 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
       slivers: [
         if (played.isNotEmpty) SliverToBoxAdapter(child: _history(played)),
         SliverToBoxAdapter(child: _NowPlaying(queue: queue)),
-        SliverToBoxAdapter(child: _upNextHeader(upNext.length)),
-        if (upNext.isEmpty)
+        if (yours.isNotEmpty) ...[
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: KSpace.x3),
-              child: Text(
-                'Nothing after this message. Find one in Messages and choose '
-                'Play next or Add to queue from its menu.',
-                key: const Key('queue-empty'),
-                style: KharisText.meta.copyWith(color: k.muted),
-              ),
+            child: _heading(
+              'Your queue',
+              count: yours.length,
+              clearKey: const Key('queue-clear'),
+              onClear: () => unawaited(_clear(yours.length, rest: false)),
             ),
-          )
-        else
+          ),
           SliverReorderableList(
-            itemCount: upNext.length,
+            itemCount: yours.length,
             onReorderItem: _reorder,
             proxyDecorator: (child, _, _) => DecoratedBox(
               decoration: BoxDecoration(
@@ -229,11 +256,55 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
               ),
               child: Material(type: MaterialType.transparency, child: child),
             ),
-            itemBuilder: (context, i) => _upNextRow(queue, upNext[i], i),
+            itemBuilder: (context, i) =>
+                _row(queue, yours[i], queue.index + 1 + i, dragIndex: i),
           ),
+        ],
+        if (rest.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: _heading(
+              title.isEmpty ? 'Next in this list' : 'Next in $title',
+              count: rest.length,
+              clearKey: const Key('queue-clear-rest'),
+              onClear: () => unawaited(_clear(rest.length, rest: true)),
+            ),
+          ),
+          SliverList.builder(
+            itemCount: folded ? _restShown : rest.length,
+            itemBuilder: (context, i) =>
+                _row(queue, rest[i], queue.index + 1 + yours.length + i),
+          ),
+          if (folded)
+            SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KTextLink(
+                  key: const Key('queue-show-all'),
+                  label: 'Show all ${rest.length}',
+                  onTap: () => setState(() => _restOpen = true),
+                ),
+              ),
+            ),
+        ],
+        if (!queue.hasNext)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: KSpace.x3),
+              child: Text(
+                'Nothing after this message. To add one, tap the three dots '
+                'beside it in Messages.',
+                key: const Key('queue-empty'),
+                style: KharisText.meta.copyWith(color: k.muted),
+              ),
+            ),
+          ),
+        if (pick != null) ...[
+          SliverToBoxAdapter(child: _heading('Then Autoplay')),
+          SliverToBoxAdapter(child: _row(queue, pick, queue.items.length - 1)),
+        ],
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(top: KSpace.md),
+            padding: const EdgeInsets.only(top: KSpace.x3),
             child: _AutoplayCard(
               value: autoplay,
               onChanged: (on) => unawaited(_audio.setAutoplay(on)),
@@ -288,7 +359,13 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
     );
   }
 
-  Widget _upNextHeader(int count) {
+  /// One part's heading, with how many it holds and, given [onClear], Clear.
+  Widget _heading(
+    String title, {
+    int? count,
+    Key? clearKey,
+    VoidCallback? onClear,
+  }) {
     final k = context.k;
     return Padding(
       padding: const EdgeInsets.only(top: KSpace.x3, bottom: KSpace.xs),
@@ -298,26 +375,32 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
             child: Semantics(
               header: true,
               child: Text(
-                count == 0 ? 'UP NEXT' : 'UP NEXT · $count',
-                style: KharisText.overline.copyWith(color: k.muted),
+                count == null ? title : '$title \u00b7 $count',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: KharisText.meta.copyWith(
+                  color: k.muted,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
-          if (count > 0)
+          if (onClear != null)
             KTextLink(
-              key: const Key('queue-clear'),
+              key: clearKey,
               label: 'Clear',
-              semanticLabel: 'Clear Up next',
-              onTap: () => unawaited(_clear(count)),
+              semanticLabel: 'Clear $title',
+              onTap: onClear,
             ),
         ],
       ),
     );
   }
 
-  Widget _upNextRow(PlaybackQueue queue, Sermon sermon, int i) {
-    final at = queue.index + 1 + i;
-    final last = queue.items.length - 1;
+  /// The upcoming message at [at] in the queue. One of the member's own has
+  /// its place among them as [dragIndex], and a handle to drag it by.
+  Widget _row(PlaybackQueue queue, Sermon sermon, int at, {int? dragIndex}) {
+    final mine = dragIndex != null;
     return Dismissible(
       key: ValueKey('queue-${sermon.id}'),
       direction: DismissDirection.endToStart,
@@ -328,25 +411,30 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
         onTap: () => unawaited(_audio.skipToQueueItem(at)),
         onLongPress: () => unawaited(_options(sermon)),
         actions: {
-          if (i > 0)
+          if (!mine)
+            const CustomSemanticsAction(label: 'Play next'): () =>
+                _playNext(sermon),
+          if (mine && dragIndex > 0)
             const CustomSemanticsAction(label: 'Move to top'): () =>
                 _moveUp(sermon, toTop: true),
-          if (at < last)
+          if (mine && dragIndex < queue.queued - 1)
             const CustomSemanticsAction(label: 'Move to bottom'): () =>
                 _moveUp(sermon, toTop: false),
           const CustomSemanticsAction(label: 'Remove from queue'): () =>
               _remove(sermon),
         },
-        trailing: ReorderableDragStartListener(
-          index: i,
-          child: const _DragHandle(),
-        ),
+        trailing: mine
+            ? ReorderableDragStartListener(
+                index: dragIndex,
+                child: const _DragHandle(),
+              )
+            : null,
       ),
     );
   }
 }
 
-enum _QueueOption { top, bottom, remove }
+enum _QueueOption { next, top, bottom, remove }
 
 /// The message playing: artwork, title, time left, Previous and Next.
 class _NowPlaying extends ConsumerWidget {
@@ -569,7 +657,7 @@ class _RemoveBackground extends StatelessWidget {
   }
 }
 
-/// Autoplay: whether the next message starts when one ends.
+/// Autoplay: whether a related message plays once the queue runs out.
 class _AutoplayCard extends StatelessWidget {
   const _AutoplayCard({required this.value, required this.onChanged});
 
@@ -593,7 +681,7 @@ class _AutoplayCard extends StatelessWidget {
                     style: KharisText.itemTitle.copyWith(color: k.text),
                   ),
                   Text(
-                    'Starts the next message when one ends.',
+                    'Plays a related message when the queue ends.',
                     style: KharisText.meta.copyWith(color: k.muted),
                   ),
                 ],
@@ -605,7 +693,8 @@ class _AutoplayCard extends StatelessWidget {
             key: const Key('queue-autoplay'),
             value: value,
             onChanged: onChanged,
-            semanticLabel: 'Autoplay. Starts the next message when one ends.',
+            semanticLabel:
+                'Autoplay. Plays a related message when the queue ends.',
           ),
         ],
       ),

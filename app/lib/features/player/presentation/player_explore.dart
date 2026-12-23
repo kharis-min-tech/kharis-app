@@ -26,16 +26,6 @@ class PlayerExplore {
 
   String get _series => sermon.series?.trim() ?? '';
 
-  /// Closes the player and opens Messages filtered by [apply] alone.
-  void openMessages(void Function(WidgetRef ref) apply) {
-    ref.read(selectedCategoryProvider.notifier).state = 'All';
-    ref.read(selectedSeriesProvider.notifier).state = null;
-    ref.read(selectedSpeakerProvider.notifier).state = null;
-    ref.read(selectedArchiveYearProvider.notifier).state = null;
-    apply(ref);
-    _closeAndGo('/messages');
-  }
-
   /// Closes the player and opens [collection]'s page.
   void openCollection(MessageCollectionKind kind, String name) =>
       _closeAndGo(messageCollectionLocation((kind: kind, name: name)));
@@ -53,7 +43,15 @@ class PlayerExplore {
     return () => openCollection(MessageCollectionKind.series, series);
   }
 
-  /// "Explore" tiles: its series, its speaker, its topic.
+  /// Opens the message's theme; null when it has none.
+  VoidCallback? theme() {
+    final topic = sermonTopic(sermon);
+    if (topic.isEmpty || topic == 'All') return null;
+    return () => openCollection(MessageCollectionKind.topic, topic);
+  }
+
+  /// "Explore" tiles: its series, its speaker (unless nearly every message
+  /// is theirs), its topic.
   List<ExploreTile> tiles() {
     final series = _series;
     final speaker = sermon.speaker.trim();
@@ -61,7 +59,7 @@ class PlayerExplore {
     return [
       if (series.isNotEmpty)
         (id: 'series', label: 'More from $series', onTap: this.series()!),
-      if (speaker.isNotEmpty)
+      if (speaker.isNotEmpty && speaker != ref.watch(mainSpeakerProvider))
         (
           id: 'speaker',
           label: 'More from $speaker',
