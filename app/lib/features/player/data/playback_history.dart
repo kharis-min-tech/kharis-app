@@ -120,7 +120,15 @@ class PlaybackHistory {
   /// finished message being played again is no longer "finished".
   void savePosition(Sermon sermon, Duration position) {
     if (position <= resumeFloor) return;
-    if (!_isLive(sermon)) onListened?.call(savedPosition(sermon), position);
+    if (!_isLive(sermon)) {
+      final before = savedPosition(sermon);
+      onListened?.call(before, position);
+      // Saving the same place again (the app reopening on it) is not
+      // listening: it must not hide how long the break was.
+      if ((position - before).abs() >= const Duration(seconds: 1)) {
+        _stampHeard(sermon);
+      }
+    }
     _setFinished(sermon, finished: false, notify: false);
     _write(sermon, position.inMilliseconds);
   }
@@ -204,6 +212,65 @@ class PlaybackHistory {
       return null;
     }
     return saved;
+  }
+
+  // ── Picking up after a break ───────────────────────────────────────────────
+
+  /// Preference key of when each message was last heard, as `{canonical key:
+  /// milliseconds since epoch}`, the latest last.
+  static const String heardAtKey = 'heard_at';
+
+  /// Messages whose last hearing is kept; older ones resume where they
+  /// stopped.
+  static const int _maxHeard = 50;
+
+  /// How far to go back after a break of at least this long, longest first:
+  /// enough to catch the thread again.
+  static const List<(Duration, Duration)> _rewinds = [
+    (Duration(days: 1), Duration(seconds: 20)),
+    (Duration(hours: 1), Duration(seconds: 10)),
+    (Duration(minutes: 1), Duration(seconds: 3)),
+  ];
+
+  Map<String, int> _heardAt() {
+    final raw = _cache.getPreference<Object?>(heardAtKey, null);
+    if (raw is! Map) return <String, int>{};
+    return {
+      for (final entry in raw.entries)
+        if (entry.key is String && entry.value is int)
+          entry.key as String: entry.value as int,
+    };
+  }
+
+  void _stampHeard(Sermon sermon) {
+    final key = NoteTimelineKey.of(sermon).canonical;
+    final heard = _heardAt()
+      ..remove(key)
+      ..[key] = _clock().millisecondsSinceEpoch;
+    while (heard.length > _maxHeard) {
+      heard.remove(heard.keys.first);
+    }
+    _cache.cachePreference(heardAtKey, heard);
+  }
+
+  /// How far back to pick [sermon] up from where it stopped: nothing after a
+  /// short pause, up to 20 s after a day away.
+  Duration rewindAfterBreak(Sermon sermon) {
+    final at = _heardAt()[NoteTimelineKey.of(sermon).canonical];
+    if (at == null) return Duration.zero;
+    final away = Duration(milliseconds: _clock().millisecondsSinceEpoch - at);
+    for (final (pause, back) in _rewinds) {
+      if (away >= pause) return back;
+    }
+    return Duration.zero;
+  }
+
+  /// [resumePoint], a little earlier after a break ([rewindAfterBreak]).
+  Duration? pickUpPoint(Sermon sermon) {
+    final point = resumePoint(sermon);
+    if (point == null) return null;
+    final back = point - rewindAfterBreak(sermon);
+    return back.isNegative ? Duration.zero : back;
   }
 
   // ── Recently played ────────────────────────────────────────────────────────

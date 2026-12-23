@@ -60,7 +60,8 @@ class PlaybackFailure {
 ///
 /// Playback resume: position is persisted through [PlaybackHistory] every
 /// ~5 s while playing and immediately on pause/stop/skip/dispose. [play]
-/// starts at an explicit `startAt` or the saved resume point. A message is
+/// starts at an explicit `startAt` or the saved resume point, a few seconds
+/// earlier after a break ([PlaybackHistory.pickUpPoint]). A message is
 /// finished only when it plays to its end, or when the member moves on from
 /// its closing [finishWindow]; leaving it anywhere else keeps its place.
 ///
@@ -384,6 +385,8 @@ class AudioPlayerService {
     }
     if (event.type == AudioInterruptionType.duck) return;
     if (event.type == AudioInterruptionType.pause && _interrupted) {
+      // After a long call the message picks up a little earlier.
+      unawaited(_rewindAfterBreak());
       // play() raises the playing flag synchronously, so clearing the flag
       // after it leaves no paused moment either.
       unawaited(_safely(_player.play()));
@@ -779,7 +782,7 @@ class AudioPlayerService {
     if (!appInitiated) {
       // Auto-advance lands at 0:00; pick the message up where the member
       // left it, like a tap in the app would.
-      final resume = _history.resumePoint(sermon);
+      final resume = _history.pickUpPoint(sermon);
       if (resume != null) unawaited(_safely(_player.seek(resume)));
     }
     unawaited(_safely(_extendWindow()));
@@ -1064,6 +1067,8 @@ class AudioPlayerService {
       await _player.seek(startAt);
     } else if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero, index: _player.currentIndex);
+    } else {
+      await _rewindAfterBreak();
     }
     await _startEngine();
     return true;
@@ -1108,7 +1113,7 @@ class AudioPlayerService {
       return false;
     }
 
-    final resume = startAt ?? _history.resumePoint(sermon);
+    final resume = startAt ?? _history.pickUpPoint(sermon);
     if (!await _loadSource(playbackQueue, token, initialPosition: resume)) {
       return false;
     }
@@ -1320,7 +1325,7 @@ class AudioPlayerService {
     _expectedIndex = index;
     await _safely(
       _player.seek(
-        _history.resumePoint(target) ?? Duration.zero,
+        _history.pickUpPoint(target) ?? Duration.zero,
         index: nativeIndex,
       ),
     );
@@ -1356,8 +1361,19 @@ class AudioPlayerService {
     }
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero, index: _player.currentIndex);
+    } else {
+      await _rewindAfterBreak();
     }
     await _startEngine();
+  }
+
+  /// Paused for a while, the message picks up a few seconds before it
+  /// stopped, so the member catches the thread again.
+  Future<void> _rewindAfterBreak() async {
+    final sermon = _onAir;
+    if (sermon == null || _player.playing) return;
+    final back = _history.rewindAfterBreak(sermon);
+    if (back > Duration.zero) await _safely(seekBy(-back));
   }
 
   /// Stops playback and releases the current audio source and queue.
@@ -1386,7 +1402,17 @@ class AudioPlayerService {
     }
   }
 
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) {
+    // Moved while paused: that is where the member wants to pick up, so Play
+    // does not go back from it ([_rewindAfterBreak]).
+    final sermon = _onAir;
+    if (sermon != null &&
+        !_player.playing &&
+        _player.processingState != ProcessingState.completed) {
+      _history.savePosition(sermon, position);
+    }
+    return _player.seek(position);
+  }
 
   /// Moves the playhead by [offset] within the message ([TimeSkip]). The
   /// in-app skip buttons and the notification / lock-screen rewind and
