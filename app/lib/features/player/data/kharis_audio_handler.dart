@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -53,6 +54,34 @@ class KharisAudioHandler extends BaseAudioHandler
     label: 'Forward 30 seconds',
     action: MediaAction.fastForward,
   );
+
+  /// Previous and Next as Android sees them: custom buttons rather than its
+  /// own skip actions.
+  ///
+  /// Since Android 13 the system lays media buttons out itself. Its own
+  /// Previous and Next take the places beside Play, and with either one
+  /// missing the next custom button moves in, so -15 and +30 changed places
+  /// with the message's position in its list. As custom buttons, placed in
+  /// the order given, -15 and +30 always sit beside Play with these outside
+  /// them. Headset and Bluetooth keys do not depend on the buttons: they
+  /// arrive through [click].
+  static const MediaControl previousMessage = MediaControl(
+    androidIcon: 'drawable/audio_service_skip_previous',
+    label: 'Previous message',
+    action: MediaAction.custom,
+    customAction: CustomMediaAction(name: _previousName),
+  );
+
+  /// See [previousMessage].
+  static const MediaControl nextMessage = MediaControl(
+    androidIcon: 'drawable/audio_service_skip_next',
+    label: 'Next message',
+    action: MediaAction.custom,
+    customAction: CustomMediaAction(name: _nextName),
+  );
+
+  static const String _previousName = 'kharis.previous';
+  static const String _nextName = 'kharis.next';
 
   /// Registers the app's one handler with the OS. Call once, before any
   /// player is created. The intervals are what the iOS lock screen and
@@ -222,15 +251,28 @@ class KharisAudioHandler extends BaseAudioHandler
             !failed &&
             engine != ProcessingState.completed &&
             engine != ProcessingState.idle);
-    final first = hasPrevious ? 1 : 0;
+    final playPause = playing ? MediaControl.pause : MediaControl.play;
+    // Android fills its places in this order: beside Play, then outside.
+    // Previous stays at the first message, where it starts it again, so
+    // nothing takes its place; Next is last and can go without moving any.
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final first = !android && hasPrevious ? 1 : 0;
     return PlaybackState(
-      controls: [
-        if (hasPrevious) MediaControl.skipToPrevious,
-        skipBack,
-        playing ? MediaControl.pause : MediaControl.play,
-        skipForward,
-        if (hasNext) MediaControl.skipToNext,
-      ],
+      controls: android
+          ? [
+              skipBack,
+              playPause,
+              skipForward,
+              previousMessage,
+              if (hasNext) nextMessage,
+            ]
+          : [
+              if (hasPrevious) MediaControl.skipToPrevious,
+              skipBack,
+              playPause,
+              skipForward,
+              if (hasNext) MediaControl.skipToNext,
+            ],
       systemActions: const {
         MediaAction.seek,
         MediaAction.seekForward,
@@ -289,6 +331,22 @@ class KharisAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> skipToPrevious() async => _service?.skipToPrevious();
+
+  /// The Android buttons [previousMessage] and [nextMessage].
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    switch (name) {
+      case _previousName:
+        await skipToPrevious();
+      case _nextName:
+        await skipToNext();
+      default:
+        return super.customAction(name, extras);
+    }
+  }
 
   /// A tap on a queue entry (Android Auto, CarPlay): plays it in the same
   /// queue, as a tap in Up next does.

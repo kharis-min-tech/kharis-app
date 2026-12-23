@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
@@ -106,8 +107,54 @@ void main() {
     ]);
   });
 
-  test('controls: back 15, play/pause, forward 30 (the compact three), '
+  test('Android: -15, play/pause and +30 keep their places whatever the '
+      "message's place in its list", () async {
+    List<String> labels() => [for (final c in state().controls) c.label];
+    const fixed = [
+      'Back 15 seconds',
+      'Pause',
+      'Forward 30 seconds',
+      'Previous message',
+    ];
+
+    // The first, a middle and the last message, and one on its own.
+    for (final (sermon, queue, next) in [
+      (library.first, library, true),
+      (library[1], library, true),
+      (library.last, library, false),
+      (library.first, null, false),
+    ]) {
+      await service.play(sermon, queue: queue);
+      await settle();
+      expect(labels(), [...fixed, if (next) 'Next message']);
+      expect(state().androidCompactActionIndices, [0, 1, 2]);
+      // The system's own Previous / Next would take the places beside Play.
+      expect(controls(), isNot(contains(MediaAction.skipToPrevious)));
+      expect(controls(), isNot(contains(MediaAction.skipToNext)));
+    }
+  });
+
+  test('Android: the Previous and Next buttons walk the queue', () async {
+    await service.play(library[1], queue: library);
+    await settle();
+
+    await handler.customAction(
+      KharisAudioHandler.nextMessage.customAction!.name,
+    );
+    await settle();
+    expect(service.currentSermon?.id, library[2].id);
+
+    await handler.customAction(
+      KharisAudioHandler.previousMessage.customAction!.name,
+    );
+    await settle();
+    expect(service.currentSermon?.id, library[1].id);
+  });
+
+  test('iOS controls: back 15, play/pause, forward 30 (the compact three), '
       'Previous / Next only with neighbours, and scrubbing', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await service.play(library[1], queue: library);
     await settle();
 
