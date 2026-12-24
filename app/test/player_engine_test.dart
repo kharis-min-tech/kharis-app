@@ -91,6 +91,49 @@ void main() {
     platform.failDispose = false;
   });
 
+  group('a message asked for while the last one is still being put back '
+      '(the app opened from closed by a shared link)', () {
+    for (final (name, wanted) in [('the same', 0), ('another', 1)]) {
+      for (final (moment, ms) in [
+        ('before the engine is up', 0),
+        ('while it is coming up', 20),
+      ]) {
+        test('$name message, $moment, plays', () async {
+          platform.holdInit = Future<void>.delayed(
+            const Duration(milliseconds: 60),
+          );
+          unawaited(service.loadPaused(library[0]));
+          await Future<void>.delayed(Duration(milliseconds: ms));
+
+          final started = await service
+              .play(library[wanted], startAt: const Duration(seconds: 195))
+              .timeout(const Duration(seconds: 5), onTimeout: () => false);
+
+          expect(started, isTrue);
+          await until(() => native().playing);
+          expect(service.currentSermon?.id, library[wanted].id);
+          expect(service.failure, isNull);
+          expect(native().position, const Duration(seconds: 195));
+        });
+      }
+    }
+  });
+
+  test('three quick taps just after opening play the last one', () async {
+    platform.holdInit = Future<void>.delayed(const Duration(milliseconds: 60));
+    unawaited(service.loadPaused(library[0]));
+    final taps = <Future<bool>>[];
+    for (final n in [1, 2, 3]) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      taps.add(service.play(library[n]));
+    }
+    final started = await Future.wait(taps).timeout(const Duration(seconds: 5));
+    expect(started, [false, false, true]);
+    await until(() => native().playing);
+    expect(service.currentSermon?.id, 's4');
+    expect(service.failure, isNull);
+  });
+
   group('a stream that drops mid-playback', () {
     final defaultBackoff = AudioPlayerService.recoveryBackoff;
 
