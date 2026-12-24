@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
+import 'package:kharis_app/features/player/data/first_hints.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
@@ -53,6 +54,7 @@ class LikeButton extends ConsumerWidget {
         return;
       }
       if (!isLiked) KHaptics.tap();
+      ref.read(firstHintsProvider).found(FirstHint.keepIt);
       repo.setLiked(
         key,
         liked: !isLiked,

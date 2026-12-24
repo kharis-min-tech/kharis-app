@@ -19,11 +19,14 @@ import '../../features/messages/presentation/message_list.dart';
 import '../../features/messages/presentation/screens/messages_screen.dart';
 import '../../features/messages/presentation/screens/listening_history_screen.dart';
 import '../../features/messages/presentation/screens/message_search_screen.dart';
+import '../../features/onboarding/data/starter_messages.dart';
 import '../../features/onboarding/presentation/screens/branch_selection_screen.dart';
+import '../../features/onboarding/presentation/screens/first_message_screen.dart';
 import '../../features/onboarding/presentation/screens/login_screen.dart';
 import '../../features/onboarding/presentation/screens/register_screen.dart';
 import '../../features/onboarding/presentation/screens/role_selection_screen.dart';
 import '../../features/onboarding/presentation/screens/splash_screen.dart';
+import '../../features/onboarding/presentation/widgets/setup_frame.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/player/presentation/screens/full_player_screen.dart';
 import '../../features/playlists/presentation/screens/favorites_screen.dart';
@@ -72,13 +75,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       // ── Onboarding ────────────────────────────────────────────────────────
       GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
+      // Press play first: skipped by someone who already has a message (a
+      // friend's shared link brought them here).
+      GoRoute(
+        path: '/first-message',
+        redirect: (context, state) =>
+            hasFirstMessage(ref) ? '/role-selection' : null,
+        builder: (context, state) => const FirstMessageScreen(),
+      ),
       GoRoute(
         path: '/role-selection',
-        builder: (context, state) => const RoleSelectionScreen(),
+        builder: (context, state) =>
+            const SetupFrame(child: RoleSelectionScreen()),
       ),
       GoRoute(
         path: '/branch-selection',
-        builder: (context, state) => const BranchSelectionScreen(),
+        builder: (context, state) =>
+            const SetupFrame(child: BranchSelectionScreen()),
       ),
 
       // ── Auth ──────────────────────────────────────────────────────────────
@@ -124,8 +137,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'collection',
                     redirect: (context, state) =>
-                        messageCollectionFrom(state.uri.queryParameters) ==
-                            null
+                        messageCollectionFrom(state.uri.queryParameters) == null
                         ? '/messages'
                         : null,
                     builder: (context, state) => MessageCollectionScreen(

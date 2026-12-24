@@ -56,6 +56,15 @@ Future<void> onboardingJourney(Journey j) async {
   await j.shot('welcome');
 
   await t.tap(find.text('Get started'), warnIfMissed: false);
+  // Press play first: the choices load with the library, nothing plays by
+  // itself, and Skip goes on to setup.
+  await pumpUntilFound(
+    t,
+    find.byKey(const ValueKey('first-latest-0')),
+    reason: 'first message choices',
+  );
+  await j.shot('first-message');
+  await tapVisible(t, find.byKey(const Key('first-skip')));
   await pumpUntilFound(t, find.text('How are you connected to Kharis?'));
   for (final title in _roles.keys) {
     j.check(find.text(title).evaluate().isNotEmpty, 'role "$title" offered');
@@ -199,8 +208,7 @@ Future<void> _checkBranchGroups(Journey j, List<StudioBranch> branches) async {
       '(app ${groups[_kp2]}, Studio $wantKp2)',
     );
     j.check(
-      groups.keys.toList().indexOf(_main) <
-          groups.keys.toList().indexOf(_kp2),
+      groups.keys.toList().indexOf(_main) < groups.keys.toList().indexOf(_kp2),
       'main branches listed before Phase 2',
     );
   }

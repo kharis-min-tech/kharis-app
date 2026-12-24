@@ -23,6 +23,7 @@ import 'theme/kharis_theme.dart';
 import 'ui/components/k_layout.dart';
 import 'shared/providers/auth_provider.dart';
 import 'shared/providers/audio_provider.dart';
+import 'features/player/data/first_hints.dart';
 import 'features/player/data/kharis_audio_handler.dart';
 import 'shared/providers/cache_provider.dart';
 import 'shared/providers/event_reminders_provider.dart';
@@ -192,6 +193,8 @@ class KharisApp extends ConsumerWidget {
     ref.watch(audioSoundFocusProvider);
     // Continue listening / History pick up artwork added after a play.
     ref.watch(playbackSnapshotRefreshProvider);
+    // The few hints a new listener gets, at the moment each is useful.
+    ref.watch(firstHintMomentsProvider);
     return ScreenUtilInit(
       designSize: const Size(375, 812),
       builder: (BuildContext context, child) => MaterialApp.router(

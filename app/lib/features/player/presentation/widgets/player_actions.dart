@@ -11,6 +11,7 @@ import 'package:kharis_app/features/friends/data/friend_models.dart';
 import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends_sheet.dart';
 import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
+import 'package:kharis_app/features/player/data/first_hints.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_overlay_page.dart';
 import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
@@ -107,6 +108,7 @@ class PlayerActions extends ConsumerWidget {
             icon: KIcons.scroll,
             label: 'Transcript',
             onTap: () {
+              ref.read(firstHintsProvider).found(FirstHint.transcript);
               unawaited(
                 PlayerOverlayPage.open(
                   context,
