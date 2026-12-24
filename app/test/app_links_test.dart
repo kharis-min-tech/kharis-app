@@ -441,6 +441,98 @@ void main() {
       expect(find.text('messages tab'), findsOneWidget);
     });
 
+    testWidgets('a link to the message already playing, with its player '
+        'open, plays on from the link and never leaves a dead screen', (
+      tester,
+    ) async {
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          ...sharedLinkRoutes,
+          StatefulShellRoute.indexedStack(
+            builder: (_, _, shell) => Scaffold(body: shell),
+            branches: [
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/home',
+                    builder: (_, _) => const Text('home tab'),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: kSharedMessageHome,
+                    routes: [sharedMessageRoute],
+                    builder: (_, _) => const Text('messages tab'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._playerOverrides(audio, cache, library: const [_audioOnly]),
+            sermonByIdProvider.overrideWith(
+              (ref, id) => AsyncData<Sermon?>(id == '2700' ? _audioOnly : null),
+            ),
+          ],
+          child: MaterialApp.router(
+            theme: KharisTheme.light(),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pump();
+      await audio.play(_audioOnly);
+      unawaited(
+        router.routerDelegate.navigatorKey.currentState!.push(
+          KRisingRoute<void>(
+            builder: (_) => const MediaPlayerScreen(sermon: _audioOnly),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.byType(MediaPlayerScreen), findsOneWidget);
+
+      router.go('/m/2700?t=195');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull, reason: 'frame $i');
+      }
+      // Sign-in settling updates the router, which draws every open page
+      // again, long after the link's own screen has gone.
+      router.refresh();
+      await settle(tester);
+      expect(tester.takeException(), isNull, reason: 'router refreshed');
+
+      expect(find.byType(ErrorWidget), findsNothing);
+      expect(audio.calls.last.sermon.id, '2700');
+      expect(audio.calls.last.startAt, const Duration(seconds: 195));
+
+      // The same link, tapped again from the chat.
+      router.go('/m/2700?t=300');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull, reason: 'again, frame $i');
+      }
+      expect(find.byType(ErrorWidget), findsNothing);
+      expect(audio.calls.last.startAt, const Duration(seconds: 300));
+      // One player, not one on top of another.
+      expect(
+        find.byType(MediaPlayerScreen, skipOffstage: false),
+        findsOneWidget,
+      );
+      router.routerDelegate.navigatorKey.currentState!.pop();
+      await settle(tester);
+      expect(find.text('messages tab'), findsOneWidget);
+    });
+
     testWidgets('/m/:id?t= plays the audio from t', (tester) async {
       await pump(tester, '/m/2700?t=95', sermons: const [_audioOnly]);
 
