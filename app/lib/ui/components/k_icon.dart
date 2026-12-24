@@ -16,6 +16,24 @@ abstract final class KIcons {
   static const String bible = '$_dir/book-plus.svg';
   static const String more = '$_dir/layout-grid.svg';
 
+  // The tabs' icons with their bodies filled in, for the tab that is chosen.
+  static const String homeFilled = '$_dir/house-filled.svg';
+  static const String messagesFilled = '$_dir/headphones-filled.svg';
+  static const String bibleFilled = '$_dir/book-plus-filled.svg';
+  static const String giftFilled = '$_dir/gift-filled.svg';
+  static const String moreFilled = '$_dir/layout-grid-filled.svg';
+
+  /// [icon] as its tab shows it when chosen. An icon with no filled drawing
+  /// stays as it is.
+  static String chosen(String icon) => switch (icon) {
+    home => homeFilled,
+    messages => messagesFilled,
+    bible => bibleFilled,
+    gift => giftFilled,
+    more => moreFilled,
+    _ => icon,
+  };
+
   // ── Arrows and actions ──
   static const String chevronRight = '$_dir/chevron-right.svg';
   static const String chevronLeft = '$_dir/chevron-left.svg';
@@ -94,6 +112,9 @@ abstract final class KIcons {
   static const String gear = '$_dir/settings.svg';
   static const String lock = '$_dir/lock.svg';
   static const String moon = '$_dir/moon.svg';
+
+  /// The sleep timer is set: the moon, filled.
+  static const String moonFilled = '$_dir/moon-filled.svg';
   static const String help = '$_dir/circle-help.svg';
 
   // ── Giving ──

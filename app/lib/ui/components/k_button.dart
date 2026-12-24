@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/kharis_theme.dart';
 import 'k_icon.dart';
+import 'k_micro_motion.dart';
 
 enum KButtonVariant {
   /// Main call to action. One per view.
@@ -40,6 +41,7 @@ class KButton extends StatelessWidget {
     this.loading = false,
     this.expand = false,
     this.maxLines = 1,
+    this.rolls = false,
   });
 
   final String label;
@@ -63,6 +65,10 @@ class KButton extends StatelessWidget {
   /// such as "Donate towards our building project": the button then grows
   /// taller rather than cutting the label.
   final int maxLines;
+
+  /// Rolls a changed label in, for one that carries a live count ("Show 9
+  /// messages").
+  final bool rolls;
 
   @override
   Widget build(BuildContext context) {
@@ -92,14 +98,17 @@ class KButton extends StatelessWidget {
           const SizedBox(width: KSpace.md),
         ],
         Flexible(
-          child: Text(
-            label,
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            // Two lines need a line height; one line keeps the token's 1.0.
-            style: maxLines > 1 ? const TextStyle(height: 1.25) : null,
-          ),
+          child: rolls
+              ? KRollingText(label, textAlign: TextAlign.center)
+              : Text(
+                  label,
+                  maxLines: maxLines,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  // Two lines need a line height; one line keeps the
+                  // token's 1.0.
+                  style: maxLines > 1 ? const TextStyle(height: 1.25) : null,
+                ),
         ),
       ],
     );

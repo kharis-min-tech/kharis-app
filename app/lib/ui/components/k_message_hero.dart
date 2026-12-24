@@ -4,6 +4,7 @@ import '../../theme/kharis_theme.dart';
 import 'k_badge.dart';
 import 'k_hero_card.dart';
 import 'k_icon.dart';
+import 'k_micro_motion.dart';
 import 'k_states.dart';
 
 /// Where the hero's message is with being saved to the phone.
@@ -127,25 +128,30 @@ class KMessageHero extends StatelessWidget {
                     : null,
                 strong: downloadState == KMessageDownloadState.done,
                 onPressed: onDownload!,
-                child: switch (downloadState) {
-                  KMessageDownloadState.idle => KIcon(
-                    KIcons.download,
-                    color: k.onInk,
-                  ),
-                  KMessageDownloadState.done => KIcon(
-                    KIcons.check,
-                    color: k.onInk,
-                  ),
-                  KMessageDownloadState.downloading => SizedBox.square(
-                    dimension: KSize.icon,
-                    child: CircularProgressIndicator(
-                      value: downloadProgress,
-                      strokeWidth: KSize.tabUnderline,
+                child: KSwapGlyph(
+                  child: switch (downloadState) {
+                    KMessageDownloadState.idle => KIcon(
+                      KIcons.download,
+                      key: KSwapGlyph.drops,
                       color: k.onInk,
-                      backgroundColor: k.onInk.withValues(alpha: _glass),
                     ),
-                  ),
-                },
+                    KMessageDownloadState.done => KIcon(
+                      KIcons.check,
+                      key: const ValueKey('done'),
+                      color: k.onInk,
+                    ),
+                    KMessageDownloadState.downloading => SizedBox.square(
+                      key: const ValueKey('downloading'),
+                      dimension: KSize.icon,
+                      child: CircularProgressIndicator(
+                        value: downloadProgress,
+                        strokeWidth: KSize.tabUnderline,
+                        color: k.onInk,
+                        backgroundColor: k.onInk.withValues(alpha: _glass),
+                      ),
+                    ),
+                  },
+                ),
               ),
             if (onAddToCollection != null)
               _GlassButton(

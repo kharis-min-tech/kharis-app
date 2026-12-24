@@ -52,6 +52,7 @@ class LikeButton extends ConsumerWidget {
         notify('Your Favourites are still loading. Try again in a moment.');
         return;
       }
+      if (!isLiked) KHaptics.tap();
       repo.setLiked(
         key,
         liked: !isLiked,
@@ -71,6 +72,14 @@ class LikeButton extends ConsumerWidget {
         message: label,
         excludeFromSemantics: true,
         child: KIconButton(
+          glyph: KPop(
+            value: isLiked,
+            when: (_, liked) => liked,
+            child: KIcon(
+              isLiked ? KIcons.heartFilled : KIcons.heart,
+              color: isLiked ? context.k.primaryText : null,
+            ),
+          ),
           icon: isLiked ? KIcons.heartFilled : KIcons.heart,
           label: label,
           onPressed: toggle,

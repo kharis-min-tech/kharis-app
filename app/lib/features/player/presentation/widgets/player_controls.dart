@@ -170,6 +170,7 @@ class PlayerControls extends ConsumerWidget {
         KTransportTextButton(
           key: const Key('skip-back'),
           text: '\u221215',
+          lean: -1,
           label: 'Back ${TimeSkip.back.inSeconds} seconds',
           size: compact ? KSize.touchMin : skipSize,
           onPressed: seekBy == null ? null : () => seekBy(-TimeSkip.back),
@@ -184,6 +185,7 @@ class PlayerControls extends ConsumerWidget {
         KTransportTextButton(
           key: const Key('skip-forward'),
           text: '+30',
+          lean: 1,
           label: 'Forward ${TimeSkip.forward.inSeconds} seconds',
           size: compact ? KSize.touchMin : skipSize,
           onPressed: seekBy == null ? null : () => seekBy(TimeSkip.forward),

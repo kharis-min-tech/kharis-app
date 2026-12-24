@@ -107,7 +107,11 @@ class _NavTab extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                KIcon(item.icon, size: KSize.navIcon, color: color),
+                KIcon(
+                  active ? KIcons.chosen(item.icon) : item.icon,
+                  size: KSize.navIcon,
+                  color: color,
+                ),
                 const SizedBox(height: KSpace.xs),
                 Text(
                   item.label,

@@ -72,6 +72,10 @@ class PlayerActions extends ConsumerWidget {
         ...noteMoments(note),
     ].length;
 
+    // Only what the member added: the rest of a series isn't news.
+    final queued =
+        ref.watch(playbackQueueProvider).valueOrNull?.yours.length ?? 0;
+
     final actions = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,24 +105,27 @@ class PlayerActions extends ConsumerWidget {
             key: const Key('player-action-transcript'),
             icon: KIcons.scroll,
             label: 'Transcript',
-            onTap: () => unawaited(
-              PlayerOverlayPage.open(
-                context,
-                title: 'Transcript',
-                sermon: target,
-                child: TranscriptSheet(
+            onTap: () {
+              unawaited(
+                PlayerOverlayPage.open(
+                  context,
+                  title: 'Transcript',
                   sermon: target,
-                  timeline: timeline,
-                  page: true,
+                  child: TranscriptSheet(
+                    sermon: target,
+                    timeline: timeline,
+                    page: true,
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         if (!asVideo)
           _PlayerAction(
             key: const Key('player-action-queue'),
             icon: KIcons.sort,
             label: 'Queue',
+            count: queued,
             onTap: () => unawaited(QueueSheet.show(context)),
           ),
         _PlayerAction(
@@ -195,17 +202,21 @@ class _PlayerAction extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    KIcon(icon, color: k.text),
-                    if (count > 0)
-                      Positioned(
-                        left: KSize.icon - KSpace.xs,
-                        top: -KSpace.sm,
-                        child: _CountBadge(count: count),
-                      ),
-                  ],
+                KPop(
+                  value: count,
+                  when: (before, after) => after > before,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      KIcon(icon, color: k.text),
+                      if (count > 0)
+                        Positioned(
+                          left: KSize.icon - KSpace.xs,
+                          top: -KSpace.sm,
+                          child: _CountBadge(count: count),
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: KSpace.sm),
                 Text(

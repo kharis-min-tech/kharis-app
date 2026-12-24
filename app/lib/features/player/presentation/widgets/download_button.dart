@@ -121,18 +121,45 @@ class _DownloadButtonState extends ConsumerState<DownloadButton> {
     final repository = ref.read(downloadsRepositoryProvider);
     final k = context.k;
 
-    return switch (status) {
-      Downloading(:final fraction) => Semantics(
-        button: true,
-        label: 'Cancel download',
-        value: fraction == null
-            ? 'Downloading'
-            : '${(fraction * 100).round()}% downloaded',
-        onTap: () => repository.cancel(_id),
-        excludeSemantics: true,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
+    final downloading = status is Downloading;
+    final fraction = status is Downloading ? status.fraction : null;
+    final (label, tap, glyph) = switch (status) {
+      Downloading() => (
+        'Cancel download',
+        () => repository.cancel(_id),
+        const KIcon(KIcons.close, key: ValueKey('downloading')),
+      ),
+      Downloaded() => (
+        'Downloaded',
+        _offerRemoval,
+        const KIcon(KIcons.check, key: ValueKey('done')),
+      ),
+      NotDownloaded() || DownloadFailed() => (
+        'Download message',
+        () {
+          KHaptics.tap();
+          unawaited(repository.download(sermon));
+        },
+        const KIcon(KIcons.download, key: KSwapGlyph.drops),
+      ),
+    };
+
+    // One button through all three states, so the arrow can drop, the ring
+    // fill and the tick land in the same place.
+    return Semantics(
+      button: true,
+      label: label,
+      value: !downloading
+          ? null
+          : fraction == null
+          ? 'Downloading'
+          : '${(fraction * 100).round()}% downloaded',
+      onTap: tap,
+      excludeSemantics: true,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (downloading)
             SizedBox.square(
               dimension: KSize.chip,
               child: CircularProgressIndicator(
@@ -143,28 +170,18 @@ class _DownloadButtonState extends ConsumerState<DownloadButton> {
                 backgroundColor: k.surface2,
               ),
             ),
-            KIconButton(
-              key: const Key('player-download'),
-              icon: KIcons.close,
-              label: 'Cancel download',
-              onPressed: () => repository.cancel(_id),
-            ),
-          ],
-        ),
+          KIconButton(
+            key: const Key('player-download'),
+            icon: KIcons.download,
+            glyph: KSwapGlyph(child: glyph),
+            label: label,
+            variant: status is Downloaded
+                ? KIconButtonVariant.filled
+                : KIconButtonVariant.plain,
+            onPressed: tap,
+          ),
+        ],
       ),
-      Downloaded() => KIconButton(
-        key: const Key('player-download'),
-        icon: KIcons.check,
-        label: 'Downloaded',
-        variant: KIconButtonVariant.filled,
-        onPressed: _offerRemoval,
-      ),
-      NotDownloaded() || DownloadFailed() => KIconButton(
-        key: const Key('player-download'),
-        icon: KIcons.download,
-        label: 'Download message',
-        onPressed: () => unawaited(repository.download(sermon)),
-      ),
-    };
+    );
   }
 }

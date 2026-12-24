@@ -133,6 +133,14 @@ class SleepTimerButton extends ConsumerWidget {
         final button = KIconButton(
           key: const Key('player-sleep'),
           icon: KIcons.moon,
+          glyph: KPop(
+            value: state.isOn,
+            when: (_, on) => on,
+            child: KIcon(
+              state.isOn ? KIcons.moonFilled : KIcons.moon,
+              color: state.isOn ? k.primaryText : null,
+            ),
+          ),
           label: label,
           variant: state.isOn
               ? KIconButtonVariant.filled
