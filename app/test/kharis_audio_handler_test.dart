@@ -245,6 +245,17 @@ void main() {
       expect(handler.mediaItem.value?.id, 's2');
     });
 
+    test('swiping the app away stops the message and clears the '
+        'notification', () async {
+      await handler.onTaskRemoved();
+      expect(service.currentSermon, isNull);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+    });
+
     test('stop clears the notification', () async {
       await handler.stop();
       await settle();

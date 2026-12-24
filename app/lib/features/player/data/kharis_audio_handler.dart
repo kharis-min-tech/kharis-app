@@ -365,4 +365,11 @@ class KharisAudioHandler extends BaseAudioHandler
     await _service?.stop();
     await super.stop();
   }
+
+  /// Android: the app was swiped away from Recents, which means "close it".
+  /// The message stops with its place saved. Left playing, the service kept
+  /// the whole app alive behind it, and opening the app again only showed
+  /// what was there before. (iOS ends the app itself.)
+  @override
+  Future<void> onTaskRemoved() => stop();
 }
