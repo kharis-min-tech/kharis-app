@@ -360,8 +360,46 @@ class KharisAudioHandler extends BaseAudioHandler
     await service.play(playbackQueue.items[index], queue: playbackQueue.items);
   }
 
+  /// How soon after a stop the notification must go for the two to be one
+  /// swipe. On a Galaxy S21 they came a tenth of a second apart.
+  static const Duration _swipeWindow = Duration(seconds: 2);
+
+  /// When [stop] last paused a playing message.
+  DateTime? _stoppedAt;
+
+  /// Stop from the phone, a headset or a car. A message that is playing only
+  /// pauses, keeping its place, its queue and its notification, so it is
+  /// still there to carry on. One already paused is closed.
   @override
   Future<void> stop() async {
+    if (!playbackState.value.playing) return _close();
+    _stoppedAt = DateTime.now();
+    await pause();
+  }
+
+  /// Android: the notification was removed.
+  ///
+  /// Samsung shows one media card, and swiping it away (another app's, say)
+  /// tells every player to stop and removes every player's notification, the
+  /// one playing out of sight too (seen on a Galaxy S21, Dec 2026). So a
+  /// message still playing, or stopped only a moment ago, carries on, and its
+  /// notification comes back. Swiped away once paused, the message closes.
+  @override
+  Future<void> onNotificationDeleted() async {
+    final stoppedAt = _stoppedAt;
+    _stoppedAt = null;
+    if (playbackState.value.playing) {
+      // Publishing the message again posts its notification again.
+      mediaItem.add(mediaItem.value);
+    } else if (stoppedAt != null &&
+        DateTime.now().difference(stoppedAt) < _swipeWindow) {
+      await play();
+    } else {
+      await _close();
+    }
+  }
+
+  Future<void> _close() async {
     await _service?.stop();
     await super.stop();
   }
@@ -371,5 +409,5 @@ class KharisAudioHandler extends BaseAudioHandler
   /// the whole app alive behind it, and opening the app again only showed
   /// what was there before. (iOS ends the app itself.)
   @override
-  Future<void> onTaskRemoved() => stop();
+  Future<void> onTaskRemoved() => _close();
 }

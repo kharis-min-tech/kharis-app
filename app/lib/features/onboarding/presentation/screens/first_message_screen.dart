@@ -300,7 +300,15 @@ class _Listen extends ConsumerWidget {
             seed: current.id.hashCode,
           ),
           const SizedBox(height: KSpace.x3),
-          const PlayerControls(),
+          PlayerControls(
+            onRestart: () => unawaited(
+              startAudioPlayback(
+                ref,
+                current,
+                queue: seriesQueue(ref, current),
+              ),
+            ),
+          ),
           const SizedBox(height: KSpace.section),
           KButton(
             key: const Key('first-continue'),

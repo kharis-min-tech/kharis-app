@@ -256,7 +256,68 @@ void main() {
       );
     });
 
-    test('stop clears the notification', () async {
+    test('a stop from the phone while playing only pauses: the message, its '
+        'place and its queue are still there to carry on', () async {
+      await service.seek(const Duration(minutes: 14));
+      await handler.stop();
+      await settle();
+      expect(native().playing, isFalse);
+      expect(service.currentSermon?.id, 's2');
+      expect(handler.mediaItem.value?.id, 's2');
+      expect(state().processingState, AudioProcessingState.ready);
+
+      await handler.play();
+      await settle();
+      expect(native().playing, isTrue);
+      expectNear(native().position, const Duration(minutes: 14));
+    });
+
+    test("another app's card swiped away (Samsung: stop, then the "
+        'notification removed) leaves the message playing', () async {
+      await service.seek(const Duration(minutes: 14));
+      await handler.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await handler.onNotificationDeleted();
+      await settle();
+      expect(native().playing, isTrue);
+      expect(state().playing, isTrue);
+      expect(service.currentSermon?.id, 's2');
+      expectNear(native().position, const Duration(minutes: 14));
+
+      // That stop is used up: paused by hand and swiped away, it closes.
+      await handler.pause();
+      await settle();
+      await handler.onNotificationDeleted();
+      await settle();
+      expect(service.currentSermon, isNull);
+    });
+
+    test('the notification swiped away while playing comes back, and the '
+        'message plays on', () async {
+      final posted = <String?>[];
+      final sub = handler.mediaItem.skip(1).listen((m) => posted.add(m?.id));
+      addTearDown(sub.cancel);
+      await handler.onNotificationDeleted();
+      await settle();
+      expect(native().playing, isTrue);
+      expect(posted, ['s2']);
+    });
+
+    test(
+      'the notification swiped away once paused closes the message',
+      () async {
+        await handler.pause();
+        await settle();
+        await handler.onNotificationDeleted();
+        await settle();
+        expect(service.currentSermon, isNull);
+        expect(state().processingState, AudioProcessingState.idle);
+      },
+    );
+
+    test('stop once paused clears the notification', () async {
+      await handler.pause();
+      await settle();
       await handler.stop();
       await settle();
 

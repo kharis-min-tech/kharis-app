@@ -73,10 +73,15 @@ class TransportBinding {
 ///
 /// Play/pause dims when disabled and shows a spinner while buffering.
 class PlayerControls extends ConsumerWidget {
-  const PlayerControls({super.key, this.transport});
+  const PlayerControls({super.key, this.transport, this.onRestart});
 
   /// The engine these controls operate. Null drives the audio service.
   final TransportBinding? transport;
+
+  /// Starts the message on screen again when the audio service no longer
+  /// holds it (the phone closed it while this screen stayed open). Without
+  /// it Play would have nothing to resume.
+  final VoidCallback? onRestart;
 
   static const List<double> speeds = [1, 1.25, 1.5, 2, 0.75];
 
@@ -267,7 +272,9 @@ class PlayerControls extends ConsumerWidget {
           processingState == ProcessingState.buffering,
       speed: ref.watch(playbackSpeedProvider).valueOrNull ?? 1.0,
       repeatOn: repeatOn,
-      onPlay: () => unawaited(service.resume()),
+      onPlay: () => service.currentSermon == null && onRestart != null
+          ? onRestart!()
+          : unawaited(service.resume()),
       onPause: () => unawaited(service.pause()),
       onSetSpeed: (speed) => unawaited(service.setSpeed(speed)),
       onToggleRepeat: () => unawaited(service.setRepeatOne(!repeatOn)),

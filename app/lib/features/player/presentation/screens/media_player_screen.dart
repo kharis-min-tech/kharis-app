@@ -815,6 +815,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                             child: CompactPlayerBar(
                               sermon: _sermon,
                               onTap: _scrollToTop,
+                              onRestart: () => _startAudio(_sermon),
                             ),
                           ),
                         ),
@@ -847,7 +848,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           seed: _sermon.id.hashCode,
         ),
         const SizedBox(height: KSpace.x3),
-        const PlayerControls(),
+        PlayerControls(onRestart: () => _startAudio(_sermon)),
       ],
     );
   }
