@@ -80,7 +80,7 @@ void main() {
     expect(find.byKey(const Key('player-action-count')), findsNothing);
   });
 
-  testWidgets('with Friends on, Share offers Send to friends or a link, '
+  testWidgets('with Friends on, Share is one sheet: people, then a link, '
       'and adds no fifth action', (tester) async {
     await tester.pumpWidget(
       host(const PlayerActions(sermon: message), friends: true),
@@ -93,6 +93,22 @@ void main() {
 
     expect(find.byKey(const Key('player-share-friends')), findsOneWidget);
     expect(find.byKey(const Key('player-share-link')), findsOneWidget);
+    expect(find.byKey(const Key('player-share-copy')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('player-share-friends'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('player-share-link'))).dy,
+      ),
+    );
+
+    // A friend opens the send sheet with them already ticked.
+    final person = find.byWidgetPredicate(
+      (w) => w.key.toString().contains('player-share-friend-'),
+    );
+    expect(person, findsWidgets);
+    await tester.tap(person.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Send to 1'), findsOneWidget);
   });
 
   testWidgets('with Friends off, Share goes straight to the link', (

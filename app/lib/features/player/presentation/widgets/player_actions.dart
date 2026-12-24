@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/core/utils/share_sermon.dart';
@@ -30,8 +31,8 @@ import 'package:kharis_app/ui/components/components.dart';
 /// [TranscriptSheet] and only shows up when the message has one. Queue opens
 /// [QueueSheet] while listening (the queue is the audio engine's). Share
 /// opens the OS share sheet with the right link for the medium on screen
-/// (see [sermonShareLink]); with Friends on, it first offers Send to friends
-/// or Share a link….
+/// (see [sermonShareLink]); with Friends on, one sheet offers people first,
+/// then the link.
 ///
 /// Add to collection and Repeat are in the top bar's ⋯ menu
 /// ([showPlayerMoreSheet]).
@@ -141,7 +142,18 @@ class PlayerActions extends ConsumerWidget {
               ),
             );
             if (ref.read(friendsEnabledProvider)) {
-              unawaited(_showShareChooser(context, target, shareLink));
+              unawaited(
+                _showShareSheet(
+                  context,
+                  target,
+                  link: sermonShareLink(
+                    target,
+                    asVideo: asVideo,
+                    position: positionOf?.call(),
+                  ),
+                  shareLink: shareLink,
+                ),
+              );
             } else {
               shareLink();
             }
@@ -259,52 +271,175 @@ class _CountBadge extends StatelessWidget {
   }
 }
 
-/// What Share offers when Friends is on: send the message to friends in the
-/// app, or hand a link to the OS share sheet ([shareLink]).
-Future<void> _showShareChooser(
+/// The one Share sheet, for when Friends is on: people first, then a link
+/// for everyone else. A friend opens Send to friends with them ticked;
+/// [shareLink] hands the link to the phone's own share sheet.
+Future<void> _showShareSheet(
   BuildContext context,
-  Sermon sermon,
-  VoidCallback shareLink,
-) => showKBottomSheet<void>(
+  Sermon sermon, {
+  required Uri link,
+  required VoidCallback shareLink,
+}) => showKBottomSheet<void>(
   context: context,
   title: 'Share',
-  builder: (sheetContext) {
-    final k = sheetContext.k;
+  builder: (sheetContext) => _ShareSheet(
+    onFriends: (picked) {
+      Navigator.of(sheetContext).pop();
+      unawaited(
+        showSendToFriendsSheet(
+          context,
+          draft: ShareDraft.message(
+            messageId: NoteTimelineKey.of(sermon).canonical,
+            title: sermon.title,
+            speaker: sermon.speaker.isEmpty ? null : sermon.speaker,
+          ),
+          preselected: picked,
+        ),
+      );
+    },
+    onLink: () {
+      Navigator.of(sheetContext).pop();
+      shareLink();
+    },
+    onCopy: () {
+      Navigator.of(sheetContext).pop();
+      unawaited(Clipboard.setData(ClipboardData(text: '$link')));
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Link copied')));
+    },
+  ),
+);
+
+class _ShareSheet extends ConsumerWidget {
+  const _ShareSheet({
+    required this.onFriends,
+    required this.onLink,
+    required this.onCopy,
+  });
+
+  /// Friends to start with ticked; empty opens the whole list.
+  final ValueChanged<Set<String>> onFriends;
+  final VoidCallback onLink;
+  final VoidCallback onCopy;
+
+  /// Friends shown before "More".
+  static const int _shown = 6;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final k = context.k;
+    final friends = ref.watch(friendsProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KListRow(
+        SingleChildScrollView(
           key: const Key('player-share-friends'),
-          title: 'Send to friends',
-          leading: KIcon(KIcons.users, color: k.muted),
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            unawaited(
-              showSendToFriendsSheet(
-                context,
-                draft: ShareDraft.message(
-                  messageId: NoteTimelineKey.of(sermon).canonical,
-                  title: sermon.title,
-                  speaker: sermon.speaker.isEmpty ? null : sermon.speaker,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final f in friends.take(_shown))
+                _Person(
+                  key: Key('player-share-friend-${f.id}'),
+                  name: f.name.trim().split(' ').first,
+                  label: 'Send to ${f.name}',
+                  avatar: KAvatar(initial: f.initial, size: KSize.button),
+                  onTap: () => onFriends({f.id}),
                 ),
+              _Person(
+                key: const Key('player-share-more'),
+                name: friends.isEmpty ? 'Add friends' : 'More',
+                label: friends.isEmpty ? 'Add friends' : 'More friends',
+                avatar: SizedBox.square(
+                  dimension: KSize.button,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: k.surface2,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Center(child: KIcon(KIcons.plus)),
+                  ),
+                ),
+                onTap: () => onFriends(const {}),
               ),
-            );
-          },
+            ],
+          ),
         ),
-        KListRow(
-          key: const Key('player-share-link'),
-          title: 'Share a link…',
-          leading: KIcon(KIcons.share, color: k.muted),
-          onTap: () {
-            Navigator.of(sheetContext).pop();
-            shareLink();
-          },
+        const SizedBox(height: KSpace.x3),
+        KListGroup(
+          children: [
+            KListRow(
+              key: const Key('player-share-link'),
+              title: 'Share a link',
+              leading: const KIconTile(KIcons.share),
+              showChevron: true,
+              onTap: onLink,
+            ),
+            KListRow(
+              key: const Key('player-share-copy'),
+              title: 'Copy link',
+              leading: const KIconTile(KIcons.copy),
+              onTap: onCopy,
+            ),
+          ],
         ),
       ],
     );
-  },
-);
+  }
+}
+
+/// A person in the Share sheet: their initial over their first name.
+class _Person extends StatelessWidget {
+  const _Person({
+    super.key,
+    required this.name,
+    required this.label,
+    required this.avatar,
+    required this.onTap,
+  });
+
+  final String name;
+
+  /// What screen readers announce.
+  final String label;
+  final Widget avatar;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    onTap: onTap,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radius.circular(KRadius.tile)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: KSize.artwork),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: KSpace.sm,
+            vertical: KSpace.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              avatar,
+              const SizedBox(height: KSpace.sm),
+              Text(
+                name,
+                maxLines: 1,
+                style: KharisText.caption.copyWith(color: context.k.text),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 /// The player's ⋯ menu: Add to collection, and while listening Repeat this
 /// message as a switch (watching, Repeat stays in the controls).
