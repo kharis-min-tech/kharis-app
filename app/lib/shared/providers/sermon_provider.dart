@@ -1339,13 +1339,20 @@ class RecentSearchesNotifier extends StateNotifier<List<String>> {
   /// Searches kept.
   static const int limit = 8;
 
-  /// Records [query] at the front (case-insensitively deduped).
+  /// Records [query] at the front (case-insensitively deduped). An earlier
+  /// search that stops part-way through one of its words ("what happe") goes:
+  /// this is it, finished.
   void add(String query) {
     final q = query.trim();
     if (q.length < 2) return;
+    final lower = q.toLowerCase();
+    bool unfinished(String s) =>
+        lower.length > s.length &&
+        lower.startsWith(s.toLowerCase()) &&
+        lower[s.length] != ' ';
     final next = [
       q,
-      ...state.where((s) => s.toLowerCase() != q.toLowerCase()),
+      ...state.where((s) => s.toLowerCase() != lower && !unfinished(s)),
     ].take(limit).toList();
     state = next;
     _prefs?.setStringList(_key, next);
