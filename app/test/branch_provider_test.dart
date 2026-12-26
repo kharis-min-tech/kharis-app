@@ -5,10 +5,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kharis_app/features/onboarding/data/api_auth_repository.dart';
+import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
+import 'package:kharis_app/shared/providers/admin_provider.dart';
 import 'package:kharis_app/shared/models/user.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
+
+const _londonId = '6c14550b-34f2-4875-923f-04c4706108b3';
+const _bristolId = '1c0b6a52-0d4e-4a43-9a51-6f8a3c1e2b01';
+const _manchesterId = '7e2f9d10-5b3c-4c8e-8f2a-0a1b2c3d4e5f';
+
+/// Branches as the Kharis API lists them: slug, API id (UUID) and name.
+const _branches = [
+  Branch(id: 'london', apiId: _londonId, name: 'London', subtitle: ''),
+  Branch(id: 'bristol', apiId: _bristolId, name: 'Bristol', subtitle: ''),
+  Branch(
+    id: 'manchester',
+    apiId: _manchesterId,
+    name: 'Manchester',
+    subtitle: '',
+  ),
+];
 
 /// Records profile branch writes instead of calling the Kharis API.
 class _RecordingAuth implements ApiAuthRepository {
@@ -72,10 +90,12 @@ void main() {
         sharedPreferencesProvider.overrideWithValue(prefs),
         currentUserProvider.overrideWith((ref) => user),
         apiAuthRepositoryProvider.overrideWithValue(auth ?? _RecordingAuth()),
+        branchesProvider.overrideWith((ref) => Stream.value(_branches)),
       ],
     );
     addTearDown(container.dispose);
     await container.read(currentUserProvider.future);
+    await container.read(branchesProvider.future);
     return container;
   }
 
@@ -84,7 +104,7 @@ void main() {
     // The profile write had failed, so the stale remote value won on relaunch.
     final auth = _RecordingAuth();
     final container = await settled(
-      user: Stream.value(signedIn(branch: 'Bristol')),
+      user: Stream.value(signedIn(branch: _bristolId)),
       localBranch: 'Manchester',
       branchSyncPending: true,
       auth: auth,
@@ -96,12 +116,12 @@ void main() {
       reason: 'the unsynced local choice must beat the stale remote branch',
     );
     await pumpEventQueue();
-    expect(auth.branches, ['Manchester'], reason: 'the push is retried');
+    expect(auth.branches, [_manchesterId], reason: 'the push is retried');
   });
 
   test('the profile branch wins once the profile write has landed', () async {
     final container = await settled(
-      user: Stream.value(signedIn(branch: 'Bristol')),
+      user: Stream.value(signedIn(branch: _bristolId)),
       localBranch: 'Manchester',
     );
     expect(await container.read(currentBranchProvider.future), 'Bristol');
@@ -110,7 +130,7 @@ void main() {
   test('re-emits when the profile branch changes, without a restart', () async {
     final users = StreamController<User?>();
     addTearDown(users.close);
-    users.add(signedIn(branch: 'London'));
+    users.add(signedIn(branch: _londonId));
     final container = await settled(user: users.stream);
 
     final seen = <String?>[];
@@ -120,7 +140,7 @@ void main() {
 
     expect(await container.read(currentBranchProvider.future), 'London');
 
-    users.add(signedIn(branch: 'Manchester'));
+    users.add(signedIn(branch: _manchesterId));
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     // The switch must reach subscribers with no restart and no re-login.
@@ -163,6 +183,41 @@ void main() {
       expect(await container.read(currentBranchProvider.future), 'Luton');
     },
   );
+
+  test(
+    'a profile branch id the list does not know falls back to local',
+    () async {
+      final container = await settled(
+        user: Stream.value(
+          signedIn(branch: '00000000-0000-4000-8000-000000000000'),
+        ),
+        localBranch: 'London',
+      );
+      expect(await container.read(currentBranchProvider.future), 'London');
+    },
+  );
+
+  test('a profile branch saved as a name still reads', () async {
+    final container = await settled(
+      user: Stream.value(signedIn(branch: 'Bristol')),
+      localBranch: 'London',
+    );
+    expect(await container.read(currentBranchProvider.future), 'Bristol');
+  });
+
+  group('branch id mapping', () {
+    test('a name maps to its API id, and back', () {
+      expect(branchApiIdFor(_branches, 'Manchester'), _manchesterId);
+      expect(branchNameFor(_branches, _manchesterId), 'Manchester');
+      expect(branchNameFor(_branches, 'manchester'), 'Manchester');
+    });
+
+    test('unknown or unloaded is null for ids', () {
+      expect(branchApiIdFor(null, 'London'), isNull);
+      expect(branchApiIdFor(_branches, 'Atlantis'), isNull);
+      expect(branchNameFor(null, _londonId), isNull);
+    });
+  });
 
   test(
     'treats a blank profile branch as unscoped, not as a branch named ""',

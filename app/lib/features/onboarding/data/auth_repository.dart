@@ -18,9 +18,8 @@ class EmailAlreadyInUseException implements Exception {
   String toString() => message;
 }
 
-/// The auth backend refused a sensitive operation (account deletion) because
-/// the sign-in is too old. Re-authenticate with [AuthRepository.reauthenticate]
-/// and retry.
+/// The auth backend refused a sensitive operation (account deletion) until
+/// the member confirms their password. Ask for it and retry with it.
 class RecentLoginRequiredException implements Exception {
   const RecentLoginRequiredException([
     this.message = 'Please confirm your password to continue',
@@ -69,19 +68,16 @@ abstract class AuthRepository {
   Future<void> sendPasswordResetEmail(String email);
 
   /// Whether the signed-in account signs in with email + password, so
-  /// [reauthenticate] can confirm it before a sensitive operation.
+  /// [deleteAccount] needs the password.
   bool get usesPasswordSignIn;
 
-  /// Confirms the signed-in member's identity with [password].
+  /// Permanently deletes the signed-in account, which also signs out. The
+  /// backend confirms it with [password].
   ///
-  /// Throws [InvalidCredentialsException] when the password is wrong.
-  Future<void> reauthenticate(String password);
-
-  /// Permanently deletes the signed-in account, which also signs out.
-  ///
-  /// Throws [RecentLoginRequiredException] when the backend wants a fresh
-  /// sign-in: call [reauthenticate] and retry.
-  Future<void> deleteAccount();
+  /// Throws [InvalidCredentialsException] when the password is wrong (or
+  /// the session has expired), and [RecentLoginRequiredException] when the
+  /// backend wants a password that was not given: retry with one.
+  Future<void> deleteAccount({String? password});
 
   User? get currentUser;
   bool get isAuthenticated;

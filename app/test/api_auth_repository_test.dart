@@ -86,7 +86,11 @@ class _FakeApi extends AuthApi {
       _call('updateMe', onUpdateMe, body);
 
   @override
-  Future<Response> deleteMe() => _call('deleteMe', onDeleteMe);
+  Future<Response> deleteMe({String? password}) => _call(
+    'deleteMe',
+    onDeleteMe,
+    password == null ? null : {'password': password},
+  );
 
   @override
   Future<Response> logout() => _call('logout', onLogout);
@@ -324,14 +328,16 @@ void main() {
         displayName: 'Grace O',
         phone: '0700',
         branch: 'London',
+        photoUrl: 'https://images.kharis.org/profile-images/a.jpg',
         dob: DateTime(1990, 5, 17),
       );
 
       expect(api.bodies['updateMe'], {
         'displayName': 'Grace O',
-        'branch': 'London',
+        'branchId': 'London',
+        'imageUrl': 'https://images.kharis.org/profile-images/a.jpg',
         'phone': '0700',
-        'dob': '1990-05-17',
+        'dob': DateTime(1990, 5, 17).toIso8601String(),
       });
       expect(user.displayName, 'Grace O');
       expect(user.phone, '0700');
@@ -361,21 +367,43 @@ void main() {
   });
 
   group('deleteAccount', () {
-    test('deletes, then ends the session', () async {
+    test('sends the password with the delete, then ends the session', () async {
       api.onLogin = () async => _ok(_session());
       await repo.login('grace@kharis.org', 'secret');
+      api.calls.clear();
 
-      await repo.deleteAccount();
+      await repo.deleteAccount(password: 'secret');
 
-      expect(api.calls.last, 'deleteMe');
+      // The password is checked by the delete itself, not by a new login.
+      expect(api.calls, ['deleteMe']);
+      expect(api.bodies['deleteMe'], {'password': 'secret'});
       expect(repo.currentUser, isNull);
       expect(store.token, isNull);
     });
 
-    test('a 401 asks for a fresh sign-in', () async {
+    test('a refused password says so and keeps the session', () async {
       api.onLogin = () async => _ok(_session());
       await repo.login('grace@kharis.org', 'secret');
-      api.onDeleteMe = () => Future.error(_fail(401));
+      for (final status in [400, 401, 403]) {
+        api.onDeleteMe = () => Future.error(_fail(status, 'Invalid password'));
+        await expectLater(
+          repo.deleteAccount(password: 'wrong'),
+          throwsA(
+            isA<InvalidCredentialsException>().having(
+              (e) => e.message,
+              'message',
+              'That password is not correct',
+            ),
+          ),
+        );
+      }
+      expect(repo.currentUser, isNotNull);
+    });
+
+    test('without a password, a refusal asks for one', () async {
+      api.onLogin = () async => _ok(_session());
+      await repo.login('grace@kharis.org', 'secret');
+      api.onDeleteMe = () => Future.error(_fail(400, 'Password is required'));
 
       await expectLater(
         repo.deleteAccount(),
@@ -384,21 +412,62 @@ void main() {
       expect(repo.currentUser, isNotNull);
     });
 
-    test('reauthenticate says when the password is wrong', () async {
-      api.onLogin = () async => _ok(_session());
-      await repo.login('grace@kharis.org', 'secret');
-      api.onLogin = () => Future.error(_fail(401));
+    test(
+      'an expired session ends it instead of blaming the password',
+      () async {
+        api.onLogin = () async => _ok(_session());
+        await repo.login('grace@kharis.org', 'secret');
+        api.onDeleteMe = () =>
+            Future.error(_fail(401, 'Invalid or expired token'));
 
-      await expectLater(
-        repo.reauthenticate('wrong'),
-        throwsA(
-          isA<InvalidCredentialsException>().having(
-            (e) => e.message,
-            'message',
-            'That password is not correct',
+        await expectLater(
+          repo.deleteAccount(password: 'secret'),
+          throwsA(
+            isA<InvalidCredentialsException>().having(
+              (e) => e.message,
+              'message',
+              'Your session has expired. Please sign in again.',
+            ),
           ),
-        ),
+        );
+        expect(repo.currentUser, isNull);
+      },
+    );
+  });
+
+  test('userFromApi reads the photo from imageUrl', () {
+    final user = ApiAuthRepository.userFromApi({
+      'id': 'u-1',
+      'email': 'grace@kharis.org',
+      'imageUrl': 'https://images.kharis.org/profile-images/a.jpg',
+    });
+    expect(user.photoUrl, 'https://images.kharis.org/profile-images/a.jpg');
+  });
+
+  group('userFromApi branch', () {
+    const id = '6c14550b-34f2-4875-923f-04c4706108b3';
+    User parse(Map<String, dynamic> extra) => ApiAuthRepository.userFromApi({
+      'id': 'u-1',
+      'email': 'grace@kharis.org',
+      ...extra,
+    });
+
+    test('reads branch_id and branchId', () {
+      expect(parse({'branch_id': id}).branch, id);
+      expect(parse({'branchId': id}).branch, id);
+    });
+
+    test('prefers the id of a branch object', () {
+      expect(
+        parse({
+          'branch': {'id': id, 'name': 'Kharis London', 'slug': 'london'},
+        }).branch,
+        id,
       );
+    });
+
+    test('an id field wins over a branch name', () {
+      expect(parse({'branch': 'London', 'branchId': id}).branch, id);
     });
   });
 

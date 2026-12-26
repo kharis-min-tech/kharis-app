@@ -60,9 +60,7 @@ class _FakeMemberAuth implements AuthRepository {
   @override
   bool get usesPasswordSignIn => true;
   @override
-  Future<void> reauthenticate(String password) async {}
-  @override
-  Future<void> deleteAccount() =>
+  Future<void> deleteAccount({String? password}) =>
       throw StateError('e2e: the fake member is never deleted');
   @override
   Future<User> login(String email, String password) async => user;
@@ -142,10 +140,7 @@ Future<void> accountJourney(Journey j) async {
   j.check(_moreShows('Sign out'), 'member More has Sign out');
   await j.shot('delete-dialog');
   await t.tap(
-    find.descendant(
-      of: _dialog,
-      matching: find.text('Cancel'),
-    ),
+    find.descendant(of: _dialog, matching: find.text('Cancel')),
     warnIfMissed: false,
   );
   j.check(
@@ -172,10 +167,7 @@ Future<void> accountJourney(Journey j) async {
     'confirm is disabled until the password is typed',
   );
   await t.enterText(
-    find.descendant(
-      of: _dialog,
-      matching: find.byType(EditableText),
-    ),
+    find.descendant(of: _dialog, matching: find.byType(EditableText)),
     'e2e-password',
   );
   await pumpFor(t, const Duration(milliseconds: 400));
@@ -281,10 +273,7 @@ Future<void> moreMenuJourney(Journey j) async {
   await j.shot('Change branch');
   await goBack(t);
   j.check(
-    await pumpUntil(
-      t,
-      () => find.byType(BranchPickerSheet).evaluate().isEmpty,
-    ),
+    await pumpUntil(t, () => find.byType(BranchPickerSheet).evaluate().isEmpty),
     'the branch picker closes without a change',
   );
   j.check(

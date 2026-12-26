@@ -110,6 +110,12 @@ class AppURL {
   static const String loginUser = "auth/login";
   static const String logoutUser = "auth/logout";
   static const String forgotPassword = "auth/forgot-password";
+
+  /// Profile photo upload: `POST` multipart form data with the image as
+  /// `file` (JPEG, PNG, GIF or WebP, up to 5 MB); answers
+  /// `{status, message, data: {url}}`. Save the URL with `PATCH users/me`
+  /// as `imageUrl`.
+  static const String profileImage = "users/me/profile-image";
   static const String user = "users/me";
   static const String deviceToken = "users/devices";
 }

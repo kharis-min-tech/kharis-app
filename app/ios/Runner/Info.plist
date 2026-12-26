@@ -79,7 +79,9 @@
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 		<string>Kharis uses your location once, when you ask, to find the branch nearest you. It never tracks you in the background.</string>
 		<key>NSCameraUsageDescription</key>
-		<string>Camera access is needed to record video testimonies.</string>
+		<string>Camera access is needed to take your profile photo and record video testimonies.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Photo library access lets you choose a profile photo.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>Microphone access is needed to record video testimonies.</string>
 		<key>UIBackgroundModes</key>

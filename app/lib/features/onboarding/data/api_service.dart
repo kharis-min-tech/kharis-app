@@ -37,7 +37,11 @@ class AuthApi {
   Future<Response> updateMe(Map<String, dynamic> body) =>
       _authorized.patch(AppURL.user, data: body);
 
-  Future<Response> deleteMe() => _authorized.delete(AppURL.user);
+  /// Deletes the account; the API confirms it with the member's [password].
+  Future<Response> deleteMe({String? password}) => _authorized.delete(
+    AppURL.user,
+    data: password == null ? null : {'password': password},
+  );
 
   Future<Response> addDevice({
     required String deviceToken,

@@ -55,6 +55,7 @@ void main() {
     cacheServiceProvider.overrideWithValue(FakeCacheService()),
     firestoreProvider.overrideWithValue(db),
     currentUserProvider.overrideWith((ref) => Stream.value(member)),
+    firestoreUidProvider.overrideWithValue(member.id),
     sermonsProvider.overrideWith(
       (ref) async => [
         Sermon(

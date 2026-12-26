@@ -36,20 +36,12 @@ class _FakeAuth implements AuthRepository {
   /// How many [deleteAccount] calls fail with requires-recent-login.
   int recentLoginFailures;
 
-  /// Thrown by [reauthenticate] when set (a wrong password).
-  Object? reauthError;
-
-  /// Thrown by [deleteAccount] when set (offline, server error).
+  /// Thrown by [deleteAccount] when set (a wrong password, offline).
   Object? deleteError;
 
   @override
-  Future<void> reauthenticate(String password) async {
-    _log.add('reauth:$password');
-    if (reauthError != null) throw reauthError!;
-  }
-
-  @override
-  Future<void> deleteAccount() async {
+  Future<void> deleteAccount({String? password}) async {
+    _log.add('delete:$password');
     if (recentLoginFailures > 0) {
       recentLoginFailures--;
       _log.add('auth-delete:recent-login');
@@ -250,7 +242,7 @@ void main() {
       await tester.tap(_confirm);
       await tester.pumpAndSettle();
 
-      expect(_log, ['reauth:secret', 'auth-delete', 'local']);
+      expect(_log, ['delete:secret', 'auth-delete', 'local']);
       expect(find.text('route:/login'), findsOneWidget);
       expect(find.text(kAccountDeletedMessage), findsOneWidget);
     });
@@ -284,9 +276,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_log, [
-        'reauth:old',
+        'delete:old',
         'auth-delete:recent-login',
-        'reauth:fresh',
+        'delete:fresh',
         'auth-delete',
         'local',
       ]);
@@ -309,7 +301,7 @@ void main() {
       await tester.tap(_confirm);
       await tester.pumpAndSettle();
 
-      expect(_log, ['reauth:secret', 'auth-delete:failed']);
+      expect(_log, ['delete:secret', 'auth-delete:failed']);
       expect(
         find.textContaining('We could not delete your account'),
         findsOneWidget,
@@ -320,7 +312,7 @@ void main() {
 
     testWidgets('a wrong password says so and deletes nothing', (tester) async {
       final auth = _FakeAuth()
-        ..reauthError = const InvalidCredentialsException(
+        ..deleteError = const InvalidCredentialsException(
           'That password is not correct',
         );
       await _pumpMore(tester, user: _member, auth: auth);
@@ -333,7 +325,7 @@ void main() {
       await tester.tap(_confirm);
       await tester.pumpAndSettle();
 
-      expect(_log, ['reauth:wrong']);
+      expect(_log, ['delete:wrong', 'auth-delete:failed']);
       expect(find.text('That password is not correct'), findsOneWidget);
       expect(find.text('route:/login'), findsNothing);
     });

@@ -236,33 +236,29 @@ class ApiAuthRepository implements AuthRepository {
   @override
   bool get usesPasswordSignIn => _isMember;
 
+  /// Deletes the account with `DELETE users/me`, which checks [password]
+  /// itself, then ends the session.
   @override
-  Future<void> reauthenticate(String password) async {
-    final email = _cached?.email ?? '';
-    if (!_isMember || email.isEmpty) {
-      throw const InvalidCredentialsException('Not signed in');
-    }
-    try {
-      final response = await _api.login(email: email, password: password);
-      final token = _tokenFrom(response.data);
-      if (token != null) await _store.writeToken(token);
-    } on DioException catch (e) {
-      final status = e.response?.statusCode;
-      if (status == 400 || status == 401) {
-        throw const InvalidCredentialsException('That password is not correct');
-      }
-      throw _mapError(e);
-    }
-  }
-
-  @override
-  Future<void> deleteAccount() async {
+  Future<void> deleteAccount({String? password}) async {
     if (!_isMember) return;
     try {
-      await _api.deleteMe();
+      await _api.deleteMe(password: password);
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        throw const RecentLoginRequiredException();
+      final status = e.response?.statusCode;
+      final body = e.response?.data;
+      final message = body is Map ? body['message'] : null;
+      final aboutToken =
+          message is String && message.toLowerCase().contains('token');
+      if (status == 401 && aboutToken) {
+        // The session itself is gone, not the password that is wrong.
+        await _endSession();
+        throw const InvalidCredentialsException(
+          'Your session has expired. Please sign in again.',
+        );
+      }
+      if (status == 400 || status == 401 || status == 403) {
+        if (password == null) throw const RecentLoginRequiredException();
+        throw const InvalidCredentialsException('That password is not correct');
       }
       throw _mapError(e);
     }
@@ -272,6 +268,8 @@ class ApiAuthRepository implements AuthRepository {
   /// Sends the given profile fields to `PATCH users/me` and adopts the
   /// profile the API answers with (or, if it answers without one,
   /// `GET users/me`). Null fields are left out; pass `''` to clear one.
+  /// [branch] is the branch's Kharis API id (`Branch.apiId`), not its name;
+  /// `setActiveBranch` is the one caller that sets it.
   ///
   /// The API documents only `displayName`, `firstName` and `lastName`; the
   /// other fields are sent too and saved only if the API accepts them. The
@@ -293,14 +291,18 @@ class ApiAuthRepository implements AuthRepository {
       'displayName': ?displayName,
       'firstName': ?firstName,
       'lastName': ?lastName,
-      'branch': ?branch,
-      'photoUrl': ?photoUrl,
+      'branchId': ?branch,
+      // The API stores the profile photo's URL as imageUrl.
+      'imageUrl': ?photoUrl,
       'phone': ?phone,
-      if (dob != null) 'dob': dob.toIso8601String().substring(0, 10),
+      if (dob != null) 'dob': dob.toIso8601String(),
     };
     if (body.isEmpty) return _cached!;
     try {
       final response = await _api.updateMe(body);
+      if (kDebugMode) {
+        debugPrint('[auth] PATCH users/me $body -> ${response.data}');
+      }
       final user =
           _userFrom(response.data) ?? _userFrom((await _api.me()).data);
       if (user != null) await _setUser(user);
@@ -434,8 +436,17 @@ class ApiAuthRepository implements AuthRepository {
       firstName: first,
       lastName: last,
       role: text(['role']) ?? 'member',
-      branch: text(['branch', 'branchName', 'branch_name']),
-      photoUrl: text(['photoUrl', 'photo_url', 'avatarUrl', 'avatar_url']),
+      branch: _branchFrom(json),
+      photoUrl: text([
+        'imageUrl',
+        'image_url',
+        'profileImage',
+        'profile_image',
+        'photoUrl',
+        'photo_url',
+        'avatarUrl',
+        'avatar_url',
+      ]),
       phone: text(['phone', 'phoneNumber', 'phone_number']),
       dob: DateTime.tryParse(
         text(['dob', 'dateOfBirth', 'date_of_birth']) ?? '',
@@ -444,6 +455,32 @@ class ApiAuthRepository implements AuthRepository {
           DateTime.tryParse(text(['createdAt', 'created_at']) ?? '') ??
           DateTime.now(),
     );
+  }
+
+  /// The member's branch from the API's user object: preferably its id
+  /// (`branchId`, `branch_id`, a `branch` UUID, or the `id` of a `branch`
+  /// object), else a slug or name the app can still match to a branch.
+  static String? _branchFrom(Map<String, dynamic> json) {
+    String? clean(Object? v) {
+      if (v is num) return v.toString();
+      if (v is! String) return null;
+      final t = v.trim();
+      return t.isEmpty ? null : t;
+    }
+
+    final id = clean(json['branchId']) ?? clean(json['branch_id']);
+    if (id != null) return id;
+    final branch = json['branch'];
+    if (branch is Map) {
+      return clean(branch['id']) ??
+          clean(branch['slug']) ??
+          clean(branch['name']);
+    }
+    return clean(branch) ??
+        clean(json['branchSlug']) ??
+        clean(json['branch_slug']) ??
+        clean(json['branchName']) ??
+        clean(json['branch_name']);
   }
 
   /// Turns an API failure into one of the [AuthRepository] exceptions, whose

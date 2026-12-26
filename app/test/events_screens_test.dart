@@ -54,6 +54,9 @@ class _Prompt extends NotificationService {
 
 /// The member's RSVPs, kept in memory.
 class _Rsvps implements RsvpRepository {
+  @override
+  bool get hasUser => true;
+
   final Set<String> going = {};
   final StreamController<void> _changes = StreamController.broadcast();
 

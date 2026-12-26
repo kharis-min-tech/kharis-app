@@ -68,10 +68,7 @@ class _FakeAuth implements AuthRepository {
   bool get usesPasswordSignIn => false;
 
   @override
-  Future<void> reauthenticate(String password) => throw UnimplementedError();
-
-  @override
-  Future<void> deleteAccount() => throw UnimplementedError();
+  Future<void> deleteAccount({String? password}) => throw UnimplementedError();
 
   @override
   User? get currentUser => null;
@@ -108,8 +105,18 @@ final _guest = User(
 );
 
 const _branches = [
-  Branch(id: 'london', name: 'London', subtitle: 'England · Main campus'),
-  Branch(id: 'manchester', name: 'Manchester', subtitle: 'England'),
+  Branch(
+    id: 'london',
+    apiId: 'api-london',
+    name: 'London',
+    subtitle: 'England · Main campus',
+  ),
+  Branch(
+    id: 'manchester',
+    apiId: 'api-manchester',
+    name: 'Manchester',
+    subtitle: 'England',
+  ),
 ];
 
 /// URLs handed to url_launcher (method-channel implementation in tests).
@@ -663,7 +670,7 @@ void main() {
       expect(find.text('Sign in to edit your profile'), findsOneWidget);
     });
 
-    testWidgets('campus change goes through setActiveBranch', (tester) async {
+    testWidgets('a picked branch is saved as its API id', (tester) async {
       final (prefs, api) = await pumpEdit(tester, _member);
       expect(find.text('Save changes'), findsOneWidget);
       // Every field has a visible label.
@@ -672,7 +679,6 @@ void main() {
         'First name (optional)',
         'Last name (optional)',
         'Home branch',
-        'Avatar image URL (optional)',
         'Phone (optional)',
         'Birthday (optional)',
       ]) {
@@ -684,8 +690,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('branch-choice-Manchester')));
       await tester.pumpAndSettle();
 
+      // Picking only changes the form; nothing is saved until Save.
+      expect(find.text('Kharis Manchester'), findsOneWidget);
+      expect(api.updates, isEmpty);
+      expect(prefs.getString('onboarding_branch'), 'London');
+
+      final save = find.byKey(const ValueKey('profile-save'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      // The profile stores the branch's API id, not its name, and this
+      // device follows the saved branch.
+      expect(api.updates.single.branch, 'api-manchester');
       expect(prefs.getString('onboarding_branch'), 'Manchester');
-      expect(api.updates.single.branch, 'Manchester');
     });
   });
 

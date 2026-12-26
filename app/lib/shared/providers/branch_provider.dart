@@ -4,8 +4,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'admin_provider.dart';
 import 'auth_provider.dart';
 import '../../features/onboarding/data/api_auth_repository.dart';
+import '../../features/onboarding/data/branch_repository.dart';
 import 'onboarding_provider.dart';
 import '../../features/onboarding/data/onboarding_repository.dart';
 import 'notification_provider.dart';
@@ -16,6 +18,50 @@ String? _normalise(String? raw) {
   final trimmed = raw?.trim();
   if (trimmed == null || trimmed.isEmpty) return null;
   return trimmed;
+}
+
+final _uuidPattern = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+/// The Kharis API id of the branch named [name], which is what the member's
+/// profile stores. Null when [branches] is not loaded or has no such branch.
+String? branchApiIdFor(List<Branch>? branches, String name) {
+  for (final branch in branches ?? const <Branch>[]) {
+    if (branch.name == name) return branch.apiId;
+  }
+  return null;
+}
+
+/// The branch name a profile `branch` value refers to. The profile holds the
+/// branch's API id; a slug or a name (from before ids were stored) is read
+/// too. An id that [branches] does not know (the list is not loaded yet, or
+/// the branch is gone) is null, so the caller falls back to the choice saved
+/// on the device rather than scoping content to an id.
+String? branchNameFor(List<Branch>? branches, String? value) {
+  final v = _normalise(value);
+  if (v == null) return null;
+  for (final branch in branches ?? const <Branch>[]) {
+    if (branch.apiId == v || branch.id == v || branch.name == v) {
+      return branch.name;
+    }
+  }
+  return _uuidPattern.hasMatch(v) ? null : v;
+}
+
+/// The API id for a profile `branch` value that may be an id, a slug or a
+/// name. An id [branches] does not know is returned as is; an unknown name
+/// or slug is null.
+String? branchApiIdOf(List<Branch>? branches, String? value) {
+  final v = _normalise(value);
+  if (v == null) return null;
+  for (final branch in branches ?? const <Branch>[]) {
+    if (branch.apiId == v || branch.id == v || branch.name == v) {
+      return branch.apiId;
+    }
+  }
+  return _uuidPattern.hasMatch(v) ? v : null;
 }
 
 /// Firestore handle for the content and member-data repositories,
@@ -31,7 +77,8 @@ final firestoreProvider = Provider<FirebaseFirestore>(
 ///
 /// Resolution order:
 ///   1. The signed-in member's profile branch from the Kharis API
-///      (`users/me`), when it has one.
+///      (`users/me`), stored as the branch's API id and turned back into its
+///      name with [branchesProvider].
 ///   2. The onboarding choice persisted in SharedPreferences, which is written
 ///      for every user including guests and signed-out sessions.
 ///
@@ -59,12 +106,25 @@ final currentBranchProvider = StreamProvider<String?>((ref) {
     return Stream.value(local);
   }
 
-  return Stream.value(_normalise(user.branch) ?? local);
+  // Rebuilt when the branch list arrives, which an id needs to become a name.
+  final branches = ref.watch(branchesProvider.select((a) => a.valueOrNull));
+  return Stream.value(branchNameFor(branches, user.branch) ?? local);
 });
 
-/// Writes the member's profile branch through the Kharis API.
-Future<void> _writeProfileBranch(ApiAuthRepository auth, String branch) =>
-    auth.updateProfile(branch: branch);
+/// Writes the member's profile branch through the Kharis API, as the API id
+/// of the branch named [branch]. Throws when the id is not known yet (the
+/// branch list has not loaded), which leaves the change pending.
+Future<void> _writeProfileBranch(
+  ApiAuthRepository auth,
+  List<Branch>? branches,
+  String branch,
+) {
+  final id = branchApiIdFor(branches, branch);
+  if (id == null) {
+    throw StateError('No Kharis API id known for branch "$branch"');
+  }
+  return auth.updateProfile(branch: id);
+}
 
 /// Best-effort re-push of a campus that never reached the profile.
 ///
@@ -82,7 +142,11 @@ void _retryBranchPush(Ref ref, String branch, OnboardingRepository onboarding) {
       // rebuilds currentBranchProvider, and a still-set flag would retry
       // again from there.
       await onboarding.setBranchSyncPending(false);
-      await _writeProfileBranch(ref.read(apiAuthRepositoryProvider), branch);
+      await _writeProfileBranch(
+        ref.read(apiAuthRepositoryProvider),
+        ref.read(branchesProvider).valueOrNull,
+        branch,
+      );
     } catch (_) {
       // Pending again; retried on a later launch.
       await onboarding.setBranchSyncPending(true).catchError((_) => false);
@@ -100,8 +164,9 @@ class BranchSwitchResult {
   final bool syncFailed;
 }
 
-/// Persists the member's campus everywhere it is stored — SharedPreferences,
-/// the FCM branch topic, and the member's API profile — then refreshes
+/// Persists the member's campus everywhere it is stored — SharedPreferences
+/// and the FCM branch topic by name, the member's API profile by branch id —
+/// then refreshes
 /// [currentBranchProvider].
 ///
 /// THE single way to change campus. Anything that changes it without going
@@ -110,7 +175,14 @@ class BranchSwitchResult {
 ///
 /// A branch is always a real branch name: "All branches" is not a member
 /// choice (the Events tab keeps it as a session-only browse filter).
-Future<BranchSwitchResult> setActiveBranch(WidgetRef ref, String branch) async {
+///
+/// [writeProfile] false skips the profile write, for a caller that has just
+/// saved the branch to the profile itself (Edit profile's Save).
+Future<BranchSwitchResult> setActiveBranch(
+  WidgetRef ref,
+  String branch, {
+  bool writeProfile = true,
+}) async {
   final onboarding = ref.read(onboardingRepositoryProvider);
   final previous = onboarding.selectedBranch;
 
@@ -131,7 +203,10 @@ Future<BranchSwitchResult> setActiveBranch(WidgetRef ref, String branch) async {
 
   var syncFailed = false;
   final user = ref.read(currentUserProvider).valueOrNull;
-  if (user != null && user.id.isNotEmpty && user.role != 'guest') {
+  if (writeProfile &&
+      user != null &&
+      user.id.isNotEmpty &&
+      user.role != 'guest') {
     try {
       // Bounded: unacknowledged in time = sync pending, which is retried on
       // a later launch. Cleared before the write, whose success re-emits the
@@ -139,6 +214,7 @@ Future<BranchSwitchResult> setActiveBranch(WidgetRef ref, String branch) async {
       await onboarding.setBranchSyncPending(false);
       await _writeProfileBranch(
         ref.read(apiAuthRepositoryProvider),
+        ref.read(branchesProvider).valueOrNull,
         branch,
       ).timeout(profileSyncTimeout);
     } catch (_) {

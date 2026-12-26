@@ -30,6 +30,14 @@ class FakeApiAuth implements ApiAuthRepository {
   /// them: any of `photoUrl`, `phone`, `dob`, `branch`.
   Set<String> ignores = const {};
 
+  /// Fields the fake API saves but leaves out of its PATCH answer, like a
+  /// deployment whose update response is partial. `GET users/me`
+  /// ([currentUser] after [refresh]) still has them.
+  Set<String> answersWithout = const {};
+
+  @override
+  User? get currentUser => profile;
+
   @override
   Future<void> refresh() async => refreshes++;
 
@@ -74,7 +82,20 @@ class FakeApiAuth implements ApiAuthRepository {
           : cleared(phone, profile.phone),
       dob: ignores.contains('dob') ? profile.dob : (dob ?? profile.dob),
     );
-    return profile;
+    if (answersWithout.isEmpty) return profile;
+    return User(
+      id: profile.id,
+      email: profile.email,
+      role: profile.role,
+      createdAt: profile.createdAt,
+      displayName: profile.displayName,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      branch: answersWithout.contains('branch') ? null : profile.branch,
+      photoUrl: answersWithout.contains('photoUrl') ? null : profile.photoUrl,
+      phone: answersWithout.contains('phone') ? null : profile.phone,
+      dob: answersWithout.contains('dob') ? null : profile.dob,
+    );
   }
 
   @override

@@ -13,6 +13,7 @@ import 'package:kharis_app/shared/models/campus_config.dart';
 class Branch {
   const Branch({
     required this.id,
+    this.apiId,
     required this.name,
     required this.subtitle,
     this.imageUrl,
@@ -37,6 +38,11 @@ class Branch {
 
   /// Studio slug, e.g. `london` or `kp2-barking`.
   final String id;
+
+  /// The branch's id in the Kharis API (a UUID). It is what the member's
+  /// profile stores as their branch (`PATCH users/me` `branch`). Null only
+  /// for branches built in code, e.g. in tests.
+  final String? apiId;
 
   /// Display name. Also the member's stored branch choice and the source of
   /// the FCM branch topic, so it is the key screens match branches by.
@@ -203,6 +209,7 @@ class BranchRepository {
     final givingUrl = usableMediaUrl(_text(b['giving_link']));
     return Branch(
       id: slug,
+      apiId: _text(b['id']),
       name: name,
       subtitle: _text(b['subtitle']) ?? _text(b['short_description']) ?? '',
       imageUrl: usableMediaUrl(_text(b['hero_image_url'])),

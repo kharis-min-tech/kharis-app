@@ -44,6 +44,15 @@ abstract final class KIcons {
   /// Editable: shown beside a value that can be typed.
   static const String pencil = '$_dir/pencil.svg';
 
+  /// Profile photo: take one with the camera.
+  static const String camera = '$_dir/camera.svg';
+
+  /// Profile photo: choose one from the library.
+  static const String image = '$_dir/image.svg';
+
+  /// Remove (a photo, not an account).
+  static const String trash = '$_dir/trash-2.svg';
+
   /// Sign out: Lucide's log-out mirrored, so the arrow leaves to the left.
   static const String signOut = '$_dir/log-out.svg';
 

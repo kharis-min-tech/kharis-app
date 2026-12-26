@@ -33,15 +33,14 @@ class AccountDeletionService {
   final AuthRepository auth;
   final LocalAccountData local;
 
-  /// Confirms [password] when given, deletes the account (which signs out),
+  /// Deletes the account (which signs out), the API checking [password],
   /// then the device's copies.
   ///
   /// Throws [InvalidCredentialsException] for a wrong password and
   /// [RecentLoginRequiredException] when the API wants a fresh sign-in;
   /// call again with the password. Safe to retry after any failure.
   Future<void> deleteAccount({String? password}) async {
-    if (password != null) await auth.reauthenticate(password);
-    await auth.deleteAccount();
+    await auth.deleteAccount(password: password);
     await local.clear();
   }
 }
