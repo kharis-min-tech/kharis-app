@@ -114,6 +114,7 @@ void main() {
             audioPlayerServiceProvider.overrideWithValue(audio),
             currentSermonProvider.overrideWith((ref) => _sermon),
             currentUserProvider.overrideWith((ref) => Stream.value(_member)),
+            firestoreUidProvider.overrideWithValue(_member.id),
             currentBranchProvider.overrideWith((ref) => Stream.value('London')),
           ],
           child: MaterialApp.router(
@@ -306,6 +307,7 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(prefs),
             firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
             currentUserProvider.overrideWith((ref) => Stream.value(_member)),
+            firestoreUidProvider.overrideWithValue(_member.id),
             currentBranchProvider.overrideWith((ref) => Stream.value('London')),
             ...moreScreenOverrides(),
           ],

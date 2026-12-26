@@ -19,6 +19,7 @@ class KChip extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback? onTap;
+
   /// One of the [KIcons] paths.
   final String? leading;
 
@@ -38,7 +39,9 @@ class KChip extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(Radius.circular(KRadius.chip)),
-          side: selected ? BorderSide.none : BorderSide(color: k.line, width: 1.5),
+          side: selected
+              ? BorderSide.none
+              : BorderSide(color: k.line, width: 1.5),
         ),
         child: InkWell(
           onTap: onTap,
@@ -58,7 +61,11 @@ class KChip extends StatelessWidget {
                   ],
                   Text(
                     label,
-                    style: KharisText.itemTitle.copyWith(fontWeight: FontWeight.w700, height: 1.0, color: fg),
+                    style: KharisText.itemTitle.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
+                      color: fg,
+                    ),
                   ),
                   if (showChevron) ...[
                     const SizedBox(width: KSpace.xs),

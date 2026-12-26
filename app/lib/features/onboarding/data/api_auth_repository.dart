@@ -1,0 +1,471 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:kharis_app/core/constants/api_config.dart';
+import 'package:kharis_app/shared/models/user.dart';
+import 'package:kharis_app/shared/network/network_request.dart';
+import 'package:kharis_app/shared/storage.dart';
+
+import 'api_service.dart';
+import 'auth_repository.dart';
+
+/// Where the session lives between launches: the API token in secure
+/// storage, the member's profile (or the guest marker) in
+/// SharedPreferences. An interface so tests can keep it in memory.
+abstract class AuthSessionStore {
+  Future<String?> readToken();
+  Future<void> writeToken(String token);
+  Future<Map<String, dynamic>?> readUser();
+  Future<void> writeUser(Map<String, dynamic> user);
+
+  /// Forgets the token and the profile.
+  Future<void> clear();
+}
+
+/// [AuthSessionStore] on the device: [UserTokenManager] (Keychain /
+/// Keystore) for the token, SharedPreferences for the profile.
+class DeviceAuthSessionStore implements AuthSessionStore {
+  @override
+  Future<String?> readToken() => UserTokenManager.getAccessToken();
+
+  @override
+  Future<void> writeToken(String token) =>
+      UserTokenManager.insertAccessToken(token);
+
+  @override
+  Future<Map<String, dynamic>?> readUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    // Older builds also kept the token and the password in plain
+    // SharedPreferences. Neither is read any more; remove them.
+    await prefs.remove(AppConstants.userPassword);
+    await prefs.remove(AppConstants.userToken);
+    final raw = prefs.getString(AppConstants.userObject);
+    if (raw == null) return null;
+    try {
+      final decoded = json.decode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeUser(Map<String, dynamic> user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(AppConstants.userObject, json.encode(user));
+  }
+
+  @override
+  Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await Future.wait([
+      prefs.remove(AppConstants.userObject),
+      prefs.remove(AppConstants.userToken),
+      prefs.remove(AppConstants.userPassword),
+      prefs.remove(AppConstants.identifier),
+      UserTokenManager.deleteAccessToken(),
+    ]);
+  }
+}
+
+/// [AuthRepository] on the Kharis API: email + password accounts with a
+/// bearer token, and a guest session that never leaves the device.
+///
+/// The token is attached to authenticated calls by [HeaderInterceptor],
+/// which reads it from [UserTokenManager]; [DeviceAuthSessionStore] writes
+/// it there.
+class ApiAuthRepository implements AuthRepository {
+  ApiAuthRepository({required this._api, required this._store});
+
+  final AuthApi _api;
+  final AuthSessionStore _store;
+
+  /// The id every guest session carries. Guests have no account, so there
+  /// is nothing to key on.
+  static const String guestId = 'guest';
+
+  final _changes = StreamController<User?>.broadcast();
+  User? _cached;
+  Future<void>? _restoring;
+  bool _refreshed = false;
+
+  @override
+  User? get currentUser => _cached;
+
+  @override
+  bool get isAuthenticated => _cached != null;
+
+  bool get _isMember => _cached != null && _cached!.role != 'guest';
+
+  /// The saved session first (so launch works offline), then every change.
+  /// A saved member session is refreshed from `GET users/me` in the
+  /// background, and ended if the API no longer accepts its token.
+  @override
+  Stream<User?> get authStateChanges {
+    late final StreamController<User?> out;
+    StreamSubscription<User?>? sub;
+    out = StreamController<User?>(
+      onListen: () async {
+        sub = _changes.stream.listen(out.add);
+        await _restore();
+        if (!out.isClosed) out.add(_cached);
+        // After the saved profile is out, so the fresh one always follows it.
+        if (!_refreshed) {
+          _refreshed = true;
+          unawaited(refresh());
+        }
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
+  }
+
+  Future<void> _restore() => _restoring ??= () async {
+    final saved = await _store.readUser();
+    if (saved == null) return;
+    final User user;
+    try {
+      user = User.fromJson(saved);
+    } catch (_) {
+      await _store.clear();
+      return;
+    }
+    // `??=`: a sign-in that finished while this was reading wins.
+    if (user.role == 'guest') {
+      _cached ??= user;
+      return;
+    }
+    if (await _store.readToken() == null) {
+      if (_cached == null) await _store.clear();
+      return;
+    }
+    _cached ??= user;
+  }();
+
+  /// Reloads the member's profile from the API. Ends the session when the
+  /// token is rejected; any other failure keeps the saved profile.
+  Future<void> refresh() async {
+    if (!_isMember) return;
+    try {
+      final user = _userFrom((await _api.me()).data);
+      if (user != null) await _setUser(user);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) await _endSession();
+    } catch (e) {
+      debugPrint('[auth] profile refresh skipped: $e');
+    }
+  }
+
+  @override
+  Future<User> login(String email, String password) async {
+    final Response response;
+    try {
+      response = await _api.login(email: email.trim(), password: password);
+    } catch (e) {
+      throw _mapError(e);
+    }
+    return _startSession(response.data);
+  }
+
+  @override
+  Future<User> register({
+    required String email,
+    required String password,
+    required String displayName,
+    required String role,
+  }) async {
+    final Response response;
+    try {
+      response = await _api.register({
+        'email': email.trim(),
+        'password': password,
+        'displayName': displayName.trim(),
+        // New accounts never self-assign admin; that is an admin-only action.
+        'role': role == 'admin' ? 'user' : role,
+      });
+    } catch (e) {
+      throw _mapError(e);
+    }
+    // Some deployments answer a sign-up without a token; sign in for one.
+    if (_tokenFrom(response.data) == null) return login(email, password);
+    return _startSession(response.data);
+  }
+
+  @override
+  Future<User> loginAsGuest() async {
+    if (_isMember) await _endSession();
+    final user = User(
+      id: guestId,
+      email: '',
+      displayName: 'Guest',
+      role: 'guest',
+      createdAt: DateTime.now(),
+    );
+    await _store.clear();
+    await _setUser(user);
+    return user;
+  }
+
+  /// Signs out of the API (best effort: the local session ends regardless,
+  /// so a member offline can still sign out of this device).
+  @override
+  Future<void> logout() async {
+    if (_isMember) {
+      await _quietly(() => _api.removeDevice(deviceToken: _deviceToken));
+      await _quietly(_api.logout);
+    }
+    await _endSession();
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _api.forgotPassword(email.trim());
+    } on DioException catch (e) {
+      // Unknown addresses succeed silently: telling the visitor "no account"
+      // would let anyone probe which emails are registered.
+      if (e.response?.statusCode == 404) return;
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  bool get usesPasswordSignIn => _isMember;
+
+  @override
+  Future<void> reauthenticate(String password) async {
+    final email = _cached?.email ?? '';
+    if (!_isMember || email.isEmpty) {
+      throw const InvalidCredentialsException('Not signed in');
+    }
+    try {
+      final response = await _api.login(email: email, password: password);
+      final token = _tokenFrom(response.data);
+      if (token != null) await _store.writeToken(token);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 400 || status == 401) {
+        throw const InvalidCredentialsException('That password is not correct');
+      }
+      throw _mapError(e);
+    }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    if (!_isMember) return;
+    try {
+      await _api.deleteMe();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        throw const RecentLoginRequiredException();
+      }
+      throw _mapError(e);
+    }
+    await _endSession();
+  }
+
+  /// Sends the given profile fields to `PATCH users/me` and adopts the
+  /// profile the API answers with (or, if it answers without one,
+  /// `GET users/me`). Null fields are left out; pass `''` to clear one.
+  ///
+  /// The API documents only `displayName`, `firstName` and `lastName`; the
+  /// other fields are sent too and saved only if the API accepts them. The
+  /// returned profile is what the API kept, so compare it with what was sent
+  /// to tell whether a field stuck.
+  Future<User> updateProfile({
+    String? displayName,
+    String? firstName,
+    String? lastName,
+    String? branch,
+    String? photoUrl,
+    String? phone,
+    DateTime? dob,
+  }) async {
+    if (!_isMember) {
+      throw const InvalidCredentialsException('Not signed in');
+    }
+    final body = <String, dynamic>{
+      'displayName': ?displayName,
+      'firstName': ?firstName,
+      'lastName': ?lastName,
+      'branch': ?branch,
+      'photoUrl': ?photoUrl,
+      'phone': ?phone,
+      if (dob != null) 'dob': dob.toIso8601String().substring(0, 10),
+    };
+    if (body.isEmpty) return _cached!;
+    try {
+      final response = await _api.updateMe(body);
+      final user =
+          _userFrom(response.data) ?? _userFrom((await _api.me()).data);
+      if (user != null) await _setUser(user);
+      return _cached!;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await _endSession();
+        throw const InvalidCredentialsException(
+          'Your session has expired. Please sign in again.',
+        );
+      }
+      throw _mapError(e);
+    }
+  }
+
+  String? _deviceToken;
+
+  /// Registers this device's push token with the member's account, so the
+  /// API can send them direct pushes. No-op for guests, signed-out sessions
+  /// and platforms the API does not take (web, desktop). Never throws.
+  Future<void> registerDevice(String token) async {
+    _deviceToken = token;
+    if (!_isMember || kIsWeb) return;
+    final platform = switch (defaultTargetPlatform) {
+      TargetPlatform.android => 'android',
+      TargetPlatform.iOS => 'ios',
+      _ => null,
+    };
+    if (platform == null) return;
+    await _quietly(
+      () => _api.addDevice(deviceToken: token, platform: platform),
+    );
+  }
+
+  // ── Session ────────────────────────────────────────────────────────────────
+
+  Future<User> _startSession(Object? body) async {
+    final token = _tokenFrom(body);
+    final user = _userFrom(body);
+    if (token == null || user == null) {
+      throw AuthRequestException(
+        _messageFrom(body) ?? 'Sign-in failed. Please try again.',
+      );
+    }
+    await _store.writeToken(token);
+    await _setUser(user);
+    return user;
+  }
+
+  Future<void> _setUser(User user) async {
+    _cached = user;
+    await _store.writeUser(user.toJson());
+    _changes.add(user);
+  }
+
+  Future<void> _endSession() async {
+    _cached = null;
+    await _store.clear();
+    _changes.add(null);
+  }
+
+  static Future<void> _quietly(Future<Object?> Function() call) async {
+    try {
+      await call();
+    } catch (e) {
+      debugPrint('[auth] best-effort call failed: $e');
+    }
+  }
+
+  // ── Parsing ────────────────────────────────────────────────────────────────
+
+  /// The API wraps payloads as `{status, message, data}`; tolerate a bare
+  /// payload too.
+  static Map<String, dynamic>? _payload(Object? body) {
+    if (body is! Map) return null;
+    final data = body['data'];
+    return Map<String, dynamic>.from(data is Map ? data : body);
+  }
+
+  static String? _tokenFrom(Object? body) {
+    final payload = _payload(body);
+    for (final key in const ['token', 'accessToken', 'access_token']) {
+      final value = payload?[key] ?? (body is Map ? body[key] : null);
+      if (value is String && value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
+  static User? _userFrom(Object? body) {
+    final payload = _payload(body);
+    if (payload == null) return null;
+    final user = payload['user'];
+    if (user is Map) return userFromApi(Map<String, dynamic>.from(user));
+    return payload.containsKey('email') ? userFromApi(payload) : null;
+  }
+
+  static String? _messageFrom(Object? body) {
+    if (body is! Map) return null;
+    for (final key in const ['message', 'error']) {
+      final value = body[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    return null;
+  }
+
+  /// A [User] from the API's user object. Accepts camelCase and snake_case
+  /// keys, since the API's user shape is not published.
+  @visibleForTesting
+  static User userFromApi(Map<String, dynamic> json) {
+    String? text(List<String> keys) {
+      for (final key in keys) {
+        final value = json[key];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+        if (value is num) return value.toString();
+        if (value is Map && value['name'] is String) {
+          return (value['name'] as String).trim();
+        }
+      }
+      return null;
+    }
+
+    final first = text(['firstName', 'first_name']);
+    final last = text(['lastName', 'last_name']);
+    final fullName = [?first, ?last].join(' ');
+    return User(
+      id: text(['id', '_id', 'uid', 'userId', 'user_id']) ?? '',
+      email: text(['email']) ?? '',
+      displayName:
+          text(['displayName', 'display_name', 'name']) ??
+          (fullName.isEmpty ? 'Member' : fullName),
+      firstName: first,
+      lastName: last,
+      role: text(['role']) ?? 'member',
+      branch: text(['branch', 'branchName', 'branch_name']),
+      photoUrl: text(['photoUrl', 'photo_url', 'avatarUrl', 'avatar_url']),
+      phone: text(['phone', 'phoneNumber', 'phone_number']),
+      dob: DateTime.tryParse(
+        text(['dob', 'dateOfBirth', 'date_of_birth']) ?? '',
+      ),
+      createdAt:
+          DateTime.tryParse(text(['createdAt', 'created_at']) ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  /// Turns an API failure into one of the [AuthRepository] exceptions, whose
+  /// messages are safe to show.
+  static Object _mapError(Object error) {
+    if (error is! DioException) {
+      return error is Exception ? error : AuthRequestException('$error');
+    }
+    final message = _messageFrom(error.response?.data);
+    switch (error.response?.statusCode) {
+      case 401:
+        return InvalidCredentialsException(
+          message ?? 'Invalid email or password',
+        );
+      case 409:
+        return EmailAlreadyInUseException(message ?? 'Email already in use');
+      case 400:
+      case 422:
+        return InvalidCredentialsException(
+          message ?? 'Check your details and try again',
+        );
+    }
+    return AuthRequestException(message ?? networkErrorHandler(error));
+  }
+}

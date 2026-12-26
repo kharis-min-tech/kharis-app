@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kharis_app/core/services/notification_service.dart';
@@ -31,7 +33,7 @@ class NotificationsSettingsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsSettingsScreenState
     extends ConsumerState<NotificationsSettingsScreen> {
-  // Local copy of prefs - initialized once from Firestore, then updated
+  // Local copy of prefs - initialized once from the saved prefs, then updated
   // optimistically on every toggle.
   Map<String, bool>? _prefs;
 
@@ -40,14 +42,13 @@ class _NotificationsSettingsScreenState
       _prefs = {...?_prefs, key: value};
     });
     // Make the toggle mean something: move this device on/off the topic.
-    // Guests get no Firestore write, so this is their only enforcement.
     ref.read(notificationServiceProvider).applyPreference(key, value);
-    final user = ref.read(currentUserProvider).valueOrNull;
-    if (user != null && user.role != 'guest') {
+    unawaited(
       ref
-          .read(firebaseAuthRepositoryProvider)
-          .updateNotificationPrefs(Map.unmodifiable(_prefs!));
-    }
+          .read(notificationPrefsStoreProvider)
+          .write(Map.unmodifiable(_prefs!))
+          .then((_) => ref.invalidate(notificationPrefsProvider)),
+    );
   }
 
   @override
@@ -55,7 +56,7 @@ class _NotificationsSettingsScreenState
     final prefsAsync = ref.watch(notificationPrefsProvider);
     final permission = ref.watch(notificationPermissionProvider).valueOrNull;
 
-    // Hydrate local copy once from the first Firestore emission.
+    // Hydrate local copy once from the saved prefs.
     if (_prefs == null) {
       prefsAsync.whenData((prefs) {
         _prefs = Map.of(prefs);

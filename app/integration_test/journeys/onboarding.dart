@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
 import 'package:kharis_app/features/home/presentation/screens/home_screen.dart';
+import 'package:kharis_app/features/onboarding/data/api_auth_repository.dart';
 import 'package:kharis_app/features/onboarding/presentation/screens/branch_selection_screen.dart';
 import 'package:kharis_app/features/onboarding/presentation/widgets/branch_tile.dart';
+import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 import 'package:kharis_app/shared/widgets/branch_picker_sheet.dart';
@@ -36,7 +37,7 @@ Future<void> onboardingJourney(Journey j) async {
   final r = seeded(effectiveSeed, 'onboarding');
 
   // ── Role path: Welcome -> role -> branch -> Home ─────────────────────────
-  await fb.FirebaseAuth.instance.signOut();
+  await DeviceAuthSessionStore().clear();
   await j.launch(onboarded: false, armPermissionGate: true);
   await pumpUntilFound(t, find.text('Get started'), reason: 'welcome screen');
   // A fresh install waits on the welcome screen and asks for nothing.
@@ -111,7 +112,7 @@ Future<void> onboardingJourney(Journey j) async {
   await j.shot('home-after-role-path');
 
   // ── Guest path: Welcome -> sign in -> Continue as guest -> branch ────────
-  await fb.FirebaseAuth.instance.signOut();
+  await DeviceAuthSessionStore().clear();
   await j.launch(onboarded: false);
   await pumpUntilFound(t, find.text('I already have an account'));
   await t.tap(find.text('I already have an account'), warnIfMissed: false);
@@ -130,11 +131,10 @@ Future<void> onboardingJourney(Journey j) async {
   await _chooseBranch(j, guestChoice, branches);
   await pumpUntilFound(t, find.byType(HomeScreen));
   await pumpFor(t, const Duration(seconds: 2));
-  final user = fb.FirebaseAuth.instance.currentUser;
+  final user = j.c.read(authRepositoryProvider).currentUser;
   j.check(
-    user != null && user.isAnonymous,
-    'guest path signs in anonymously (uid ${user?.uid}, '
-    'anonymous=${user?.isAnonymous})',
+    user != null && user.role == 'guest',
+    'guest path starts a guest session (role ${user?.role})',
   );
   final guestRepo = j.c.read(onboardingRepositoryProvider);
   j.check(guestRepo.isCompleted, 'guest onboarding marked complete');

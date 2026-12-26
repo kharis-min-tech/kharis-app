@@ -13,7 +13,8 @@ const String kBrowserUserAgent =
 /// The public R2 bucket the Cloudflare import Worker
 /// (`backend/cloudflare-worker/`) writes to. If this ever needs to move
 /// (custom domain, bucket rename), this is the only line that has to change.
-const String kR2BucketBaseUrl = 'https://pub-1cfba9da59dd4e03b1f867b35e26a1a4.r2.dev';
+const String kR2BucketBaseUrl =
+    'https://pub-1cfba9da59dd4e03b1f867b35e26a1a4.r2.dev';
 
 /// Where the sermon catalogue lives. [R2MessagesRepository] falls back to the
 /// existing Kharis API repository automatically if it's ever unreachable.

@@ -8,6 +8,8 @@ class User extends BaseModel {
     required this.id,
     required this.email,
     required this.displayName,
+    this.firstName,
+    this.lastName,
     this.role,
     this.branch,
     this.photoUrl,
@@ -19,6 +21,10 @@ class User extends BaseModel {
   final String id;
   final String email;
   final String displayName;
+
+  /// Optional legal name parts, as the Kharis API stores them.
+  final String? firstName;
+  final String? lastName;
   final String? role;
   final String? branch;
   final String? photoUrl;
@@ -35,6 +41,8 @@ class User extends BaseModel {
     'id': id,
     'email': email,
     'displayName': displayName,
+    'firstName': firstName,
+    'lastName': lastName,
     'role': role,
     'branch': branch,
     'photoUrl': photoUrl,
@@ -47,6 +55,8 @@ class User extends BaseModel {
     id: json['id'] as String,
     email: json['email'] as String,
     displayName: json['displayName'] as String,
+    firstName: json['firstName'] as String?,
+    lastName: json['lastName'] as String?,
     role: json['role'] as String?,
     branch: json['branch'] as String?,
     photoUrl: json['photoUrl'] as String?,
@@ -61,6 +71,8 @@ class User extends BaseModel {
     String? id,
     String? email,
     String? displayName,
+    String? firstName,
+    String? lastName,
     String? role,
     String? branch,
     String? photoUrl,
@@ -71,6 +83,8 @@ class User extends BaseModel {
     id: id ?? this.id,
     email: email ?? this.email,
     displayName: displayName ?? this.displayName,
+    firstName: firstName ?? this.firstName,
+    lastName: lastName ?? this.lastName,
     role: role ?? this.role,
     branch: branch ?? this.branch,
     photoUrl: photoUrl ?? this.photoUrl,

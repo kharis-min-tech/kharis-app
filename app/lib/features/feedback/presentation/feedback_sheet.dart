@@ -82,8 +82,7 @@ class _FeedbackSheetState extends ConsumerState<FeedbackSheet> {
     if (rating == null || _sending) return;
     final repo = ref.read(appFeedbackRepositoryProvider);
     if (!repo.hasUser) {
-      ref.read(anonymousSignInProvider).ensure();
-      setState(() => _error = 'Still signing you in. Try again in a moment.');
+      setState(() => _error = kFeedbackUnavailableMessage);
       return;
     }
     setState(() {

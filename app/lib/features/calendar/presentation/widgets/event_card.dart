@@ -133,6 +133,12 @@ Future<void> toggleEventRsvp(
     _promptSignIn(messenger, router);
     return;
   }
+  if (!ref.read(rsvpRepositoryProvider).hasUser) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(eventToast(kRsvpUnavailableMessage));
+    return;
+  }
   final activeBranch = ref.read(currentBranchProvider).valueOrNull;
   try {
     final going = await ref

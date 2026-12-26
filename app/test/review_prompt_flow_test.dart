@@ -86,6 +86,7 @@ Future<_Harness> _pump(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(sp),
         firestoreProvider.overrideWithValue(db),
+        firestoreUidProvider.overrideWithValue('member-1'),
         currentUserProvider.overrideWith(
           (ref) => Stream.value(
             User(
@@ -128,7 +129,6 @@ Future<_Harness> _pump(
 final _sheetTitle = find.text('How is the Kharis app serving you?');
 
 void main() {
-
   _settingsTests();
 
   testWidgets('launching the app counts an active day but never prompts', (

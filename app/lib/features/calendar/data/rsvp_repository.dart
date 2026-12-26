@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 
 import 'event_repository.dart';
@@ -89,11 +88,13 @@ class RsvpAuthRequiredException implements Exception {
 
 /// Persists event RSVPs in the Firestore `rsvps` collection.
 class RsvpRepository {
-  RsvpRepository({fb.FirebaseAuth? auth, FirebaseFirestore? firestore})
-      : _auth = auth ?? fb.FirebaseAuth.instance,
-        _firestore = firestore ?? FirebaseFirestore.instance;
+  /// [uid] comes from the provider layer (`firestoreUidProvider`), which
+  /// rebuilds the repository when it changes; null means RSVPs are off.
+  RsvpRepository({String? uid, FirebaseFirestore? firestore})
+    : _uid = (uid == null || uid.isEmpty) ? null : uid,
+      _firestore = firestore ?? FirebaseFirestore.instance;
 
-  final fb.FirebaseAuth _auth;
+  final String? _uid;
   final FirebaseFirestore _firestore;
 
   static const String _collection = 'rsvps';
@@ -105,10 +106,8 @@ class RsvpRepository {
   /// which recomputes it to authorise reads, creates and deletes.
   static String docId(String uid, String eventId) => '${uid}_$eventId';
 
-  String? get _uid {
-    final uid = _auth.currentUser?.uid;
-    return (uid == null || uid.isEmpty) ? null : uid;
-  }
+  /// False when there is no uid to write RSVPs under.
+  bool get hasUser => _uid != null;
 
   /// Records an RSVP for [event]. Idempotent — re-running it rewrites the same
   /// document rather than creating a second one.
@@ -163,45 +162,21 @@ class RsvpRepository {
     return true;
   }
 
-  /// Realtime stream of the signed-in member's RSVPs, latest event first.
-  ///
-  /// Emits an empty list while signed out and re-subscribes on sign-in /
-  /// sign-out, so a single listener survives the whole session.
+  /// Realtime stream of the member's RSVPs, latest event first. Emits an
+  /// empty list when there is no uid, or if the query fails.
   Stream<List<Rsvp>> watchMyRsvps() {
-    final controller = StreamController<List<Rsvp>>();
-    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? docs;
-    late final StreamSubscription<fb.User?> auth;
-
-    Future<void> resubscribe(fb.User? user) async {
-      await docs?.cancel();
-      docs = null;
-      final uid = user?.uid;
-      if (uid == null || uid.isEmpty) {
-        if (!controller.isClosed) controller.add(const []);
-        return;
-      }
-      docs = _rsvps
-          .where('userId', isEqualTo: uid)
-          .orderBy('eventStartTime', descending: true)
-          .snapshots()
-          .listen(
-        (snap) {
-          if (!controller.isClosed) {
-            controller.add(snap.docs.map(_map).whereType<Rsvp>().toList());
-          }
-        },
-        onError: (_) {
-          if (!controller.isClosed) controller.add(const []);
-        },
-      );
-    }
-
-    auth = _auth.authStateChanges().listen(resubscribe);
-    controller.onCancel = () async {
-      await docs?.cancel();
-      await auth.cancel();
-    };
-    return controller.stream;
+    final uid = _uid;
+    if (uid == null) return Stream.value(const []);
+    return _rsvps
+        .where('userId', isEqualTo: uid)
+        .orderBy('eventStartTime', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(_map).whereType<Rsvp>().toList())
+        .transform(
+          StreamTransformer.fromHandlers(
+            handleError: (_, _, sink) => sink.add(const <Rsvp>[]),
+          ),
+        );
   }
 
   Rsvp? _map(QueryDocumentSnapshot<Map<String, dynamic>> doc) {

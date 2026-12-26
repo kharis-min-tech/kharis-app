@@ -3,11 +3,6 @@ import 'dart:async' show unawaited;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:kharis_app/core/configs/app_startup.dart';
-import 'package:kharis_app/core/constants/api_config.dart';
-import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
-import 'package:kharis_app/shared/storage.dart';
-import 'package:kharis_app/shared/utils/logout.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart'
@@ -111,23 +106,9 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  Future<void> loadInitialData() async {
-    String? token = await LocalStorageUtils.read(AppConstants.userToken);
-    dynamic data = await LocalStorageUtils.readObject(AppConstants.userObject);
-
-    if (token != null && data != null) {
-      User user = User.fromJson(data);
-      UserTokenManager.insertAccessToken(token);
-      getIt.registerSingleton<User>(user);
-      setState(() {});
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    //TODO: look for a better way to call this function to prevent trigerring rebuilds all times
-    loadInitialData();
-    final user = getIt.isRegistered<User>() ? getIt<User>() : null;
+    final user = ref.watch(currentUserProvider).valueOrNull;
     final version = ref.watch(appVersionProvider).valueOrNull;
     final signedIn =
         user != null && user.role != 'guest' && user.email.isNotEmpty;
@@ -526,13 +507,14 @@ class _SettingsRows extends ConsumerWidget {
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
     final auth = ref.read(authRepositoryProvider);
+    final router = GoRouter.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => const _SignOutDialog(),
     );
-    // currentUserProvider then emits null and More rebuilds to its guest
-    // state; browsing stays open, so there is nowhere to navigate to.
-    if (confirmed == true) await auth.logout();
+    if (confirmed != true) return;
+    await auth.logout();
+    router.go('/login');
   }
 }
 
@@ -580,12 +562,7 @@ class _SignOutDialogState extends ConsumerState<_SignOutDialog> {
                 label: 'Sign out',
                 variant: KButtonVariant.inverse,
                 expand: true,
-                onPressed: () {
-                  //TODO remove device Token
-                  // ref.watch(authApiServiceProvider).removeDeviceToken();
-                  LogoutUtil.logoutUser();
-                  GoRouter.of(context).go('/login');
-                },
+                onPressed: () => Navigator.of(context).pop(true),
               ),
               const SizedBox(height: KSpace.md),
               KButton(

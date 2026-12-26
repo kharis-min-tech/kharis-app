@@ -28,6 +28,8 @@ import 'package:kharis_app/shared/providers/notification_provider.dart';
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
+import 'support/fake_api_auth.dart';
+
 // ── Fakes ─────────────────────────────────────────────────────────────────────
 
 class _FakeAuth implements AuthRepository {
@@ -151,6 +153,7 @@ List<Override> _baseOverrides({
   required FakeFirebaseFirestore db,
   User? user,
   AuthRepository? auth,
+  FakeApiAuth? apiAuth,
   List<Branch> branches = _branches,
 }) => [
   sharedPreferencesProvider.overrideWithValue(prefs),
@@ -165,6 +168,7 @@ List<Override> _baseOverrides({
     (ref) async => NotificationPermission.granted,
   ),
   if (auth != null) authRepositoryProvider.overrideWithValue(auth),
+  if (apiAuth != null) apiAuthRepositoryProvider.overrideWithValue(apiAuth),
 ];
 
 /// Text as Give shows it. Give joins the last two words of wrapping text
@@ -624,16 +628,20 @@ void main() {
   });
 
   group('Edit profile', () {
-    Future<(SharedPreferences, FakeFirebaseFirestore)> pumpEdit(
+    Future<(SharedPreferences, FakeApiAuth)> pumpEdit(
       WidgetTester tester,
       User? user,
     ) async {
       final prefs = await _prefs({'onboarding_branch': 'London'});
-      final db = FakeFirebaseFirestore();
-      await db.collection('users').doc(_uid).set({'branch': 'London'});
+      final api = FakeApiAuth(_member);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: _baseOverrides(prefs: prefs, db: db, user: user),
+          overrides: _baseOverrides(
+            prefs: prefs,
+            db: FakeFirebaseFirestore(),
+            user: user,
+            apiAuth: api,
+          ),
           child: MaterialApp(
             theme: KharisTheme.light(),
             home: const EditProfileScreen(),
@@ -641,7 +649,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      return (prefs, db);
+      return (prefs, api);
     }
 
     testWidgets('a guest sees a sign-in prompt, not a form', (tester) async {
@@ -656,11 +664,13 @@ void main() {
     });
 
     testWidgets('campus change goes through setActiveBranch', (tester) async {
-      final (prefs, db) = await pumpEdit(tester, _member);
+      final (prefs, api) = await pumpEdit(tester, _member);
       expect(find.text('Save changes'), findsOneWidget);
       // Every field has a visible label.
       for (final label in [
         'Display name',
+        'First name (optional)',
+        'Last name (optional)',
         'Home branch',
         'Avatar image URL (optional)',
         'Phone (optional)',
@@ -675,8 +685,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(prefs.getString('onboarding_branch'), 'Manchester');
-      final doc = await db.collection('users').doc(_uid).get();
-      expect(doc.data()?['branch'], 'Manchester');
+      expect(api.updates.single.branch, 'Manchester');
     });
   });
 

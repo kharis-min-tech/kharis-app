@@ -24,13 +24,8 @@ class PlaylistsScreen extends ConsumerWidget {
   Future<void> _createPlaylist(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(playlistRepositoryProvider);
     if (!repo.hasUser) {
-      // Retry the anonymous sign-in so "try again shortly" is honest even
-      // when the launch-time attempt failed (offline first run).
-      ref.read(anonymousSignInProvider).ensure();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Still signing you in. Try again in a moment.'),
-        ),
+        const SnackBar(content: Text(kCollectionsUnavailableMessage)),
       );
       return;
     }

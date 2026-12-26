@@ -22,8 +22,9 @@ class DismissedNotificationsController extends StateNotifier<Set<String>> {
   final Ref _ref;
 
   static Set<String> _readStored(Ref ref) {
-    final stored =
-        ref.read(sharedPreferencesProvider).getStringList(_kDismissedKey);
+    final stored = ref
+        .read(sharedPreferencesProvider)
+        .getStringList(_kDismissedKey);
     return Set.unmodifiable(stored ?? const <String>[]);
   }
 
@@ -50,14 +51,13 @@ class DismissedNotificationsController extends StateNotifier<Set<String>> {
         ? next
         : next.skip(next.length - _kMaxRemembered).toSet();
     state = Set.unmodifiable(trimmed);
-    await _ref.read(sharedPreferencesProvider).setStringList(
-          _kDismissedKey,
-          trimmed.toList(growable: false),
-        );
+    await _ref
+        .read(sharedPreferencesProvider)
+        .setStringList(_kDismissedKey, trimmed.toList(growable: false));
   }
 }
 
 final dismissedNotificationsProvider =
     StateNotifierProvider<DismissedNotificationsController, Set<String>>(
-  DismissedNotificationsController.new,
-);
+      DismissedNotificationsController.new,
+    );

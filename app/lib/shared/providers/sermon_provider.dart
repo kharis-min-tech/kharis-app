@@ -21,6 +21,7 @@ import '../../features/messages/data/sermon_repository_base.dart';
 import '../models/sermon.dart';
 import 'admin_provider.dart';
 import 'audio_provider.dart';
+import 'auth_provider.dart';
 import 'branch_provider.dart';
 import 'cache_provider.dart';
 import 'content_api_provider.dart';
@@ -1391,11 +1392,14 @@ final pastEventsProvider = StreamProvider.family<List<Event>, String?>((
 // ── RSVPs ─────────────────────────────────────────────────────────────────────
 
 final rsvpRepositoryProvider = Provider<RsvpRepository>((ref) {
-  return RsvpRepository();
+  return RsvpRepository(
+    uid: ref.watch(firestoreUidProvider),
+    firestore: ref.watch(firestoreProvider),
+  );
 });
 
-/// The signed-in member's RSVPs, latest event first. Empty while signed out;
-/// re-subscribes on sign-in/sign-out without needing an outer watch.
+/// The member's RSVPs, latest event first. Empty while there is no
+/// [firestoreUidProvider] uid.
 final myRsvpsProvider = StreamProvider<List<Rsvp>>((ref) {
   return ref.watch(rsvpRepositoryProvider).watchMyRsvps();
 });

@@ -86,15 +86,14 @@ class _RecordingDeletion extends AccountDeletionService {
   _RecordingDeletion(Ref ref)
     : super(
         auth: ref.watch(authRepositoryProvider),
-        data: ref.watch(accountDataRepositoryProvider),
         local: ref.watch(localAccountDataProvider),
       );
 
-  final List<({String uid, String? password})> calls = [];
+  final List<({String? password})> calls = [];
 
   @override
-  Future<void> deleteAccount({required String uid, String? password}) async {
-    calls.add((uid: uid, password: password));
+  Future<void> deleteAccount({String? password}) async {
+    calls.add((password: password));
   }
 }
 
@@ -102,7 +101,7 @@ class _RecordingDeletion extends AccountDeletionService {
 /// Delete account dialog cancels cleanly and, confirmed with the password,
 /// asks the deletion service to delete that member. The member and the
 /// deletion service are fakes in this process: no real account is touched
-/// (Firebase has no emulator in this setup).
+/// (the Kharis API has no test instance in this setup).
 Future<void> accountJourney(Journey j) async {
   final t = j.tester;
   await j.launch();
@@ -193,8 +192,8 @@ Future<void> accountJourney(Journey j) async {
   );
   final call = deletion?.calls.firstOrNull;
   j.check(
-    call?.uid == member.id && call?.password == 'e2e-password',
-    'deletion targets ${member.id} with the typed password (got $call)',
+    call?.password == 'e2e-password',
+    'deletion runs with the typed password (got $call)',
   );
   j.check(
     await pumpUntil(

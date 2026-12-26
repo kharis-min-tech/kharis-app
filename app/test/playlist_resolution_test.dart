@@ -63,6 +63,7 @@ void main() {
       overrides: [
         firestoreProvider.overrideWithValue(db),
         currentUserProvider.overrideWith((ref) => Stream.value(member)),
+        firestoreUidProvider.overrideWithValue(member.id),
         sermonRepositoryProvider.overrideWithValue(repo),
         sermonArchiveAutoHydrateProvider.overrideWithValue(false),
         videosProvider.overrideWith((ref) async => const <Sermon>[]),
@@ -111,6 +112,7 @@ void main() {
       overrides: [
         firestoreProvider.overrideWithValue(db),
         currentUserProvider.overrideWith((ref) => Stream.value(member)),
+        firestoreUidProvider.overrideWithValue(member.id),
         sermonsProvider.overrideWith((ref) async => [_sermon('s1', 'First')]),
       ],
     );

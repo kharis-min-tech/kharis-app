@@ -98,6 +98,8 @@ class AppConstants {
 
   static const String identifier = "userIdentifier";
 
+  /// Legacy: older builds kept the password here in plain text. Only read
+  /// to delete it.
   static const String userPassword = "userPassword";
 }
 
@@ -107,6 +109,7 @@ class AppURL {
   static const String registerUser = "auth/register";
   static const String loginUser = "auth/login";
   static const String logoutUser = "auth/logout";
+  static const String forgotPassword = "auth/forgot-password";
   static const String user = "users/me";
   static const String deviceToken = "users/devices";
 }

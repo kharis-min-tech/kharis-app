@@ -53,6 +53,7 @@ void main() {
         firestoreProvider.overrideWithValue(db),
         localNoteStoreProvider.overrideWithValue(LocalNoteStore(box)),
         currentUserProvider.overrideWith((ref) => Stream.value(user)),
+        firestoreUidProvider.overrideWithValue(user?.id),
         // Hermetic: sermonNotesProvider consults the catalogue for legacy
         // note aliases — keep it empty so no network/asset load runs here.
         sermonsProvider.overrideWith((ref) async => const <Sermon>[]),

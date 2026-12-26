@@ -40,6 +40,7 @@ void main() {
       overrides: [
         firestoreProvider.overrideWithValue(db),
         currentUserProvider.overrideWith((ref) => Stream.value(user)),
+        firestoreUidProvider.overrideWithValue(user?.id),
       ],
     );
     if (autoDispose) addTearDown(container.dispose);

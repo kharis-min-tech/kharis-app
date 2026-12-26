@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -258,9 +256,14 @@ const MethodChannel _systemSettingsChannel = MethodChannel(
 );
 
 class NotificationService {
-  NotificationService({this.router, this.onContentPush});
+  NotificationService({this.router, this.onContentPush, this.saveToken});
 
   final GoRouter? router;
+
+  /// Hands this device's FCM token to the member's account (the Kharis API's
+  /// `users/devices`) so the backend can push to it directly. Called on
+  /// [syncToken] and whenever FCM rotates the token; must not throw.
+  final Future<void> Function(String token)? saveToken;
 
   /// Called with `data['type']` whenever a push arrives in the foreground or
   /// is tapped, so cached feeds (announcements, events) can be refetched and
@@ -304,11 +307,9 @@ class NotificationService {
     // the branch topic are applied by `notificationTopicSyncProvider`.
     await subscribeToTopic(KharisTopics.all);
 
+    // Sign-ins call syncToken too (notificationTokenSyncProvider).
     try {
       messaging.onTokenRefresh.listen(_saveTokenToProfile);
-      fb_auth.FirebaseAuth.instance.authStateChanges().listen((u) {
-        if (u != null && !u.isAnonymous) syncToken();
-      });
     } catch (e) {
       debugPrint('[FCM] token listener error: $e');
     }
@@ -325,32 +326,24 @@ class NotificationService {
     await syncToken();
   }
 
-  /// Persists the current FCM token on the member's profile. Never throws.
+  /// Persists the current FCM token on the member's account. Never throws.
   Future<void> syncToken() async {
     if (!kUseFirebase) return;
     try {
       final token = await FirebaseMessaging.instance.getToken();
       await _saveTokenToProfile(token);
-      debugPrint('[FCM] token save skipped: $token');
     } catch (e) {
       debugPrint('[FCM] getToken skipped: $e');
     }
   }
 
-  /// Best-effort write of `users/{uid}.fcmToken` for direct pushes.
-  ///
-  /// No-op for guests and signed-out sessions. Uses the same role-free
-  /// merge shape as notification prefs, which the rules already allow.
-  /// Failures only log — token persistence must never block startup.
+  /// Best-effort hand-off of [token] to [saveToken], for direct pushes.
+  /// [saveToken] skips guests and signed-out sessions. Failures only log:
+  /// token persistence must never block startup.
   Future<void> _saveTokenToProfile(String? token) async {
     if (token == null || token.isEmpty) return;
     try {
-      final user = fb_auth.FirebaseAuth.instance.currentUser;
-      if (user == null || user.isAnonymous) return;
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'fcmToken': token,
-        'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await saveToken?.call(token);
     } catch (e) {
       debugPrint('[FCM] token save skipped: $e');
     }

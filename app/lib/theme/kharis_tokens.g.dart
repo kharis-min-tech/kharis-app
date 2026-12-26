@@ -8,20 +8,28 @@ import 'package:flutter/material.dart';
 abstract final class KBrand {
   /// Kharis Purple. Primary in dark mode, highlight in light mode
   static const Color purple = Color(0xFF630ED4);
+
   /// Purple mixed 45% with white. Purple text and icons on dark surfaces
   static const Color purpleLight = Color(0xFFA97AE7);
+
   /// Purple mixed 15% with black. Pressed purple fills
   static const Color purpleDeep = Color(0xFF540CB4);
+
   /// Kharis Yellow. Primary in light mode, highlight in dark mode
   static const Color yellow = Color(0xFFF7BE1D);
+
   /// Yellow mixed 45% with white
   static const Color yellowLight = Color(0xFFFBDB83);
+
   /// Yellow mixed 15% with black. Pressed yellow fills
   static const Color yellowDeep = Color(0xFFD2A219);
+
   /// Yellow mixed 45% with black. Yellow-family text on light surfaces
   static const Color yellowText = Color(0xFF886910);
+
   /// Ink. Inverse surfaces and ink cards
   static const Color ink = Color(0xFF141416);
+
   /// Ink lifted 8% towards white, for ink cards in dark mode
   static const Color inkRaised = Color(0xFF272729);
 }
@@ -91,106 +99,157 @@ final class KharisColors extends ThemeExtension<KharisColors> {
 
   /// Screen background
   final Color bg;
+
   /// Cards, list rows, inputs
   final Color surface;
+
   /// Chips, tracks, inset fields, image placeholders
   final Color surface2;
+
   /// Bottom sheets and modals
   final Color sheet;
+
   /// Body and headings
   final Color text;
+
   /// Meta, captions, placeholders
   final Color muted;
+
   /// Dividers, outline borders
   final Color line;
+
   /// Card outline (1px)
   final Color border;
+
   /// Main buttons, active chip underline, progress, play
   final Color primary;
+
   /// Text and icons on primary
   final Color onPrimary;
+
   /// Primary-family text and links on surfaces
   final Color primaryText;
+
   /// Selected backgrounds, tonal buttons
   final Color primaryTint;
+
   /// Pressed primary fill
   final Color primaryPressed;
+
   /// Accent: Grace button, live badge, key stats, streak dots
   final Color highlight;
+
   /// Text and icons on highlight
   final Color onHighlight;
+
   /// Highlight-family text and icons on surfaces
   final Color highlightText;
+
   /// Soft highlight backgrounds
   final Color highlightTint;
+
   /// Grace orb gradient start
   final Color highlightLight;
+
   /// Grace orb gradient end, pressed highlight
   final Color highlightDeep;
+
   /// Bible highlight colour 1
   final Color verseHighlight1;
+
   /// Bible highlight colour 2
   final Color verseHighlight2;
+
   /// Strong secondary buttons, selected chips, toasts
   final Color inverse;
+
   /// Text on inverse
   final Color onInverse;
+
   /// Ink cards and hero gradients
   final Color ink;
+
   /// Text on ink
   final Color onInk;
+
   /// Floating nav background (with 24px blur)
   final Color navBg;
+
   /// Floating nav 1px outline
   final Color navBorder;
+
   /// Active nav icon and label
   final Color navActive;
+
   /// Active nav pill
   final Color navActiveBg;
+
   /// Behind bottom sheets and modals
   final Color scrim;
+
   /// Status: error fill, and error text and icons on bg and surface
   final Color error;
+
   /// Text and icons on an error fill
   final Color onError;
+
   /// Error text on errorTint (passes AA there; error does not)
   final Color errorText;
+
   /// Soft error background, e.g. an inline error banner
   final Color errorTint;
+
   /// Status: success fill, and success text and icons on bg and surface
   final Color success;
+
   /// Text and icons on a success fill
   final Color onSuccess;
+
   /// Success text on successTint (passes AA there; success does not)
   final Color successText;
+
   /// Soft success background
   final Color successTint;
+
   /// Status: warning fill, and warning text and icons on bg and surface. Orange, so it never reads as brand yellow
   final Color warning;
+
   /// Text and icons on a warning fill
   final Color onWarning;
+
   /// Warning text on warningTint (passes AA there; warning does not)
   final Color warningText;
+
   /// Soft warning background
   final Color warningTint;
+
   /// Status: info fill, and info text and icons on bg and surface. Blue, so it never reads as brand purple
   final Color info;
+
   /// Text and icons on an info fill
   final Color onInfo;
+
   /// Info text on infoTint
   final Color infoText;
+
   /// Soft info background
   final Color infoTint;
+
   /// Status: neutral, for states that are neither good nor bad (ended, draft, offline)
   final Color neutral;
+
   /// Text and icons on a neutral fill
   final Color onNeutral;
+
   /// Neutral text on neutralTint
   final Color neutralText;
+
   /// Soft neutral background
   final Color neutralTint;
+
   /// Keyboard and switch-access focus ring (the highlight colour); 3:1 or more against bg and surface
   final Color focus;
+
   /// Laid over a surface while it is pressed (text at 8%)
   final Color pressedOverlay;
 
@@ -478,10 +537,17 @@ final class KharisColors extends ThemeExtension<KharisColors> {
 /// One step of the type scale. Turn it into a TextStyle with
 /// `KharisText.style()` (see kharis_text.dart).
 final class KTypeToken {
-  const KTypeToken({required this.size, required this.height, required this.weight, required this.trackingEm, this.uppercase = false});
+  const KTypeToken({
+    required this.size,
+    required this.height,
+    required this.weight,
+    required this.trackingEm,
+    this.uppercase = false,
+  });
   final double size;
   final double height;
   final int weight;
+
   /// Letter spacing in em. Multiply by [size] for Flutter's logical pixels.
   final double trackingEm;
   final bool uppercase;
@@ -491,36 +557,127 @@ final class KTypeToken {
 abstract final class KType {
   /// Asset font family declared in pubspec.yaml.
   static const String fontFamily = 'PlusJakartaSans';
+
   /// One hero number per screen (Give amount)
-  static const KTypeToken display = KTypeToken(size: 48.0, height: 1.0, weight: 800, trackingEm: -0.03);
+  static const KTypeToken display = KTypeToken(
+    size: 48.0,
+    height: 1.0,
+    weight: 800,
+    trackingEm: -0.03,
+  );
+
   /// Top-level screen titles
-  static const KTypeToken screenTitle = KTypeToken(size: 38.0, height: 1.04, weight: 800, trackingEm: -0.03);
+  static const KTypeToken screenTitle = KTypeToken(
+    size: 38.0,
+    height: 1.04,
+    weight: 800,
+    trackingEm: -0.03,
+  );
+
   /// Sub-page and sheet titles
-  static const KTypeToken pageTitle = KTypeToken(size: 30.0, height: 1.04, weight: 800, trackingEm: -0.03);
+  static const KTypeToken pageTitle = KTypeToken(
+    size: 30.0,
+    height: 1.04,
+    weight: 800,
+    trackingEm: -0.03,
+  );
+
   /// Hero card titles
-  static const KTypeToken headline = KTypeToken(size: 24.0, height: 1.12, weight: 800, trackingEm: -0.01);
+  static const KTypeToken headline = KTypeToken(
+    size: 24.0,
+    height: 1.12,
+    weight: 800,
+    trackingEm: -0.01,
+  );
+
   /// Section headings
-  static const KTypeToken section = KTypeToken(size: 20.0, height: 1.2, weight: 800, trackingEm: -0.01);
+  static const KTypeToken section = KTypeToken(
+    size: 20.0,
+    height: 1.2,
+    weight: 800,
+    trackingEm: -0.01,
+  );
+
   /// Large card and sheet item titles
-  static const KTypeToken title = KTypeToken(size: 16.0, height: 1.25, weight: 800, trackingEm: 0.0);
+  static const KTypeToken title = KTypeToken(
+    size: 16.0,
+    height: 1.25,
+    weight: 800,
+    trackingEm: 0.0,
+  );
+
   /// Bible text and long-form reading
-  static const KTypeToken reading = KTypeToken(size: 17.0, height: 1.65, weight: 400, trackingEm: 0.0);
+  static const KTypeToken reading = KTypeToken(
+    size: 17.0,
+    height: 1.65,
+    weight: 400,
+    trackingEm: 0.0,
+  );
+
   /// Paragraphs and descriptions
-  static const KTypeToken body = KTypeToken(size: 15.0, height: 1.5, weight: 400, trackingEm: 0.0);
+  static const KTypeToken body = KTypeToken(
+    size: 15.0,
+    height: 1.5,
+    weight: 400,
+    trackingEm: 0.0,
+  );
+
   /// Buttons and primary labels
-  static const KTypeToken button = KTypeToken(size: 15.0, height: 1.0, weight: 800, trackingEm: 0.0);
+  static const KTypeToken button = KTypeToken(
+    size: 15.0,
+    height: 1.0,
+    weight: 800,
+    trackingEm: 0.0,
+  );
+
   /// Text actions such as See all
-  static const KTypeToken link = KTypeToken(size: 14.0, height: 1.4, weight: 800, trackingEm: 0.0);
+  static const KTypeToken link = KTypeToken(
+    size: 14.0,
+    height: 1.4,
+    weight: 800,
+    trackingEm: 0.0,
+  );
+
   /// List row and small card titles
-  static const KTypeToken itemTitle = KTypeToken(size: 13.0, height: 1.3, weight: 800, trackingEm: 0.0);
+  static const KTypeToken itemTitle = KTypeToken(
+    size: 13.0,
+    height: 1.3,
+    weight: 800,
+    trackingEm: 0.0,
+  );
+
   /// Secondary lines, in muted
-  static const KTypeToken meta = KTypeToken(size: 13.0, height: 1.45, weight: 400, trackingEm: 0.0);
+  static const KTypeToken meta = KTypeToken(
+    size: 13.0,
+    height: 1.45,
+    weight: 400,
+    trackingEm: 0.0,
+  );
+
   /// Durations, dates, counts, in muted
-  static const KTypeToken caption = KTypeToken(size: 12.0, height: 1.4, weight: 600, trackingEm: 0.0);
+  static const KTypeToken caption = KTypeToken(
+    size: 12.0,
+    height: 1.4,
+    weight: 600,
+    trackingEm: 0.0,
+  );
+
   /// Nav labels, tags, tiny meta
-  static const KTypeToken small = KTypeToken(size: 11.0, height: 1.3, weight: 700, trackingEm: 0.0);
+  static const KTypeToken small = KTypeToken(
+    size: 11.0,
+    height: 1.3,
+    weight: 700,
+    trackingEm: 0.0,
+  );
+
   /// Eyebrows above titles, in primaryText
-  static const KTypeToken overline = KTypeToken(size: 10.0, height: 1.2, weight: 700, trackingEm: 0.06, uppercase: true);
+  static const KTypeToken overline = KTypeToken(
+    size: 10.0,
+    height: 1.2,
+    weight: 700,
+    trackingEm: 0.06,
+    uppercase: true,
+  );
 }
 
 /// Spacing scale. Gaps, padding and margins use these values only.
@@ -533,12 +690,16 @@ abstract final class KSpace {
   static const double xl = 12.0;
   static const double xxl = 14.0;
   static const double x3 = 16.0;
+
   /// Screen side padding
   static const double gutter = 20.0;
+
   /// Bible reader text column side padding
   static const double readerGutter = 22.0;
+
   /// Between sections
   static const double section = 28.0;
+
   /// Above the first section under a header
   static const double sectionTop = 30.0;
 }
@@ -547,20 +708,28 @@ abstract final class KSpace {
 abstract final class KRadius {
   /// Badges, progress tracks
   static const double xs = 5.0;
+
   /// Chips, tags, reader tool group
   static const double chip = 6.0;
+
   /// Buttons, inputs, segmented controls
   static const double button = 7.0;
+
   /// Thumbnails, image tiles, search field
   static const double tile = 9.0;
+
   /// Cards, list groups, banners
   static const double card = 12.0;
+
   /// Floating nav
   static const double nav = 14.0;
+
   /// Bottom sheets, top corners only
   static const double sheet = 16.0;
+
   /// Chat bubbles
   static const double bubble = 10.0;
+
   /// Chat bubble tail corner
   static const double bubbleTail = 6.0;
 }
@@ -569,91 +738,128 @@ abstract final class KRadius {
 abstract final class KSize {
   /// Minimum touch target
   static const double touchMin = 44.0;
+
   /// Compact header tools (reader toolbar)
   static const double toolbar = 38.0;
+
   /// Toggle buttons such as Remind me
   static const double toggle = 36.0;
+
   /// Filter chips, icon buttons
   static const double chip = 40.0;
+
   /// Inputs, minimum list row
   static const double row = 44.0;
+
   /// Standard list row
   static const double listRow = 56.0;
+
   /// Standard button
   static const double button = 48.0;
+
   /// Main call-to-action button
   static const double cta = 56.0;
   static const double searchField = 52.0;
   static const double icon = 20.0;
+
   /// Nav icons, 1.9 stroke
   static const double navIcon = 22.0;
+
   /// Nav tab height inside the bar
   static const double navItem = 54.0;
   static const double navHeight = 68.0;
   static const double navInsetX = 14.0;
   static const double navInsetBottom = 18.0;
+
   /// Height reserved at the bottom for the floating nav
   static const double navZone = 86.0;
   static const double graceSize = 56.0;
   static const double graceRight = 14.0;
   static const double graceBottom = 98.0;
+
   /// Above the reader audio bar
   static const double graceBottomReader = 176.0;
+
   /// Bottom padding of scrolling content so it clears the nav and Grace button
   static const double contentBottomPad = 174.0;
   static const double readerBottomPad = 248.0;
   static const double sheetHandleWidth = 36.0;
   static const double sheetHandleHeight = 4.0;
   static const double designWidth = 390.0;
+
   /// Centre content above 600pt wide
   static const double maxContentWidth = 560.0;
+
   /// Background blur behind the floating nav
   static const double navBlur = 24.0;
+
   /// Chevron in a text link, inline markers
   static const double iconXs = 14.0;
+
   /// Chevrons and leading icons in chips and toggles
   static const double iconSm = 16.0;
+
   /// Leading icon in a button, send icon
   static const double iconMd = 18.0;
+
   /// Empty and error state icon
   static const double iconLg = 32.0;
+
   /// Badge height
   static const double badge = 20.0;
+
   /// Streak dot diameter
   static const double streakDot = 28.0;
+
   /// Flame beside a streak count
   static const double streakIcon = 24.0;
+
   /// List row leading thumbnail or icon tile, mini player artwork
   static const double thumb = 40.0;
+
   /// Continue listening artwork
   static const double artwork = 64.0;
+
   /// Radio diameter in option cards and sort rows
   static const double radio = 22.0;
+
   /// Check inside a selected radio
   static const double radioMark = 12.0;
+
   /// Outline border width: outline buttons, unselected chips, radios
   static const double outline = 1.5;
+
   /// Gap between text tabs
   static const double tabGap = 18.0;
+
   /// Selected tab underline
   static const double tabUnderline = 2.0;
+
   /// Progress bar height
   static const double progress = 4.0;
+
   /// Event card date block
   static const double dateBlockWidth = 52.0;
   static const double dateBlockHeight = 56.0;
+
   /// Minimum hero card height
   static const double hero = 360.0;
+
   /// Typing indicator dot
   static const double typingDot = 8.0;
+
   /// Grace orb diameter inside the 56 button (canvas: r 23 of 64)
   static const double graceOrb = 40.0;
+
   /// Grace halo diameter (canvas: r 29 of 64)
   static const double graceHalo = 51.0;
+
   /// Dove mark on the Grace orb
   static const double graceMark = 26.0;
+
   /// How far the Grace button rises in one bob
   static const double graceBobTravel = 5.0;
+
   /// Width of the fade at the scrolling edge of chip rows and tabs
   static const double edgeFade = 24.0;
 }
@@ -662,20 +868,28 @@ abstract final class KSize {
 abstract final class KRatio {
   /// Opacity of a disabled control
   static const double disabled = 0.4;
+
   /// Grace halo opacity at rest and at the peak of its pulse
   static const double graceHalo = 0.28;
+
   /// Grace halo opacity at the bottom of its pulse
   static const double graceHaloLow = 0.05;
+
   /// Opacity of the inverse fill behind a duration badge on an image
   static const double badgeScrim = 0.92;
+
   /// Hero card: where the ink gradient starts (transparent)
   static const double heroGradientStart = 0.42;
+
   /// Hero card: where the gradient reaches solid ink
   static const double heroGradientEnd = 0.76;
+
   /// Chat bubble maximum share of the thread width
   static const double bubbleMaxWidth = 0.82;
+
   /// Typing indicator dot opacity at its dimmest
   static const double typingDim = 0.25;
+
   /// System text scale above which rows stack instead of sitting side by side
   static const double largeTextScale = 1.3;
 }
@@ -683,19 +897,56 @@ abstract final class KRatio {
 /// Elevation shadows. The design is flat: cards use a 1px border plus,
 /// in light mode only, a soft shadow.
 abstract final class KShadow {
-  static const List<BoxShadow> cardLight = <BoxShadow>[BoxShadow(color: Color(0x0A111113), offset: Offset(0.0, 1.0), blurRadius: 2.0), BoxShadow(color: Color(0x12111113), offset: Offset(0.0, 10.0), blurRadius: 28.0)];
+  static const List<BoxShadow> cardLight = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x0A111113),
+      offset: Offset(0.0, 1.0),
+      blurRadius: 2.0,
+    ),
+    BoxShadow(
+      color: Color(0x12111113),
+      offset: Offset(0.0, 10.0),
+      blurRadius: 28.0,
+    ),
+  ];
   static const List<BoxShadow> cardDark = <BoxShadow>[];
-  static const List<BoxShadow> floatingLight = <BoxShadow>[BoxShadow(color: Color(0x24111113), offset: Offset(0.0, 14.0), blurRadius: 36.0)];
-  static const List<BoxShadow> floatingDark = <BoxShadow>[BoxShadow(color: Color(0x80000000), offset: Offset(0.0, 14.0), blurRadius: 36.0)];
-  static const List<BoxShadow> sheet = <BoxShadow>[BoxShadow(color: Color(0x40000000), offset: Offset(0.0, -20.0), blurRadius: 50.0)];
-  static const List<BoxShadow> grace = <BoxShadow>[BoxShadow(color: Color(0x4C111113), offset: Offset(0.0, 8.0), blurRadius: 14.0)];
+  static const List<BoxShadow> floatingLight = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x24111113),
+      offset: Offset(0.0, 14.0),
+      blurRadius: 36.0,
+    ),
+  ];
+  static const List<BoxShadow> floatingDark = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x80000000),
+      offset: Offset(0.0, 14.0),
+      blurRadius: 36.0,
+    ),
+  ];
+  static const List<BoxShadow> sheet = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x40000000),
+      offset: Offset(0.0, -20.0),
+      blurRadius: 50.0,
+    ),
+  ];
+  static const List<BoxShadow> grace = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x4C111113),
+      offset: Offset(0.0, 8.0),
+      blurRadius: 14.0,
+    ),
+  ];
 }
 
 abstract final class KMotion {
   /// Grace button bob cycle (5pt travel). Off when reduce motion is on
   static const Duration graceBob = Duration(milliseconds: 2800);
+
   /// Selection and press changes
   static const Duration fast = Duration(milliseconds: 150);
+
   /// Typing indicator cycle. Off when reduce motion is on
   static const Duration typing = Duration(milliseconds: 1200);
 }

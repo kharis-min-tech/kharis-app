@@ -1,52 +1,54 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:kharis_app/core/constants/api_config.dart';
-import 'package:kharis_app/shared/models/model.dart/create_user.dart';
 import 'package:kharis_app/shared/network/network_request.dart';
 
-class OnboardingApiService {
-  final HttpService http;
+/// The Kharis API's account endpoints (`{AppURL.baseUrl}auth/*`,
+/// `users/me`, `users/devices`). Authenticated calls send the session token
+/// that [UserTokenManager] holds; see [HeaderInterceptor].
+///
+/// Thin on purpose: it only speaks HTTP. Session state, parsing and error
+/// mapping live in `ApiAuthRepository`.
+class AuthApi {
+  AuthApi({HttpService? http, HttpService? authorizedHttp})
+    : _http = http ?? HttpService(baseUrl: AppURL.baseUrl),
+      _authorized =
+          authorizedHttp ??
+          HttpService(baseUrl: AppURL.baseUrl, hasAuthorization: true);
 
-  OnboardingApiService({required this.http});
+  final HttpService _http;
+  final HttpService _authorized;
 
-  Future<Response> createUser({required CreateUserModel user}) async {
-    return http.post(AppURL.registerUser, data: user.toJson());
-  }
+  Future<Response> register(Map<String, dynamic> body) =>
+      _http.post(AppURL.registerUser, data: body);
 
-  Future<Response> loginUser({
-    required String email,
-    required String password,
-  }) async {
-    return http.post(
-      AppURL.loginUser,
-      data: {"email": email, "password": password},
-    );
-  }
-}
+  Future<Response> login({required String email, required String password}) =>
+      _http.post(
+        AppURL.loginUser,
+        data: {'email': email, 'password': password},
+      );
 
-class AuthApiService {
-  final HttpService http;
+  Future<Response> logout() => _authorized.post(AppURL.logoutUser);
 
-  AuthApiService({required this.http});
+  Future<Response> forgotPassword(String email) =>
+      _http.post(AppURL.forgotPassword, data: {'email': email});
 
-  Future<Response> deleteUser() async {
-    return http.delete(AppURL.user);
-  }
+  Future<Response> me() => _authorized.getRequest(AppURL.user);
 
-  Future<Response> addDeviceToken() async {
-    final token = await FirebaseMessaging.instance.getToken();
-    return http.post(
-      AppURL.deviceToken,
-      data: {
-        "deviceToken": token,
-        "platform": Platform.isAndroid ? "android" : "ios",
-      },
-    );
-  }
+  Future<Response> updateMe(Map<String, dynamic> body) =>
+      _authorized.patch(AppURL.user, data: body);
 
-  Future<Response> removeDeviceToken() async {
-    return http.delete(AppURL.deviceToken);
-  }
+  Future<Response> deleteMe() => _authorized.delete(AppURL.user);
+
+  Future<Response> addDevice({
+    required String deviceToken,
+    required String platform,
+  }) => _authorized.post(
+    AppURL.deviceToken,
+    data: {'deviceToken': deviceToken, 'platform': platform},
+  );
+
+  Future<Response> removeDevice({String? deviceToken}) => _authorized.delete(
+    AppURL.deviceToken,
+    data: deviceToken == null ? null : {'deviceToken': deviceToken},
+  );
 }

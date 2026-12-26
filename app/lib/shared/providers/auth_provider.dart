@@ -1,25 +1,37 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/onboarding/data/api_auth_repository.dart';
+import '../../features/onboarding/data/api_service.dart';
 import '../../features/onboarding/data/auth_repository.dart';
-import '../../features/onboarding/data/firebase_auth_repository.dart';
 import '../models/user.dart';
 import 'onboarding_provider.dart';
 import 'cache_provider.dart';
 
 // ── Repository providers ──────────────────────────────────────────────────────
 
-/// Concrete Firebase-backed repository — exposes profile editing beyond the
-/// [AuthRepository] interface.
-final firebaseAuthRepositoryProvider = Provider<FirebaseAuthRepository>((ref) {
-  return FirebaseAuthRepository();
+/// HTTP client for the Kharis API's account endpoints.
+final authApiProvider = Provider<AuthApi>((ref) => AuthApi());
+
+/// Where the session is kept between launches. Overridden in tests.
+final authSessionStoreProvider = Provider<AuthSessionStore>(
+  (ref) => DeviceAuthSessionStore(),
+);
+
+/// Concrete Kharis API repository: exposes profile editing and device
+/// registration beyond the [AuthRepository] interface.
+final apiAuthRepositoryProvider = Provider<ApiAuthRepository>((ref) {
+  return ApiAuthRepository(
+    api: ref.watch(authApiProvider),
+    store: ref.watch(authSessionStoreProvider),
+  );
 });
 
 /// Auth repository as the abstract interface used by most callers.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return ref.watch(firebaseAuthRepositoryProvider);
+  return ref.watch(apiAuthRepositoryProvider);
 });
 
 // ── Auth state providers ──────────────────────────────────────────────────────
@@ -36,51 +48,26 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
       .maybeWhen(data: (user) => user != null, orElse: () => false);
 });
 
-/// Guarantees the session always has a Firebase user.
+/// The uid that Firestore-backed member data is written under: notes sync,
+/// collections, Favourites, feedback and RSVPs.
 ///
-/// The primary onboarding path (role selection → branch selection → home)
-/// never visits the login screen, so most members reach the app with NO
-/// Firebase user at all — and everything keyed on `users/{uid}` (playlists,
-/// note upload, profile sync) would silently have nowhere to write. Watching
-/// this provider (done once in `KharisApp`) signs the session in anonymously
-/// whenever auth resolves to "no user"; an explicit email sign-in later
-/// replaces the anonymous account through the normal auth flow.
-///
-/// A failed attempt (offline first launch) is logged, and [AnonymousSignIn
-/// .ensure] can be re-kicked from any surface whose UI says "still signing
-/// you in — try again" so the retry actually retries.
-final anonymousSignInProvider = Provider<AnonymousSignIn>((ref) {
-  final bootstrap = AnonymousSignIn(ref);
-  ref.listen<AsyncValue<User?>>(currentUserProvider, (_, next) {
-    if (next is AsyncData<User?> && next.value == null) bootstrap.ensure();
-  }, fireImmediately: true);
-  return bootstrap;
-});
+/// Always null. Sign-in is the Kharis API's now and the app holds no
+/// Firebase Auth session, and the Firestore rules accept those writes only
+/// from one. With no uid, notes stay on this device and the other features
+/// say they are not available. Point this at the member's account once
+/// those features move to the API. Tests override it to exercise the
+/// Firestore repositories.
+final firestoreUidProvider = Provider<String?>((ref) => null);
 
-/// Single-flight anonymous sign-in used by [anonymousSignInProvider].
-class AnonymousSignIn {
-  AnonymousSignIn(this._ref);
-
-  final Ref _ref;
-  Future<void>? _inFlight;
-
-  /// Signs in anonymously unless a user already exists or an attempt is
-  /// already running. Failures are logged — the next call retries.
-  void ensure() {
-    if (_ref.read(authRepositoryProvider).isAuthenticated) return;
-    _inFlight ??= _attempt();
-  }
-
-  Future<void> _attempt() async {
-    try {
-      await _ref.read(authRepositoryProvider).loginAsGuest();
-    } catch (e) {
-      debugPrint('[auth] anonymous sign-in failed: $e');
-    } finally {
-      _inFlight = null;
-    }
-  }
-}
+/// Shown where a Firestore-backed feature is turned off by
+/// [firestoreUidProvider] being null.
+const String kCollectionsUnavailableMessage =
+    'Collections are not available yet.';
+const String kFavouritesUnavailableMessage =
+    'Favourites are not available yet.';
+const String kFeedbackUnavailableMessage =
+    'Sending feedback is not available yet.';
+const String kRsvpUnavailableMessage = 'RSVPs are not available yet.';
 
 // ── Notification preferences ──────────────────────────────────────────────────
 
@@ -95,25 +82,37 @@ const _kDefaultNotificationPrefs = <String, bool>{
   'dailyReading': true,
 };
 
-/// Streams notification preference toggles from the user's Firestore doc.
-/// Returns defaults for unauthenticated or guest sessions.
-final notificationPrefsProvider = StreamProvider<Map<String, bool>>((ref) {
-  final user = ref.watch(currentUserProvider).valueOrNull;
-  if (user == null || user.role == 'guest') {
-    return Stream.value(Map.unmodifiable(_kDefaultNotificationPrefs));
+/// Notification preference toggles, kept on this device for members and
+/// guests alike (the Kharis API has no field for them).
+class NotificationPrefsStore {
+  NotificationPrefsStore(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  static String _key(String pref) => 'notification_pref_$pref';
+
+  Map<String, bool> read() => Map.unmodifiable({
+    for (final key in _kDefaultNotificationPrefs.keys)
+      key: _prefs.getBool(_key(key)) ?? _kDefaultNotificationPrefs[key]!,
+  });
+
+  Future<void> write(Map<String, bool> prefs) async {
+    for (final entry in prefs.entries) {
+      if (_kDefaultNotificationPrefs.containsKey(entry.key)) {
+        await _prefs.setBool(_key(entry.key), entry.value);
+      }
+    }
   }
-  return FirebaseFirestore.instance
-      .collection('users')
-      .doc(user.id)
-      .snapshots()
-      .map((snap) {
-        final raw = snap.data()?['notificationPrefs'] as Map<String, dynamic>?;
-        if (raw == null) return Map.unmodifiable(_kDefaultNotificationPrefs);
-        return {
-          for (final key in _kDefaultNotificationPrefs.keys)
-            key: (raw[key] as bool?) ?? true,
-        };
-      });
+}
+
+final notificationPrefsStoreProvider = Provider<NotificationPrefsStore>(
+  (ref) => NotificationPrefsStore(ref.watch(sharedPreferencesProvider)),
+);
+
+/// The notification preference toggles. Invalidate after
+/// [NotificationPrefsStore.write] to re-read them.
+final notificationPrefsProvider = StreamProvider<Map<String, bool>>((ref) {
+  return Stream.value(ref.watch(notificationPrefsStoreProvider).read());
 });
 // ── Router notifier ───────────────────────────────────────────────────────────
 
@@ -135,8 +134,8 @@ class RouterNotifier extends ChangeNotifier {
     // One-time welcome: once onboarding is complete (or a member has signed
     // in), the '/' splash entry routes straight to Home. Only '/' is gated,
     // so "Switch Branch" (/branch-selection) and re-onboarding still work.
-    // The automatic anonymous guest session every launch creates does NOT
-    // count: a fresh install must still see Welcome and role selection.
+    // A guest session does NOT count: a fresh install must still see
+    // Welcome and role selection.
     if (location == '/') {
       final completed = _ref.read(onboardingCompletedProvider);
       final user = _ref.read(currentUserProvider).valueOrNull;

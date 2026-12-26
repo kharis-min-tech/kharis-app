@@ -180,7 +180,10 @@ class KHeroCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _title(context, KharisText.pageTitle),
-        if (meta != null) ...[const SizedBox(height: KSpace.xs), _meta(context)],
+        if (meta != null) ...[
+          const SizedBox(height: KSpace.xs),
+          _meta(context),
+        ],
       ],
     );
     final actions = Row(
@@ -213,7 +216,11 @@ class KHeroCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: [words, const SizedBox(height: KSpace.xl), actions],
+                children: [
+                  words,
+                  const SizedBox(height: KSpace.xl),
+                  actions,
+                ],
               )
             else
               Row(

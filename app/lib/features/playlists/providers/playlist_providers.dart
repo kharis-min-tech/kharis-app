@@ -7,14 +7,13 @@ import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 
-/// Provides [PlaylistRepository] bound to the current account.
-///
-/// Rebuilt on sign-in / sign-out. Anonymous guests carry a uid too, so their
-/// playlists persist exactly like a member's.
+/// Provides [PlaylistRepository] bound to [firestoreUidProvider], which is
+/// null until collections move to the Kharis API: until then the repository
+/// reports no user and the UI says collections are not available.
 final playlistRepositoryProvider = Provider<PlaylistRepository>((ref) {
   return PlaylistRepository(
     ref.watch(firestoreProvider),
-    uid: ref.watch(currentUserProvider).valueOrNull?.id,
+    uid: ref.watch(firestoreUidProvider),
   );
 });
 

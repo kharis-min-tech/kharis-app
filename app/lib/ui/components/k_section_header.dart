@@ -5,7 +5,12 @@ import 'k_icon.dart';
 
 /// Section title on the left, optional text action ("See all") on the right.
 class KSectionHeader extends StatelessWidget {
-  const KSectionHeader({super.key, required this.title, this.actionLabel, this.onAction});
+  const KSectionHeader({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String title;
   final String? actionLabel;
@@ -22,19 +27,30 @@ class KSectionHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(title, style: KharisText.section.copyWith(color: k.text)),
+              child: Text(
+                title,
+                style: KharisText.section.copyWith(color: k.text),
+              ),
             ),
           ),
           if (actionLabel != null)
             InkWell(
               onTap: onAction,
-              borderRadius: const BorderRadius.all(Radius.circular(KRadius.button)),
+              borderRadius: const BorderRadius.all(
+                Radius.circular(KRadius.button),
+              ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: KSize.touchMin, minWidth: KSize.touchMin),
+                constraints: const BoxConstraints(
+                  minHeight: KSize.touchMin,
+                  minWidth: KSize.touchMin,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(actionLabel!, style: KharisText.link.copyWith(color: k.primaryText)),
+                    Text(
+                      actionLabel!,
+                      style: KharisText.link.copyWith(color: k.primaryText),
+                    ),
                     KIcon(KIcons.chevronRight, size: 16, color: k.primaryText),
                   ],
                 ),

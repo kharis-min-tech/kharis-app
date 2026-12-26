@@ -14,7 +14,7 @@ final reviewPromptStoreProvider = Provider<ReviewPromptStore>(
 final appFeedbackRepositoryProvider = Provider<AppFeedbackRepository>((ref) {
   return AppFeedbackRepository(
     ref.watch(firestoreProvider),
-    uid: ref.watch(currentUserProvider).valueOrNull?.id,
+    uid: ref.watch(firestoreUidProvider),
   );
 });
 

@@ -58,13 +58,6 @@ class AddToPlaylistSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final k = context.k;
     final repo = ref.watch(playlistRepositoryProvider);
-    if (!repo.hasUser) {
-      // Kick another anonymous sign-in attempt so "try again in a moment"
-      // stays honest even when the launch-time attempt failed (offline first
-      // run): closing and reopening this sheet retries. Single-flight, so
-      // rebuilds never stack sign-in calls.
-      ref.read(anonymousSignInProvider).ensure();
-    }
     final playlistsAsync = ref.watch(playlistsProvider);
     final playlists = playlistsAsync.valueOrNull ?? const <Playlist>[];
     final loading = playlistsAsync.isLoading && playlists.isEmpty;
@@ -124,7 +117,7 @@ class AddToPlaylistSheet extends ConsumerWidget {
                 if (!repo.hasUser) ...[
                   const SizedBox(height: KSpace.xl),
                   Text(
-                    'Still signing you in. Try again in a moment.',
+                    kCollectionsUnavailableMessage,
                     style: KharisText.meta.copyWith(color: k.muted),
                   ),
                 ] else if (loading) ...[

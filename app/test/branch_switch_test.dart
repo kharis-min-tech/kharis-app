@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart';
+import 'package:kharis_app/features/onboarding/data/api_auth_repository.dart';
 import 'package:kharis_app/shared/models/user.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
@@ -25,6 +25,34 @@ class _RecordingNotificationService extends NotificationService {
     switches.add((from: from, to: to));
     return hang ? Completer<void>().future : Future<void>.value();
   }
+}
+
+/// Records profile branch writes instead of calling the Kharis API.
+class _RecordingAuth implements ApiAuthRepository {
+  final branches = <String?>[];
+
+  @override
+  Future<User> updateProfile({
+    String? displayName,
+    String? firstName,
+    String? lastName,
+    String? branch,
+    String? photoUrl,
+    String? phone,
+    DateTime? dob,
+  }) async {
+    branches.add(branch);
+    return User(
+      id: 'user-1',
+      email: 'member@kharis.org',
+      displayName: 'Member',
+      branch: branch,
+      createdAt: DateTime(2024),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Covers the reported bug: a campus picked on the Events screen looked like it
@@ -51,24 +79,25 @@ void main() {
       ProviderContainer container,
       WidgetRef ref,
       _RecordingNotificationService fcm,
+      _RecordingAuth auth,
     })
   >
   harness(
     WidgetTester tester, {
-    required FakeFirebaseFirestore db,
     User? user,
     Map<String, Object> prefs = const {},
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     final sp = await SharedPreferences.getInstance();
     final fcm = _RecordingNotificationService();
+    final auth = _RecordingAuth();
     late WidgetRef captured;
 
     final container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(sp),
-        firestoreProvider.overrideWithValue(db),
         currentUserProvider.overrideWith((ref) => Stream.value(user)),
+        apiAuthRepositoryProvider.overrideWithValue(auth),
         notificationServiceProvider.overrideWithValue(fcm),
       ],
     );
@@ -86,15 +115,12 @@ void main() {
       ),
     );
     await container.read(currentUserProvider.future);
-    return (container: container, ref: captured, fcm: fcm);
+    return (container: container, ref: captured, fcm: fcm, auth: auth);
   }
 
   testWidgets('a campus switch survives a relaunch', (tester) async {
-    final db = FakeFirebaseFirestore();
-    await db.collection('users').doc(uid).set({'branch': 'Bristol'});
     final h = await harness(
       tester,
-      db: db,
       user: member(branch: 'Bristol'),
       prefs: {'onboarding_branch': 'Bristol'},
     );
@@ -105,14 +131,12 @@ void main() {
     // All three stores must agree, or the next launch reverts.
     final sp = await SharedPreferences.getInstance();
     expect(sp.getString('onboarding_branch'), 'Manchester');
-    final doc = await db.collection('users').doc(uid).get();
-    expect(doc.data()?['branch'], 'Manchester');
+    expect(h.auth.branches, ['Manchester']);
     expect(h.fcm.switches.single, (from: 'Bristol', to: 'Manchester'));
 
     // Simulate the relaunch the owner described.
     final relaunch = await harness(
       tester,
-      db: db,
       user: member(branch: 'Manchester'),
       prefs: {'onboarding_branch': 'Manchester'},
     );
@@ -126,11 +150,8 @@ void main() {
   testWidgets(
     'a stalled notification topic switch never holds up the campus change',
     (tester) async {
-      final db = FakeFirebaseFirestore();
-      await db.collection('users').doc(uid).set({'branch': 'Bristol'});
       final h = await harness(
         tester,
-        db: db,
         user: member(branch: 'Bristol'),
         prefs: {'onboarding_branch': 'Bristol'},
       );
@@ -153,11 +174,8 @@ void main() {
   testWidgets('a legacy "All branches" pick reads as no branch chosen', (
     tester,
   ) async {
-    final db = FakeFirebaseFirestore();
-    await db.collection('users').doc(uid).set({'branch': null});
     final h = await harness(
       tester,
-      db: db,
       user: member(),
       prefs: {'onboarding_branch': ''},
     );
@@ -167,11 +185,8 @@ void main() {
   testWidgets(
     'an unsynced legacy "All branches" pick yields to the profile branch',
     (tester) async {
-      final db = FakeFirebaseFirestore();
-      await db.collection('users').doc(uid).set({'branch': 'Bristol'});
       final h = await harness(
         tester,
-        db: db,
         user: member(branch: 'Bristol'),
         prefs: {
           'onboarding_branch': '',

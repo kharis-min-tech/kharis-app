@@ -36,10 +36,7 @@ class NoteTimelineKey {
   const NoteTimelineKey(this.sermonId, {this.videoId});
 
   NoteTimelineKey.of(Sermon sermon)
-      : this(
-          sermon.id,
-          videoId: sermon.hasVideo ? sermon.videoId!.trim() : null,
-        );
+    : this(sermon.id, videoId: sermon.hasVideo ? sermon.videoId!.trim() : null);
 
   /// The raw id of the sermon variant on screen.
   final String sermonId;

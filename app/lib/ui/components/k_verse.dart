@@ -111,8 +111,7 @@ class _KVerseState extends State<KVerse> {
     // One tint over every part fills the block; otherwise each tinted verse
     // is tinted behind its own words.
     final first = parts.isEmpty ? null : _tint(k, parts.first);
-    final blockTint =
-        first != null && parts.every((p) => _tint(k, p) == first)
+    final blockTint = first != null && parts.every((p) => _tint(k, p) == first)
         ? first
         : null;
 

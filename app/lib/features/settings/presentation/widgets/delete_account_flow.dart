@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
-import 'package:kharis_app/shared/utils/logout.dart';
 
 import 'package:kharis_app/ui/components/components.dart';
 import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
@@ -12,11 +10,11 @@ import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 
-/// Shown once the account is gone, on the Welcome screen.
+/// Shown once the account is gone, on the sign-in screen.
 const String kAccountDeletedMessage = 'Your account has been deleted.';
 
 /// Walks [user] through deleting their account: a confirmation that says
-/// what goes (with the password for email sign-ins), progress, then Welcome.
+/// what goes (with the password for email sign-ins), progress, then sign-in.
 /// Failures are shown and nothing is reported as done unless it is.
 Future<void> confirmDeleteAccount(BuildContext context, User user) async {
   final container = ProviderScope.containerOf(context, listen: false);
@@ -28,18 +26,12 @@ Future<void> confirmDeleteAccount(BuildContext context, User user) async {
     builder: (_) => DeleteAccountDialog(requirePassword: needsPassword),
   );
   if (password == null || !context.mounted) return;
-  await _delete(
-    context,
-    container,
-    uid: user.id,
-    password: needsPassword ? password : null,
-  );
+  await _delete(context, container, password: needsPassword ? password : null);
 }
 
 Future<void> _delete(
   BuildContext context,
   ProviderContainer container, {
-  required String uid,
   required String? password,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
@@ -50,31 +42,24 @@ Future<void> _delete(
 
   _showProgress(context);
   try {
-    await container.read(authApiServiceProvider).deleteUser();
-  }
-  // on RecentLoginRequiredException {
-  //   navigator.pop();
-  //   if (!context.mounted) return;
-  //   if (!container.read(authRepositoryProvider).usesPasswordSignIn) {
-  //     say(
-  //       'For your security, sign out and sign in again, then delete your '
-  //       'account.',
-  //     );
-  //     return;
-  //   }
-  //   final retry = await showDialog<String>(
-  //     context: context,
-  //     builder: (_) => const ConfirmPasswordDialog(),
-  //   );
-  //   if (!context.mounted) return;
-  //   if (retry == null) {
-  //     say('Your account was not deleted.');
-  //     return;
-  //   }
-  //   await _delete(context, container, uid: uid, password: retry);
-  //   return;
-  // }
-  catch (e) {
+    await container
+        .read(accountDeletionServiceProvider)
+        .deleteAccount(password: password);
+  } on RecentLoginRequiredException {
+    navigator.pop();
+    if (!context.mounted) return;
+    final retry = await showDialog<String>(
+      context: context,
+      builder: (_) => const ConfirmPasswordDialog(),
+    );
+    if (!context.mounted) return;
+    if (retry == null) {
+      say('Your account was not deleted.');
+      return;
+    }
+    await _delete(context, container, password: retry);
+    return;
+  } catch (e) {
     navigator.pop();
     debugPrint('[account] deletion failed: $e');
     say(
@@ -91,7 +76,6 @@ Future<void> _delete(
   container
     ..invalidate(onboardingCompletedProvider)
     ..invalidate(currentBranchProvider);
-  LogoutUtil.clearUserData();
   router.go('/login');
   say(kAccountDeletedMessage);
 }
@@ -165,9 +149,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
         Text('This permanently deletes:', style: body),
         for (final item in const [
           'Your profile and sign-in',
-          'Your notes',
-          'Your collections and favourites',
-          'Your event RSVPs',
+          'Notes saved on this device',
         ])
           Padding(
             padding: const EdgeInsets.only(top: KSpace.xs),
@@ -194,7 +176,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
   }
 }
 
-/// Asks for the password again when the auth backend wants a fresh sign-in.
+/// Asks for the password again when the API wants a fresh sign-in.
 /// Pops the password on confirm, null on cancel.
 class ConfirmPasswordDialog extends StatefulWidget {
   const ConfirmPasswordDialog({super.key});

@@ -431,11 +431,8 @@ class _Collections extends ConsumerWidget {
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(playlistRepositoryProvider);
     if (!repo.hasUser) {
-      ref.read(anonymousSignInProvider).ensure();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Still signing you in. Try again in a moment.'),
-        ),
+        const SnackBar(content: Text(kCollectionsUnavailableMessage)),
       );
       return;
     }

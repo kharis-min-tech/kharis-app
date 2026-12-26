@@ -32,11 +32,7 @@ const _variants = [
 String _name(({bool dark, double scale}) v) =>
     '${v.dark ? 'dark' : 'light'} at ${(v.scale * 100).round()}%';
 
-final _branch = Branch(
-  id: 'london',
-  name: 'London',
-  subtitle: '',
-);
+final _branch = Branch(id: 'london', name: 'London', subtitle: '');
 
 /// [home] in the new theme on a 390-wide phone.
 Future<void> _pump(
@@ -246,6 +242,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+          firestoreUidProvider.overrideWithValue('member-1'),
           currentUserProvider.overrideWith(
             (ref) => Stream.value(
               User(

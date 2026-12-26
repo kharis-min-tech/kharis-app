@@ -30,10 +30,21 @@ class RecentLoginRequiredException implements Exception {
   String toString() => message;
 }
 
+/// An auth request failed for a reason other than the member's input:
+/// offline, a timeout, or a server error. [message] is safe to show.
+class AuthRequestException implements Exception {
+  const AuthRequestException([
+    this.message = 'Something went wrong. Please try again.',
+  ]);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 // ── Abstract interface ────────────────────────────────────────────────────────
 
-/// The app's auth contract. `FirebaseAuthRepository` is the implementation;
-/// tests substitute fakes without touching callers.
+/// The app's auth contract. `ApiAuthRepository` (the Kharis API) is the
+/// implementation; tests substitute fakes without touching callers.
 abstract class AuthRepository {
   Future<User> login(String email, String password);
 
@@ -44,7 +55,8 @@ abstract class AuthRepository {
     required String role,
   });
 
-  /// Creates a transient guest session — no credentials required.
+  /// Starts a guest session kept on this device only: no account and no
+  /// network call. Signing in later replaces it.
   Future<User> loginAsGuest();
 
   Future<void> logout();
@@ -65,12 +77,10 @@ abstract class AuthRepository {
   /// Throws [InvalidCredentialsException] when the password is wrong.
   Future<void> reauthenticate(String password);
 
-  /// Permanently deletes the signed-in auth account, which also signs out.
+  /// Permanently deletes the signed-in account, which also signs out.
   ///
-  /// Delete the member's stored data first: once the account is gone the
-  /// security rules no longer let this device touch it. Throws
-  /// [RecentLoginRequiredException] when the sign-in is too old — call
-  /// [reauthenticate] and retry.
+  /// Throws [RecentLoginRequiredException] when the backend wants a fresh
+  /// sign-in: call [reauthenticate] and retry.
   Future<void> deleteAccount();
 
   User? get currentUser;
