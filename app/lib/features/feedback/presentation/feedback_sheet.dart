@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -120,7 +122,10 @@ class _FeedbackSheetState extends ConsumerState<FeedbackSheet> {
     ref.watch(appFeedbackRepositoryProvider);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(
+        // The keyboard inset can read below zero mid-animation on iOS.
+        bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
+      ),
       child: SingleChildScrollView(
         child: _sent ? _thanks(context) : _form(context),
       ),

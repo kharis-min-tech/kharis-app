@@ -189,8 +189,8 @@ void main() {
     final accent = KharisColors.light.highlight;
     final halo = KharisColors.light.bg;
     const outer = SeekBar.pinRadius + SeekBar.pinHalo;
-    // The track is a 44 px touch target; the rail runs through its middle.
-    const cy = KSize.touchMin / 2;
+    // The rail runs through the middle of the track.
+    const cy = SeekBar.trackHeight / 2;
 
     RenderObject timeline(WidgetTester tester) => tester.renderObject(
       find.descendant(
