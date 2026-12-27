@@ -11,6 +11,7 @@ import 'package:kharis_app/features/notes/data/notepad.dart' show noteMoments;
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart'
     show NoteTimelineBinding;
 import 'package:kharis_app/features/player/data/audio_player_service.dart';
+import 'package:kharis_app/features/player/data/first_hints.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
 import 'package:kharis_app/features/player/presentation/media_mode.dart';
 import 'package:kharis_app/features/player/presentation/message_video_engine.dart';
@@ -245,6 +246,12 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       _attachOrStartAudio();
     }
     _video.addListener(_onVideoChanged);
+    if (_sermon.hasTranscript) {
+      final hints = ref.read(firstHintsProvider);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) hints.offer(FirstHint.transcript);
+      });
+    }
   }
 
   /// The engine's embed, error or web start moved: redraw.
@@ -808,6 +815,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                             child: CompactPlayerBar(
                               sermon: _sermon,
                               onTap: _scrollToTop,
+                              onRestart: () => _startAudio(_sermon),
                             ),
                           ),
                         ),
@@ -840,7 +848,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           seed: _sermon.id.hashCode,
         ),
         const SizedBox(height: KSpace.x3),
-        const PlayerControls(),
+        PlayerControls(onRestart: () => _startAudio(_sermon)),
       ],
     );
   }

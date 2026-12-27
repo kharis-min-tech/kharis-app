@@ -23,7 +23,7 @@ Future<void> _pumpSplash(
   final router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (_, _) => const SplashScreen()),
-      for (final path in ['/role-selection', '/login'])
+      for (final path in ['/first-message', '/login'])
         GoRoute(
           path: path,
           builder: (_, _) => Scaffold(body: Text('route:$path')),
@@ -135,11 +135,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Get started opens role selection', (tester) async {
+  testWidgets('Get started opens the first message', (tester) async {
     await _pumpSplash(tester, reduceMotion: true);
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
-    expect(find.text('route:/role-selection'), findsOneWidget);
+    expect(find.text('route:/first-message'), findsOneWidget);
   });
 
   testWidgets('I already have an account opens sign in', (tester) async {

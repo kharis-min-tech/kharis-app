@@ -30,6 +30,7 @@ export 'k_ink_panel.dart';
 export 'k_list_row.dart';
 export 'k_media_tile.dart';
 export 'k_method_tabs.dart';
+export 'k_micro_motion.dart';
 export 'k_message_filter_sheet.dart';
 export 'k_message_hero.dart';
 export 'k_message_row.dart';

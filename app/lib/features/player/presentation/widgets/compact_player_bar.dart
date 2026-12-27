@@ -16,10 +16,14 @@ class CompactPlayerBar extends ConsumerWidget {
     super.key,
     required this.sermon,
     required this.onTap,
+    required this.onRestart,
   });
 
   final Sermon sermon;
   final VoidCallback onTap;
+
+  /// As [PlayerControls.onRestart].
+  final VoidCallback onRestart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,8 +83,11 @@ class CompactPlayerBar extends ConsumerWidget {
                     key: const Key('player-compact-play'),
                     icon: playing ? KIcons.pause : KIcons.play,
                     label: playing ? 'Pause' : 'Play',
-                    onPressed: () =>
-                        unawaited(playing ? service.pause() : service.resume()),
+                    onPressed: () => playing
+                        ? unawaited(service.pause())
+                        : service.currentSermon == null
+                        ? onRestart()
+                        : unawaited(service.resume()),
                   ),
                 ],
               ),

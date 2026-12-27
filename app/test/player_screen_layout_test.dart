@@ -79,6 +79,44 @@ void main() {
 
   setUp(() => audio = FakeAudioPlayerService());
 
+  testWidgets('Play starts the message again when the phone closed it behind '
+      'an open player', (tester) async {
+    final sermon = _s('a');
+    await audio.play(sermon);
+    tester.view.physicalSize = const Size(KSize.designWidth, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackFailureProvider.overrideWith((ref) => Stream.value(null)),
+          audioPlayerServiceProvider.overrideWithValue(audio),
+          cacheServiceProvider.overrideWithValue(FakeCacheService()),
+          sermonsProvider.overrideWith((ref) async => [sermon]),
+          playlistsProvider.overrideWith(
+            (ref) => Stream.value(const <Playlist>[]),
+          ),
+          favoritesProvider.overrideWith((ref) => Stream.value(null)),
+          notesProvider.overrideWith((ref) => Stream.value(const <Note>[])),
+          transcriptDioProvider.overrideWithValue(_dio()),
+        ],
+        child: MaterialApp(
+          theme: KharisTheme.light(),
+          home: const FullPlayerScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await audio.stop();
+    await tester.pump();
+    audio.calls.clear();
+
+    await tester.tap(find.byKey(const ValueKey('player-play-pause')));
+    await tester.pump();
+    expect(audio.playCalls.map((s) => s.id), ['a']);
+    expect(audio.resumeCalls, 0);
+  });
+
   List<Override> overrides({
     List<Sermon> library = const [],
     PlaybackFailure? failure,

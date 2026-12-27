@@ -166,7 +166,7 @@ class _SplashScreenState extends State<SplashScreen>
                           label: 'Get started',
                           size: KButtonSize.cta,
                           expand: true,
-                          onPressed: () => context.go('/role-selection'),
+                          onPressed: () => context.go('/first-message'),
                         ),
                       ),
                       const SizedBox(height: KSpace.md),

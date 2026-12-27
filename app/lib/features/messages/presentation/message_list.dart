@@ -169,9 +169,13 @@ class MessageRow extends ConsumerWidget {
     this.queueTitle,
     this.trailingLabel,
     this.trailing,
+    this.onPlay,
   });
 
   final Sermon sermon;
+
+  /// Told when a tap plays the message, before it does.
+  final VoidCallback? onPlay;
 
   /// The list the row is in, when the rest of it should play next, and its
   /// name. Null plays the rest of the message's series instead.
@@ -209,9 +213,12 @@ class MessageRow extends ConsumerWidget {
       progressLabel: fraction == null
           ? null
           : '${(fraction * 100).round()}% listened',
-      onTap: () => unawaited(
-        startPlayback(context, ref, sermon, queue: queue, title: queueTitle),
-      ),
+      onTap: () {
+        onPlay?.call();
+        unawaited(
+          startPlayback(context, ref, sermon, queue: queue, title: queueTitle),
+        );
+      },
       onMore: () => unawaited(showMessageMenu(context, sermon)),
       moreLabel: 'More for ${sermon.title}',
     );

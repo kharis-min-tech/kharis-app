@@ -9,7 +9,7 @@ import 'package:kharis_app/features/messages/presentation/screens/downloads_scre
 import 'package:kharis_app/features/messages/presentation/screens/listening_history_screen.dart';
 import 'package:kharis_app/features/messages/presentation/screens/message_search_screen.dart';
 import 'package:kharis_app/features/messages/presentation/screens/messages_screen.dart';
-import 'package:kharis_app/features/home/data/bible_repository.dart';
+import 'package:kharis_app/features/messages/presentation/widgets/message_filters_sheet.dart';
 import 'package:kharis_app/features/playlists/data/playlist_repository.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
@@ -257,46 +257,85 @@ void main() {
   });
 
   group('Search', () {
-    testWidgets('finds by word, says how it is sorted, and narrows by '
-        'length; unknown lengths drop out only then', (tester) async {
+    testWidgets('starts with places to begin, not an empty page', (
+      tester,
+    ) async {
       await pump(tester, app(const MessageSearchScreen(), sermons: library));
 
-      final row = tester.widget<KChipRow>(
-        find.byKey(const Key('search-filters')),
-      );
-      expect(
-        [for (final c in row.children) (c.key! as ValueKey<String>).value],
-        [
-          for (final f in ['sort', 'book', 'theme', 'series', 'date', 'length'])
-            'search-filter-$f',
-        ],
-      );
+      expect(find.byKey(const Key('search-start')), findsOneWidget);
+      for (final facet in ['theme', 'series', 'book', 'date']) {
+        expect(find.byKey(ValueKey('search-browse-$facet')), findsOneWidget);
+      }
+      expect(find.byKey(const Key('search-filters')), findsNothing);
 
-      await tester.enterText(find.byType(TextField), 'faith');
+      // "I have… 15 min" goes straight to what fits.
+      await tester.tap(find.byKey(const ValueKey('search-have-15')));
       await tester.pumpAndSettle();
-      expect(
-        find.text('2 messages \u00b7 Sorted by most relevant'),
-        findsOneWidget,
-      );
+      expect(find.text('1 message'), findsOneWidget);
+      expect(find.text('Faith part one'), findsOneWidget);
+      expect(find.text('Up to 15 min'), findsOneWidget);
+      expect(find.text('Newest first'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField), '');
-      await tester.pumpAndSettle();
-      await tester.dragUntilVisible(
-        find.byKey(const ValueKey('search-filter-length')),
-        find.byKey(const Key('search-filters')),
-        const Offset(-200, 0),
-      );
-      await tester.pumpAndSettle();
+      // Its chip takes it off again.
       await tester.tap(find.byKey(const ValueKey('search-filter-length')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Under 20 min'));
-      await tester.tap(find.text('Show results'));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-start')), findsOneWidget);
+    });
 
+    testWidgets('one Filters sheet, whose counts and button move together', (
+      tester,
+    ) async {
+      await pump(tester, app(const MessageSearchScreen(), sermons: library));
+      await tester.enterText(find.byType(TextField), 'faith');
+      await tester.pumpAndSettle();
+      expect(find.text('2 messages'), findsOneWidget);
+      expect(find.text('Most relevant'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('search-filters-open')));
+      await tester.pumpAndSettle();
+      expect(find.text('Show 2 messages'), findsOneWidget);
+      // John's only message isn't about faith: nothing to add, so it is off.
+      CountChip chip(String key) =>
+          tester.widget<CountChip>(find.byKey(ValueKey(key)));
+      expect(chip('filter-book-JHN').count, 0);
+      expect(chip('filter-date-2026').count, 2);
+      expect(chip('filter-date-2025').count, 0);
+
+      // The line: its third stop is half an hour.
+      final line = tester.getRect(find.byKey(const Key('length-line')));
+      await tester.tapAt(
+        Offset(line.left + line.width * 2.5 / 6, line.bottom - 4),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Up to 30 min'), findsOneWidget);
+      expect(find.text('Show 1 message'), findsOneWidget);
+      expect(chip('filter-date-2026').count, 1);
+
+      await tester.tap(find.byKey(const Key('filters-show')));
+      await tester.pumpAndSettle();
       expect(find.text('Faith part one'), findsOneWidget);
       expect(find.text('Faith part two'), findsNothing);
-      expect(find.text('The good shepherd'), findsNothing);
-      expect(find.text('Under 20 min'), findsOneWidget, reason: 'chip');
+      expect(find.text('Filters · 1'), findsOneWidget);
+    });
+
+    testWidgets('a year opens its months', (tester) async {
+      await pump(
+        tester,
+        app(const MessageSearchScreen(filtering: true), sermons: library),
+      );
+      // Opened from the Filter button: the filters are up already.
+      expect(find.byKey(const Key('filters-show')), findsOneWidget);
+      expect(find.byKey(const ValueKey('filter-month-3')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('filter-date-2025')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('filter-month-3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('filters-show')));
+      await tester.pumpAndSettle();
+      expect(find.text('March 2025'), findsOneWidget);
+      expect(find.text('The good shepherd'), findsOneWidget);
+      expect(find.text('1 message'), findsOneWidget);
     });
 
     testWidgets('Sort orders the results and names the order', (tester) async {
@@ -304,16 +343,13 @@ void main() {
       await tester.enterText(find.byType(TextField), 'faith');
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('search-filter-sort')));
+      await tester.tap(find.byKey(const Key('search-sort')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Oldest first'));
       await tester.tap(find.text('Show results'));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('2 messages \u00b7 Sorted by oldest first'),
-        findsOneWidget,
-      );
+      expect(find.text('Oldest first'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Faith part one')).dy,
         lessThan(tester.getTopLeft(find.text('Faith part two')).dy),
@@ -331,36 +367,53 @@ void main() {
       await tester.tap(find.byKey(const Key('search-clear')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Recent searches'), findsOneWidget);
+      expect(find.text('Recent'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('recent-shepherd')));
       await tester.pumpAndSettle();
       expect(find.text('The good shepherd'), findsOneWidget);
     });
 
-    test('matchesFilters needs every filter to pass', () {
-      final s = library[2];
-      expect(
-        matchesFilters(s, {
-          SearchFilter.book: {'JHN'},
-          SearchFilter.date: {'2025'},
-        }, BibleIndex.bundled()),
-        isTrue,
+    testWidgets('scrolling the results keeps nothing; opening one keeps the '
+        'finished word', (tester) async {
+      await pump(tester, app(const MessageSearchScreen(), sermons: library));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MessageSearchScreen)),
       );
-      expect(
-        matchesFilters(s, {
-          SearchFilter.book: {'JHN'},
-          SearchFilter.date: {'2026'},
-        }, BibleIndex.bundled()),
-        isFalse,
+      await tester.enterText(find.byType(TextField), 'good sheph');
+      await tester.pumpAndSettle();
+
+      await tester.drag(
+        find.byKey(const ValueKey('search-3')),
+        const Offset(0, -60),
       );
-      expect(matchesFilters(s, {}, BibleIndex.bundled()), isTrue);
-      expect(
-        matchesFilters(s, {
-          SearchFilter.length: {'under20', 'from20to40', 'over40'},
-        }, BibleIndex.bundled()),
-        isFalse,
-        reason: 'no known length',
+      await tester.pumpAndSettle();
+      expect(container.read(recentSearchesProvider), isEmpty);
+
+      await tester.tap(find.text('The good shepherd'));
+      await tester.pump();
+      expect(container.read(recentSearchesProvider), ['good shepherd']);
+    });
+
+    testWidgets('Search and its filters lay out at 200% text', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: const MessageSearchScreen(filtering: true),
+            ),
+          ),
+          sermons: library,
+        ),
       );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('filters-show')), findsOneWidget);
     });
   });
 

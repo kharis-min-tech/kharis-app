@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:kharis_app/features/messages/presentation/message_filters.dart';
 import 'package:kharis_app/features/messages/presentation/message_list.dart';
 import 'package:kharis_app/features/messages/presentation/screens/message_search_screen.dart';
+import 'package:kharis_app/features/messages/presentation/widgets/message_filters_sheet.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
@@ -15,7 +17,7 @@ Finder get _search => find.byType(MessageSearchScreen);
 
 Finder _inSearch(Finder f) => find.descendant(of: _search, matching: f);
 
-Finder get _filterSheet => find.byWidgetPredicate((w) => w is KFilterSheet);
+Finder get _filterSheet => find.byType(MessageFiltersSheet);
 
 /// Opens Search from the Messages header with an empty field and no filter.
 Future<void> _openSearch(Journey j) async {
@@ -51,7 +53,7 @@ Future<void> _type(Journey j, String query) async {
   await pumpFor(t, const Duration(milliseconds: 400));
 }
 
-/// The result count Search shows ("12 messages · Sorted by …"); null while
+/// The result count Search shows ("12 messages"); null while
 /// it shows none.
 int? _shownCount(WidgetTester t) {
   final count = _inSearch(find.byKey(const Key('search-count')));
@@ -70,31 +72,18 @@ List<Sermon> _rows(WidgetTester t) => [
     (e.widget as MessageRow).sermon,
 ];
 
-/// Taps the [chip] filter, picks [label] in its sheet and applies it.
-Future<void> _filter(Journey j, String chip, String label) async {
+/// Opens Filters at [facet] from the start page, picks [value] and applies
+/// it.
+Future<void> _filter(Journey j, MessageFacet facet, String value) async {
   final t = j.tester;
   FocusManager.instance.primaryFocus?.unfocus();
   await pumpFor(t, const Duration(milliseconds: 400));
-  // The chip row scrolls sideways and builds lazily: start from its left
-  // end and scroll on until the chip is built.
-  final chips = find.descendant(
-    of: find.byKey(const Key('search-filters')),
-    matching: find.byType(Scrollable),
+  await tapVisible(
+    t,
+    _inSearch(find.byKey(ValueKey('search-browse-${facet.name}'))),
   );
-  final chipFinder = _inSearch(find.byKey(ValueKey('search-filter-$chip')));
-  if (chips.evaluate().isNotEmpty) {
-    t.state<ScrollableState>(chips.first).position.jumpTo(0);
-    await pumpFor(t, const Duration(milliseconds: 300));
-    await scrollUntilFound(
-      t,
-      chipFinder,
-      scrollable: chips.first,
-      step: const Offset(-150, 0),
-    );
-  }
-  await tapVisible(t, chipFinder);
-  await pumpUntilFound(t, _filterSheet, reason: '$chip sheet');
-  final option = find.descendant(of: _filterSheet, matching: find.text(label));
+  await pumpUntilFound(t, _filterSheet, reason: '${facet.name} filters');
+  final option = find.byKey(ValueKey('filter-${facet.name}-$value'));
   await scrollUntilFound(
     t,
     option,
@@ -102,11 +91,26 @@ Future<void> _filter(Journey j, String chip, String label) async {
     step: const Offset(0, -150),
   );
   await tapVisible(t, option);
+  await tapVisible(t, find.byKey(const Key('filters-show')));
+  await pumpUntil(t, () => _filterSheet.evaluate().isEmpty);
+  await pumpFor(t, const Duration(seconds: 1));
+}
+
+/// Orders the results by [sort].
+Future<void> _sortBy(Journey j, SearchSort sort) async {
+  final t = j.tester;
+  final sheet = find.byWidgetPredicate((w) => w is KFilterSheet);
+  await tapVisible(t, _inSearch(find.byKey(const Key('search-sort'))));
+  await pumpUntilFound(t, sheet, reason: 'Sort sheet');
   await tapVisible(
     t,
-    find.descendant(of: _filterSheet, matching: find.text('Show results')),
+    find.descendant(of: sheet, matching: find.text(sort.label)),
   );
-  await pumpUntil(t, () => _filterSheet.evaluate().isEmpty);
+  await tapVisible(
+    t,
+    find.descendant(of: sheet, matching: find.text('Show results')),
+  );
+  await pumpUntil(t, () => sheet.evaluate().isEmpty);
   await pumpFor(t, const Duration(seconds: 1));
 }
 
@@ -187,8 +191,9 @@ Future<void> messagesJourney(Journey j) async {
   j.check(
     await pumpUntil(
       t,
-      () =>
-          _inSearch(find.byKey(const Key('search-empty'))).evaluate().isNotEmpty,
+      () => _inSearch(
+        find.byKey(const Key('search-empty')),
+      ).evaluate().isNotEmpty,
       timeout: const Duration(seconds: 60),
     ),
     'nonsense query shows "No messages found"',
@@ -210,7 +215,7 @@ Future<void> messagesJourney(Journey j) async {
   } else {
     final topic = pick(r, topics);
     await _openSearch(j);
-    await _filter(j, 'theme', topic);
+    await _filter(j, MessageFacet.theme, topic);
     final rows = _rows(t);
     j.check(
       _shownCount(t) == counts[topic] &&
@@ -223,7 +228,7 @@ Future<void> messagesJourney(Journey j) async {
     j.check(
       _inSearch(
         find.descendant(
-          of: find.byKey(const ValueKey('search-filter-theme')),
+          of: find.byKey(ValueKey('search-filter-theme-$topic')),
           matching: find.text(topic),
         ),
       ).evaluate().isNotEmpty,
@@ -243,7 +248,7 @@ Future<void> messagesJourney(Journey j) async {
   } else {
     final s = pick(r, series.take(12).toList());
     await _openSearch(j);
-    await _filter(j, 'series', s.name);
+    await _filter(j, MessageFacet.series, s.name);
     final rows = _rows(t);
     j.check(
       _shownCount(t) == s.count && rows.every((x) => x.series == s.name),
@@ -268,7 +273,7 @@ Future<void> messagesJourney(Journey j) async {
   if (years.length > 1) {
     final year = pick(r, years);
     await _openSearch(j);
-    await _filter(j, 'date', '$year');
+    await _filter(j, MessageFacet.date, '$year');
     final expected = lib.sermons
         .where((s) => s.publishedAt?.year == year)
         .length;
@@ -297,7 +302,7 @@ Future<void> messagesJourney(Journey j) async {
     final oldest = inYear.reduce(
       (a, b) => a.publishedAt!.isAfter(b.publishedAt!) ? b : a,
     );
-    await _filter(j, 'sort', SearchSort.oldest.label);
+    await _sortBy(j, SearchSort.oldest);
     j.check(
       ordered(_rows(t), ascending: true),
       'Oldest first lists oldest first',
@@ -313,7 +318,7 @@ Future<void> messagesJourney(Journey j) async {
       '(painted "${first?.title}")',
     );
     await j.shot('sort-oldest');
-    await _filter(j, 'sort', SearchSort.newest.label);
+    await _sortBy(j, SearchSort.newest);
     j.check(
       ordered(_rows(t), ascending: false),
       'Newest first lists newest first',

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/kharis_theme.dart';
 import 'k_button.dart';
-import 'k_icon.dart';
 import 'k_layout.dart';
+import 'k_micro_motion.dart';
 
 /// One option of a [KSegmentedControl].
 @immutable
@@ -188,8 +188,8 @@ class KPlayButton extends StatelessWidget {
                           color: k.onPrimary,
                         ),
                       )
-                    : KIcon(
-                        playing ? KIcons.pause : KIcons.play,
+                    : KPlayPauseIcon(
+                        playing: playing,
                         size: glyph,
                         color: k.onPrimary,
                       ),
@@ -204,15 +204,20 @@ class KPlayButton extends StatelessWidget {
 
 /// A transport button that shows a short text instead of an icon, such as
 /// "−15" and "+30" for the time skips (the icon set has no glyph for them).
-/// At least [size] square (44 unless set).
-class KTransportTextButton extends StatelessWidget {
+/// At least [size] square (44 unless set). A press leans the text the way it
+/// skipped ([lean]).
+class KTransportTextButton extends StatefulWidget {
   const KTransportTextButton({
     super.key,
     required this.text,
     required this.label,
     required this.onPressed,
     this.size = KSize.touchMin,
+    this.lean = 0,
   });
+
+  /// −1 leans back, 1 leans forward, 0 stays still.
+  final int lean;
 
   /// Its smallest width and height.
   final double size;
@@ -227,13 +232,34 @@ class KTransportTextButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
+  State<KTransportTextButton> createState() => _KTransportTextButtonState();
+}
+
+class _KTransportTextButtonState extends State<KTransportTextButton> {
+  final _lean = KLeanController();
+
+  @override
+  void dispose() {
+    _lean.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final k = context.k;
+    final size = widget.size;
+    final press = widget.onPressed;
+    final onPressed = press == null
+        ? null
+        : () {
+            _lean.lean();
+            press();
+          };
 
     return Semantics(
       button: true,
       enabled: onPressed != null,
-      label: label,
+      label: widget.label,
       onTap: onPressed,
       excludeSemantics: true,
       child: Opacity(
@@ -253,10 +279,14 @@ class KTransportTextButton extends StatelessWidget {
                 heightFactor: 1,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: KSpace.xs),
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    style: KharisText.title.copyWith(color: k.text),
+                  child: KLean(
+                    controller: _lean,
+                    direction: widget.lean,
+                    child: Text(
+                      widget.text,
+                      maxLines: 1,
+                      style: KharisText.title.copyWith(color: k.text),
+                    ),
                   ),
                 ),
               ),
