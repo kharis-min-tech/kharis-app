@@ -2,23 +2,55 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/features/messages/presentation/message_list.dart'
+    show messageMeta;
+import 'package:kharis_app/features/player/data/playback_history.dart';
 import 'package:kharis_app/features/player/data/related_messages.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
+import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/widgets/artwork_image.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
-/// "More like this" for a message, from the loaded library only; empty while
-/// the library loads. Cached per message so playback ticks never re-rank.
+/// "You might also like" for a message, from the loaded library only and
+/// without anything already finished; empty while the library loads. Cached
+/// per message so playback ticks never re-rank.
 final relatedMessagesProvider = Provider.autoDispose
     .family<List<Sermon>, Sermon>((ref, sermon) {
       final library =
           ref.watch(sermonsProvider).valueOrNull ?? const <Sermon>[];
-      return relatedMessages(sermon, library);
+      final history = ref.watch(playbackHistoryProvider);
+      return relatedMessages(
+        sermon,
+        library,
+        skip: (s) => history.progressOf(s) is Finished,
+      );
     });
 
+/// The part of a message's series that follows it, if there is one.
+final nextInSeriesProvider = Provider.autoDispose.family<Sermon?, Sermon>(
+  (ref, sermon) => nextInSeries(
+    sermon,
+    ref.watch(sermonsProvider).valueOrNull ?? const <Sermon>[],
+  ),
+);
+
+/// The speaker of more than half the library, or null. A link to "more from"
+/// them would only open the library again.
+final mainSpeakerProvider = Provider<String?>((ref) {
+  final library = ref.watch(sermonsProvider).valueOrNull ?? const <Sermon>[];
+  final counts = <String, int>{};
+  for (final s in library) {
+    final speaker = s.speaker.trim();
+    if (speaker.isEmpty) continue;
+    final count = counts[speaker] = (counts[speaker] ?? 0) + 1;
+    if (count * 2 > library.length) return speaker;
+  }
+  return null;
+});
+
 /// A card under the player holding one discovery block (about, related
-/// messages, Explore, Up next), so suggestions sit apart from playback.
+/// messages, Explore), so suggestions sit apart from playback.
 class PlayerDiscoveryPanel extends StatelessWidget {
   const PlayerDiscoveryPanel({super.key, required this.child});
 
@@ -196,95 +228,47 @@ class ExploreMessagesRow extends StatelessWidget {
   }
 }
 
-/// "Up next": the message playback moves to next; tapping it skips there.
-/// Sits inside a [PlayerDiscoveryPanel].
-class UpNextCard extends StatelessWidget {
-  const UpNextCard({super.key, required this.sermon, required this.onTap});
-
-  final Sermon sermon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final speaker = sermon.speaker.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _PanelHeading('Up next'),
-        Semantics(
-          button: true,
-          label: [
-            'Up next',
-            sermon.title,
-            if (speaker.isNotEmpty) speaker,
-          ].join(', '),
-          hint: 'Plays now',
-          onTap: onTap,
-          excludeSemantics: true,
-          child: KListRow(
-            key: const Key('player-up-next'),
-            title: sermon.title,
-            meta: speaker.isEmpty ? null : speaker,
-            leading: _RowArtwork(sermon),
-            trailing: const KIcon(KIcons.play, size: KSize.iconSm),
-            onTap: onTap,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// "You might also like": the related messages as list rows. The caller
-/// hides it when [sermons] is empty.
-class RelatedMessagesRail extends StatelessWidget {
-  const RelatedMessagesRail({
+/// Messages to play from under the player, as list rows under [title]: the
+/// next part of the series, or "You might also like". The caller hides it
+/// when [sermons] is empty.
+class SuggestedMessages extends StatelessWidget {
+  const SuggestedMessages({
     super.key,
+    required this.title,
     required this.sermons,
     required this.onOpen,
-    this.padding = EdgeInsets.zero,
     this.onSeeAll,
-    this.title = 'You might also like',
   });
 
-  /// The heading.
   final String title;
-
   final List<Sermon> sermons;
   final ValueChanged<Sermon> onOpen;
 
   /// "See all" at the heading's right; null hides it.
   final VoidCallback? onSeeAll;
 
-  /// Extra inset around the heading and the rows, on top of their own.
-  final EdgeInsets padding;
-
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      key: const Key('player-related'),
-      padding: EdgeInsets.only(left: padding.left, right: padding.right),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _PanelHeading(title, action: 'See all', onAction: onSeeAll),
-          for (final sermon in sermons) _relatedRow(sermon),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PanelHeading(title, action: 'See all', onAction: onSeeAll),
+        for (final sermon in sermons) _row(sermon),
+      ],
     );
   }
 
-  Widget _relatedRow(Sermon sermon) {
-    final speaker = sermon.speaker.trim();
+  Widget _row(Sermon sermon) {
+    final meta = messageMeta(sermon);
     return Semantics(
       button: true,
-      label: [sermon.title, if (speaker.isNotEmpty) speaker].join(', '),
+      label: [sermon.title, ?meta].join(', '),
       hint: 'Plays this message',
       onTap: () => onOpen(sermon),
       excludeSemantics: true,
       child: KListRow(
         title: sermon.title,
-        meta: speaker.isEmpty ? null : speaker,
+        meta: meta,
         leading: _RowArtwork(sermon),
         onTap: () => onOpen(sermon),
       ),

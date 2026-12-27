@@ -12,6 +12,8 @@ import 'package:kharis_app/features/home/data/news_repository.dart';
 import 'package:kharis_app/features/home/presentation/screens/dashboard_shell.dart';
 import 'package:kharis_app/features/home/presentation/screens/notifications_screen.dart';
 import 'package:kharis_app/features/home/presentation/widgets/announcement_detail.dart';
+import 'package:kharis_app/features/player/presentation/playback_launcher.dart'
+    show seriesQueue;
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/notification_feed_provider.dart';
@@ -201,12 +203,12 @@ class _SharedMessageScreenState extends ConsumerState<SharedMessageScreen> {
     _opened = true;
     _timeout.cancel();
     _twinWait?.cancel();
-    final queue = ref.read(sermonsProvider).valueOrNull ?? const <Sermon>[];
     final player = KRisingRoute<void>(
       builder: (_) => MediaPlayerScreen(
         sermon: sermon,
         mode: widget.video ? MediaMode.video : null,
-        queue: queue,
+        queue: seriesQueue(ref, sermon),
+        queueTitle: sermon.series?.trim(),
         startAt: widget.startAt,
       ),
     );

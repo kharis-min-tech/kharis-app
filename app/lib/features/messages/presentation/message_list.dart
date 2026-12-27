@@ -8,10 +8,9 @@ import 'package:intl/intl.dart';
 import 'package:kharis_app/core/constants/bible_books.dart';
 import 'package:kharis_app/features/home/data/bible_reference.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
-import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
+import 'package:kharis_app/features/messages/presentation/widgets/message_menu.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart';
-import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
@@ -28,13 +27,14 @@ ImageProvider? messageArtwork(Sermon sermon, {int size = 3 * 56}) {
   );
 }
 
-/// "Pastor David Antwi · 12 Oct 2026"; either part alone when the other is
-/// missing, null when both are.
-String? messageMeta(Sermon sermon) {
+/// "12 Oct 2026 · 48 min"; either part alone when the other is missing,
+/// null when both are. The speaker is left out: nearly every message is by
+/// the same one. [length] replaces the message's own ("28 min left").
+String? messageMeta(Sermon sermon, {String? length}) {
   final parts = [
-    if (sermon.speaker.trim().isNotEmpty) sermon.speaker.trim(),
     if (sermon.publishedAt != null)
       DateFormat('d MMM y').format(sermon.publishedAt!),
+    ?length ?? messageLength(sermon.duration),
   ];
   return parts.isEmpty ? null : parts.join(' \u00b7 ');
 }
@@ -159,25 +159,30 @@ class MessageCollectionScreen extends ConsumerWidget {
   }
 }
 
-/// One message as a row of a list: tapping plays it with [queue] next; a
-/// long press (or the screen-reader action) offers add to a collection and
-/// notes.
+/// One message as a row of a list: tapping plays it. Its ⋯, or a long press,
+/// opens [showMessageMenu].
 class MessageRow extends ConsumerWidget {
   const MessageRow({
     super.key,
     required this.sermon,
-    required this.queue,
+    this.queue,
+    this.queueTitle,
     this.trailingLabel,
     this.trailing,
   });
 
   final Sermon sermon;
 
-  /// What plays after it: the list the row is in.
-  final List<Sermon> queue;
+  /// The list the row is in, when the rest of it should play next, and its
+  /// name. Null plays the rest of the message's series instead.
+  final List<Sermon>? queue;
+  final String? queueTitle;
 
   /// Overrides the length or time left, for example with a file size.
   final String? trailingLabel;
+
+  /// A control in place of the ⋯, such as a remove button. The menu is then
+  /// on a long press only.
   final Widget? trailing;
 
   @override
@@ -187,71 +192,29 @@ class MessageRow extends ConsumerWidget {
     final left = listening is InProgress ? listening.remaining : null;
     return KMessageRow(
       title: sermon.title,
-      meta: messageMeta(sermon),
+      meta: messageMeta(
+        sermon,
+        length:
+            trailingLabel ??
+            switch (listening) {
+              Finished() => 'Finished',
+              _ when left != null => timeLeftLabel(left),
+              _ => null,
+            },
+      ),
       badge: messagePassage(sermon),
-      trailingLabel:
-          trailingLabel ??
-          switch (listening) {
-            Finished() => 'Finished',
-            _ when left != null => timeLeftLabel(left),
-            _ => messageLength(sermon.duration),
-          },
       trailing: trailing,
       image: messageArtwork(sermon),
       progress: fraction,
       progressLabel: fraction == null
           ? null
           : '${(fraction * 100).round()}% listened',
-      onTap: () => unawaited(startPlayback(context, ref, sermon, queue: queue)),
-      onMore: () => unawaited(
-        showAddToPlaylistSheet(
-          context,
-          sermonId: sermon.id,
-          sermonTitle: sermon.title,
-          onOpenNotes: () => SermonNotesSheet.show(context, sermon),
-          // The queue is the audio engine's: a video-only message has no
-          // place in it.
-          onPlayNext: sermon.hasAudio
-              ? () => unawaited(_queue(context, ref, next: true))
-              : null,
-          onAddToQueue: sermon.hasAudio
-              ? () => unawaited(_queue(context, ref, next: false))
-              : null,
-        ),
+      onTap: () => unawaited(
+        startPlayback(context, ref, sermon, queue: queue, title: queueTitle),
       ),
-      moreLabel: sermon.hasAudio
-          ? 'Queue or add to a collection'
-          : 'Add to a collection',
+      onMore: () => unawaited(showMessageMenu(context, sermon)),
+      moreLabel: 'More for ${sermon.title}',
     );
-  }
-
-  /// Play next ([next]) or Add to queue, then says what happened. With
-  /// nothing playing the message is made ready in the mini player instead.
-  Future<void> _queue(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool next,
-  }) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final audio = ref.read(audioPlayerServiceProvider);
-    final wasEmpty = audio.queue == null;
-    final added = next
-        ? await audio.playNext(sermon)
-        : await audio.addToQueue(sermon);
-    if (!added) return;
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            wasEmpty
-                ? 'Ready to play in the player'
-                : next
-                ? 'Playing next'
-                : 'Added to the queue',
-          ),
-        ),
-      );
   }
 }
 
@@ -287,6 +250,7 @@ class MessageListScreen extends StatelessWidget {
                   key: ValueKey(sermons[i].id),
                   sermon: sermons[i],
                   queue: sermons,
+                  queueTitle: title,
                 ),
               ),
             ),

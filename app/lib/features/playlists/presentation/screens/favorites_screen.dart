@@ -178,8 +178,13 @@ class _FavoritesList extends ConsumerWidget {
           expand: true,
           onPressed: sermons.isEmpty
               ? null
-              : () =>
-                    startPlayback(context, ref, sermons.first, queue: sermons),
+              : () => startPlayback(
+                  context,
+                  ref,
+                  sermons.first,
+                  queue: sermons,
+                  title: 'Favourites',
+                ),
         ),
         if (sermons.isNotEmpty) ...[
           const SizedBox(height: KSpace.x3),
@@ -208,8 +213,13 @@ class _FavoritesList extends ConsumerWidget {
                   child: CollectionMessageRow(
                     sermon: sermon,
                     removeLabel: 'Remove ${sermon.title} from Favourites',
-                    onTap: () =>
-                        startPlayback(context, ref, sermon, queue: sermons),
+                    onTap: () => startPlayback(
+                      context,
+                      ref,
+                      sermon,
+                      queue: sermons,
+                      title: 'Favourites',
+                    ),
                     onRemove: () => onConfirmRemove(ids[index], sermon),
                   ),
                 ),

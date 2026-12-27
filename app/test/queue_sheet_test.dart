@@ -14,8 +14,8 @@ import 'package:kharis_app/theme/kharis_theme.dart';
 import 'support/fake_audio_player_service.dart';
 import 'support/fake_cache_service.dart';
 
-/// The player's queue sheet: earlier today, the message playing, Up next
-/// (tap, drag, swipe, long press, Clear) and Autoplay.
+/// The player's queue sheet: earlier today, the message playing, Your queue
+/// (tap, drag, swipe, long press, Clear), the rest of the list, and Autoplay.
 void main() {
   Sermon sermon(int n) => Sermon(
     id: 's$n',
@@ -50,27 +50,73 @@ void main() {
     ),
   );
 
-  /// Message 2 playing out of Messages 1 to 5.
-  Future<void> pumpSheet(WidgetTester tester) async {
-    await audio.play(library[1], queue: library);
+  /// Message 2 playing out of "Grace", Messages 1 to 5, with [added] put on
+  /// the queue by the member.
+  Future<void> pumpSheet(
+    WidgetTester tester, {
+    List<Sermon> added = const [],
+    Sermon? pick,
+  }) async {
+    await audio.play(library[1], queue: library, title: 'Grace');
+    for (final sermon in added) {
+      await audio.addToQueue(sermon);
+    }
+    if (pick != null) audio.pick(pick);
     await tester.pumpWidget(host(QueueSheet(now: () => noon)));
     await tester.pump();
   }
 
-  testWidgets('the message playing, then Up next with its count', (
-    tester,
-  ) async {
-    await pumpSheet(tester);
+  testWidgets('the message playing, Your queue, the rest of the series, then '
+      'the one Autoplay picked', (tester) async {
+    await pumpSheet(tester, added: [sermon(8), sermon(9)], pick: sermon(20));
 
     expect(
       tester.widget<Text>(find.byKey(const Key('queue-now-playing'))).data,
       'Message 2',
     );
-    expect(find.text('UP NEXT · 3'), findsOneWidget);
-    for (final title in ['Message 3', 'Message 4', 'Message 5']) {
-      expect(find.text(title), findsOneWidget);
+    final inOrder = [
+      'Your queue · 2',
+      'Message 8',
+      'Message 9',
+      'Next in Grace · 3',
+      'Message 3',
+      'Message 4',
+      'Message 5',
+      'Then Autoplay',
+      'Message 20',
+      'Autoplay',
+    ];
+    var above = 0.0;
+    for (final text in inOrder) {
+      final y = tester.getTopLeft(find.text(text)).dy;
+      expect(y, greaterThan(above), reason: text);
+      above = y;
     }
     expect(find.text('Message 1'), findsNothing, reason: 'already played');
+  });
+
+  testWidgets('a part with nothing in it does not show', (tester) async {
+    await pumpSheet(tester);
+
+    expect(find.textContaining('Your queue'), findsNothing);
+    expect(find.text('Then Autoplay'), findsNothing);
+    expect(find.text('Next in Grace · 3'), findsOneWidget);
+  });
+
+  testWidgets('a long list folds to three', (tester) async {
+    final long = [for (var n = 1; n <= 30; n++) sermon(n)];
+    await audio.play(long.first, queue: long);
+    await tester.pumpWidget(host(QueueSheet(now: () => noon)));
+    await tester.pump();
+
+    expect(find.text('Next in this list · 29'), findsOneWidget);
+    expect(find.text('Message 4'), findsOneWidget);
+    expect(find.text('Message 5'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('queue-show-all')));
+    await tester.pump();
+    expect(find.text('Message 5'), findsOneWidget);
+    expect(find.byKey(const Key('queue-show-all')), findsNothing);
   });
 
   testWidgets('earlier today folds to one line and carries on where a '
@@ -105,7 +151,7 @@ void main() {
     expect(queueIds(), ['s1', 's2', 's8', 's3', 's4', 's5']);
   });
 
-  testWidgets('tapping a message in Up next plays it', (tester) async {
+  testWidgets('tapping an upcoming message plays it', (tester) async {
     await pumpSheet(tester);
 
     await tester.tap(find.text('Message 4'));
@@ -123,35 +169,48 @@ void main() {
 
     expect(queueIds(), ['s1', 's2', 's4', 's5']);
     expect(find.text('Message 3'), findsNothing);
-    expect(find.text('UP NEXT · 2'), findsOneWidget);
+    expect(find.text('Next in Grace · 2'), findsOneWidget);
   });
 
-  testWidgets('a long press moves a message to the top of Up next', (
+  testWidgets('a long press moves a message to the top of Your queue', (
     tester,
   ) async {
-    await pumpSheet(tester);
+    await pumpSheet(tester, added: [sermon(7), sermon(8), sermon(9)]);
 
-    await tester.longPress(find.text('Message 5'));
+    await tester.longPress(find.text('Message 9'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('queue-move-bottom')),
       findsNothing,
-      reason: 'already last',
+      reason: 'already last of the member\'s own',
     );
     await tester.tap(find.byKey(const Key('queue-move-top')));
     await tester.pumpAndSettle();
 
-    expect(queueIds(), ['s1', 's2', 's5', 's3', 's4']);
-    expect(
-      tester.getTopLeft(find.text('Message 5')).dy,
-      lessThan(tester.getTopLeft(find.text('Message 3')).dy),
-    );
+    expect(queueIds(), ['s1', 's2', 's9', 's7', 's8', 's3', 's4', 's5']);
   });
 
-  testWidgets('dragging by the handle reorders Up next', (tester) async {
-    await pumpSheet(tester);
+  testWidgets('a long press in the rest of the list plays it next', (
+    tester,
+  ) async {
+    await pumpSheet(tester, added: [sermon(9)]);
+
+    await tester.longPress(find.text('Message 5'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('queue-move-top')), findsNothing);
+    await tester.tap(find.byKey(const Key('queue-play-next')));
+    await tester.pumpAndSettle();
+
+    expect(queueIds(), ['s1', 's2', 's5', 's9', 's3', 's4']);
+    expect(find.text('Your queue · 2'), findsOneWidget);
+  });
+
+  testWidgets('dragging by the handle reorders Your queue; the rest has no '
+      'handles', (tester) async {
+    await pumpSheet(tester, added: [sermon(7), sermon(8), sermon(9)]);
+    expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
     final handle = find.descendant(
-      of: find.byKey(const ValueKey('queue-s3')),
+      of: find.byKey(const ValueKey('queue-s7')),
       matching: find.byType(ReorderableDragStartListener),
     );
 
@@ -165,45 +224,59 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(queueIds(), ['s1', 's2', 's4', 's3', 's5']);
+    expect(queueIds(), ['s1', 's2', 's8', 's7', 's9', 's3', 's4', 's5']);
   });
 
   testWidgets('screen readers can move and remove from the row', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    await pumpSheet(tester);
-
-    final node = tester.getSemantics(find.text('Message 4'));
-    final actions = [
-      for (final id in node.getSemanticsData().customSemanticsActionIds ?? [])
-        CustomSemanticsAction.getAction(id)!.label,
+    await pumpSheet(tester, added: [sermon(7), sermon(8), sermon(9)]);
+    List<String> actionsOf(String title) => [
+      for (final id
+          in tester
+                  .getSemantics(find.text(title))
+                  .getSemanticsData()
+                  .customSemanticsActionIds ??
+              [])
+        CustomSemanticsAction.getAction(id)!.label!,
     ];
+
     expect(
-      actions,
+      actionsOf('Message 8'),
       unorderedEquals(['Move to top', 'Move to bottom', 'Remove from queue']),
+    );
+    expect(
+      actionsOf('Message 4'),
+      unorderedEquals(['Play next', 'Remove from queue']),
     );
     semantics.dispose();
   });
 
-  testWidgets('Clear asks first, then empties Up next', (tester) async {
-    await pumpSheet(tester);
+  testWidgets('Clear asks first, then empties only its own part', (
+    tester,
+  ) async {
+    await pumpSheet(tester, added: [sermon(9)]);
 
     await tester.tap(find.byKey(const Key('queue-clear')));
     await tester.pumpAndSettle();
-    expect(find.text('Clear Up next?'), findsOneWidget);
+    expect(find.text('Clear your queue?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(queueIds(), hasLength(5), reason: 'cancelled');
+    expect(queueIds(), hasLength(6), reason: 'cancelled');
 
     await tester.tap(find.byKey(const Key('queue-clear')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Clear Up next'));
+    await tester.tap(find.text('Clear').last);
     await tester.pumpAndSettle();
+    expect(queueIds(), ['s1', 's2', 's3', 's4', 's5']);
 
+    await tester.tap(find.byKey(const Key('queue-clear-rest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear').last);
+    await tester.pumpAndSettle();
     expect(queueIds(), ['s1', 's2']);
     expect(find.byKey(const Key('queue-empty')), findsOneWidget);
-    expect(find.byKey(const Key('queue-clear')), findsNothing);
   });
 
   testWidgets('the Autoplay switch turns it off', (tester) async {

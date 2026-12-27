@@ -139,8 +139,17 @@ void main() {
       final name = '${dark ? 'dark' : 'light'}, ${(scale * 100).round()}%';
 
       testWidgets('audio player lays out ($name)', (tester) async {
-        final sermon = _s('1', videoId: 'v1', transcriptUrl: 'https://t/1');
-        final library = [sermon, _s('2'), _s('3', title: 'Short one'), _s('4')];
+        final sermon = _s(
+          '1',
+          videoId: 'v1',
+          transcriptUrl: 'https://t/1',
+        ).copyWith(series: 'Grace', relatedIds: ['3', '4']);
+        final library = [
+          _s('2').copyWith(series: 'Grace'),
+          sermon,
+          _s('3', title: 'Short one'),
+          _s('4'),
+        ];
         await audio.play(sermon, queue: library);
         await pump(
           tester,
@@ -162,7 +171,8 @@ void main() {
         expect(find.byType(DownloadButton), findsOneWidget);
 
         await scrollThrough(tester);
-        expect(find.byKey(const Key('player-up-next')), findsOneWidget);
+        expect(find.byKey(const Key('player-next-part')), findsOneWidget);
+        expect(find.byKey(const Key('player-related')), findsOneWidget);
       });
 
       testWidgets('audio player with a playback error lays out ($name)', (

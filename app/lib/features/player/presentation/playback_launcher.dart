@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/core/services/notification_service.dart';
 import 'package:kharis_app/features/player/data/audio_player_service.dart';
+import 'package:kharis_app/features/player/data/related_messages.dart';
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
@@ -24,10 +25,12 @@ export 'package:kharis_app/features/player/presentation/media_mode.dart';
 ///   [AudioPlayerService.play];
 /// - no media at all: no screen; the failure snackbar explains.
 ///
-/// [queue] is the list the member launched from (a playlist, search results,
-/// a Messages section); Previous / Next walk it. Null falls back to the
-/// library order, newest first. Re-tapping the message already playing just
-/// opens the player and resumes, without reloading.
+/// [queue] is a list the member chose to play from (a collection, a theme, a
+/// Bible book), named by [title]: the rest of it plays next. Null, for a
+/// message found in the library or in search, plays the rest of its series
+/// instead, if it has one. What the member queued themselves is kept, and
+/// plays first either way. Re-tapping the message already playing just opens
+/// the player and resumes, without reloading.
 ///
 /// The returned future completes when the audio load settles (immediately for
 /// video), never waiting for playback itself to end.
@@ -36,6 +39,7 @@ Future<void> startPlayback(
   WidgetRef ref,
   Sermon sermon, {
   List<Sermon>? queue,
+  String? title,
   MediaMode? mode,
 }) {
   // Reentry latch: a double-tap fires a second call before the incoming route
@@ -47,10 +51,11 @@ Future<void> startPlayback(
 
   // Root navigator: the player overlays the tab shell, like the /player route.
   final navigator = Navigator.of(context, rootNavigator: true);
-  final items = resolvePlaybackQueue(ref, queue);
+  final items = queue ?? seriesQueue(ref, sermon);
+  final name = queue == null ? sermon.series?.trim() : title;
 
   if (resolveInitialMode(sermon, mode) == MediaMode.video) {
-    _pushPlayer(navigator, sermon, MediaMode.video, items);
+    _pushPlayer(navigator, sermon, MediaMode.video, items, name);
     return Future.value();
   }
 
@@ -58,18 +63,24 @@ Future<void> startPlayback(
     ref.read(audioPlayerServiceProvider),
     sermon,
     queue: items,
+    title: name,
   );
   if (sermon.hasAudio) {
-    _pushPlayer(navigator, sermon, MediaMode.audio, items);
+    _pushPlayer(navigator, sermon, MediaMode.audio, items, name);
   }
   return started;
 }
 
-/// The queue for a launch: the caller's list, else the library order
-/// (`sermonsProvider`, newest first). Empty while the library is loading;
-/// the message then plays on its own.
-List<Sermon> resolvePlaybackQueue(WidgetRef ref, List<Sermon>? queue) =>
-    queue ?? ref.read(sermonsProvider).valueOrNull ?? const <Sermon>[];
+/// [sermon]'s series in preaching order, so its later parts play next and
+/// Previous reaches the earlier ones. Just [sermon] when it has none, or
+/// while the library is loading.
+List<Sermon> seriesQueue(WidgetRef ref, Sermon sermon) {
+  final parts = seriesOf(
+    sermon,
+    ref.read(sermonsProvider).valueOrNull ?? const <Sermon>[],
+  );
+  return parts.any((s) => s.id == sermon.id) ? parts : [sermon];
+}
 
 /// The player route currently on the navigator, if any. See [startPlayback].
 Route<void>? _playerRoute;
@@ -79,10 +90,16 @@ void _pushPlayer(
   Sermon sermon,
   MediaMode mode,
   List<Sermon> queue,
+  String? title,
 ) {
   // Rises over where the member was, and drags down to close.
   final route = KRisingRoute<void>(
-    builder: (_) => MediaPlayerScreen(sermon: sermon, mode: mode, queue: queue),
+    builder: (_) => MediaPlayerScreen(
+      sermon: sermon,
+      mode: mode,
+      queue: queue,
+      queueTitle: title,
+    ),
   );
   _playerRoute = route;
   unawaited(navigator.push(route));
@@ -93,17 +110,22 @@ void _pushPlayer(
 /// when the member toggles from video back to audio or skips in video mode.
 ///
 /// [startAt] wins over the saved resume point (engine handoffs, note
-/// anchors); [queue] is what Previous / Next walk.
+/// anchors); [queue], [title] and [yours] are as in
+/// [AudioPlayerService.play].
 Future<void> startAudioPlayback(
   WidgetRef ref,
   Sermon sermon, {
   Duration? startAt,
   List<Sermon>? queue,
+  String? title,
+  Set<String> yours = const {},
 }) => _start(
   ref.read(audioPlayerServiceProvider),
   sermon,
   startAt: startAt,
   queue: queue,
+  title: title,
+  yours: yours,
 );
 
 /// Holds the service rather than the [WidgetRef] so a retry still works after
@@ -117,9 +139,28 @@ Future<void> _start(
   Sermon sermon, {
   Duration? startAt,
   List<Sermon>? queue,
+  String? title,
+  Set<String> yours = const {},
 }) async {
-  if (await service.play(sermon, startAt: startAt, queue: queue)) return;
+  if (await service.play(
+    sermon,
+    startAt: startAt,
+    queue: queue,
+    title: title,
+    yours: yours,
+  )) {
+    return;
+  }
+  _tellFailure(service, sermon);
+}
 
+/// Tries again in the same queue, and says so if that fails too.
+Future<void> _retry(AudioPlayerService service, Sermon sermon) async {
+  if (await service.retry()) return;
+  _tellFailure(service, sermon);
+}
+
+void _tellFailure(AudioPlayerService service, Sermon sermon) {
   final failure = service.failure;
   // No failure recorded, or it belongs to a newer request: that request owns
   // the message the member is actually waiting on.
@@ -134,7 +175,7 @@ Future<void> _start(
         action: sermon.hasAudio
             ? SnackBarAction(
                 label: 'Retry',
-                onPressed: () => _start(service, sermon, queue: queue),
+                onPressed: () => unawaited(_retry(service, sermon)),
               )
             : null,
       ),

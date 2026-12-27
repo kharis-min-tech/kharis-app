@@ -365,9 +365,7 @@ class _Recommended extends ConsumerWidget {
                     image: _tileArtwork(s),
                     duration: messageLength(s.duration),
                     aspect: KMediaAspect.video,
-                    onTap: () => unawaited(
-                      startPlayback(context, ref, s, queue: sermons),
-                    ),
+                    onTap: () => unawaited(startPlayback(context, ref, s)),
                   ),
                 ),
               ],
