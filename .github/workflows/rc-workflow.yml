@@ -139,7 +139,7 @@ jobs:
   # --------------------------------------------------
   build-ios:
     name: Build iOS RC IPA
-    runs-on: xcode-27
+    runs-on: macos-26
     needs: build-number
 
     env:
@@ -149,17 +149,21 @@ jobs:
       REQUIRED_ASSOCIATED_DOMAIN: applinks:kharis-app-47c49.web.app
 
     steps:
-      # Apple rejects uploads built with an SDK older than iOS 27 (ITMS-90725).
-      - name: Check Xcode is 27 or later
+      # From April 2027 Apple rejects uploads built with an SDK older than
+      # iOS 27 (ITMS-90725). Use Xcode 27 when the runner has it; until then
+      # warn and build with the default Xcode, which uploads until that date.
+      - name: Select Xcode 27 when available
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
-          major="$(xcodebuild -version | awk '/^Xcode/ {split($2, v, "."); print v[1]}')"
-          if (( major < 27 )); then
-            echo "::error::Xcode $major is too old: App Store uploads need the iOS 27 SDK (Xcode 27+)."
-            exit 1
+          ls -d /Applications/Xcode*.app || true
+          newest="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [[ -n "$newest" ]]; then
+            sudo xcode-select -s "$newest/Contents/Developer"
+          else
+            echo "::warning::Xcode 27 is not on this runner. Building with the default Xcode; App Store uploads need Xcode 27 from April 2027 (ITMS-90725)."
           fi
+          xcodebuild -version
 
       # 1. Checkout source
       - name: Checkout source
