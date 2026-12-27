@@ -28,6 +28,8 @@ import 'package:kharis_app/shared/providers/notification_provider.dart';
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
+import 'support/fake_api_auth.dart';
+
 // ── Fakes ─────────────────────────────────────────────────────────────────────
 
 class _FakeAuth implements AuthRepository {
@@ -52,7 +54,8 @@ class _FakeAuth implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   }) => throw UnimplementedError();
 
   @override
@@ -66,10 +69,7 @@ class _FakeAuth implements AuthRepository {
   bool get usesPasswordSignIn => false;
 
   @override
-  Future<void> reauthenticate(String password) => throw UnimplementedError();
-
-  @override
-  Future<void> deleteAccount() => throw UnimplementedError();
+  Future<void> deleteAccount({String? password}) => throw UnimplementedError();
 
   @override
   User? get currentUser => null;
@@ -106,8 +106,18 @@ final _guest = User(
 );
 
 const _branches = [
-  Branch(id: 'london', name: 'London', subtitle: 'England · Main campus'),
-  Branch(id: 'manchester', name: 'Manchester', subtitle: 'England'),
+  Branch(
+    id: 'london',
+    apiId: 'api-london',
+    name: 'London',
+    subtitle: 'England · Main campus',
+  ),
+  Branch(
+    id: 'manchester',
+    apiId: 'api-manchester',
+    name: 'Manchester',
+    subtitle: 'England',
+  ),
 ];
 
 /// URLs handed to url_launcher (method-channel implementation in tests).
@@ -151,6 +161,7 @@ List<Override> _baseOverrides({
   required FakeFirebaseFirestore db,
   User? user,
   AuthRepository? auth,
+  FakeApiAuth? apiAuth,
   List<Branch> branches = _branches,
 }) => [
   sharedPreferencesProvider.overrideWithValue(prefs),
@@ -165,6 +176,7 @@ List<Override> _baseOverrides({
     (ref) async => NotificationPermission.granted,
   ),
   if (auth != null) authRepositoryProvider.overrideWithValue(auth),
+  if (apiAuth != null) apiAuthRepositoryProvider.overrideWithValue(apiAuth),
 ];
 
 /// Text as Give shows it. Give joins the last two words of wrapping text
@@ -624,16 +636,20 @@ void main() {
   });
 
   group('Edit profile', () {
-    Future<(SharedPreferences, FakeFirebaseFirestore)> pumpEdit(
+    Future<(SharedPreferences, FakeApiAuth)> pumpEdit(
       WidgetTester tester,
       User? user,
     ) async {
       final prefs = await _prefs({'onboarding_branch': 'London'});
-      final db = FakeFirebaseFirestore();
-      await db.collection('users').doc(_uid).set({'branch': 'London'});
+      final api = FakeApiAuth(_member);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: _baseOverrides(prefs: prefs, db: db, user: user),
+          overrides: _baseOverrides(
+            prefs: prefs,
+            db: FakeFirebaseFirestore(),
+            user: user,
+            apiAuth: api,
+          ),
           child: MaterialApp(
             theme: KharisTheme.light(),
             home: const EditProfileScreen(),
@@ -641,7 +657,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      return (prefs, db);
+      return (prefs, api);
     }
 
     testWidgets('a guest sees a sign-in prompt, not a form', (tester) async {
@@ -655,14 +671,15 @@ void main() {
       expect(find.text('Sign in to edit your profile'), findsOneWidget);
     });
 
-    testWidgets('campus change goes through setActiveBranch', (tester) async {
-      final (prefs, db) = await pumpEdit(tester, _member);
+    testWidgets('a picked branch is saved as its API id', (tester) async {
+      final (prefs, api) = await pumpEdit(tester, _member);
       expect(find.text('Save changes'), findsOneWidget);
       // Every field has a visible label.
       for (final label in [
         'Display name',
+        'First name (optional)',
+        'Last name (optional)',
         'Home branch',
-        'Avatar image URL (optional)',
         'Phone (optional)',
         'Birthday (optional)',
       ]) {
@@ -674,27 +691,52 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('branch-choice-Manchester')));
       await tester.pumpAndSettle();
 
+      // Picking only changes the form; nothing is saved until Save.
+      expect(find.text('Kharis Manchester'), findsOneWidget);
+      expect(api.updates, isEmpty);
+      expect(prefs.getString('onboarding_branch'), 'London');
+
+      final save = find.byKey(const ValueKey('profile-save'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      // The profile stores the branch's API id, not its name, and this
+      // device follows the saved branch.
+      expect(api.updates.single.branch, 'api-manchester');
       expect(prefs.getString('onboarding_branch'), 'Manchester');
-      final doc = await db.collection('users').doc(_uid).get();
-      expect(doc.data()?['branch'], 'Manchester');
     });
   });
 
   group('Onboarding', () {
-    testWidgets('Forgot password sends a reset email via the repository', (
+    testWidgets('Forgot password opens the reset screen with the email', (
       tester,
     ) async {
       final prefs = await _prefs();
-      final auth = _FakeAuth();
+      final router = GoRouter(
+        initialLocation: '/login',
+        routes: [
+          GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+          GoRoute(
+            path: '/forgot-password',
+            builder: (_, state) => Text(
+              'route:/forgot-password?email='
+              '${state.uri.queryParameters['email']}',
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
-            authRepositoryProvider.overrideWithValue(auth),
+            authRepositoryProvider.overrideWithValue(_FakeAuth()),
           ],
-          child: MaterialApp(
+          child: MaterialApp.router(
             theme: KharisTheme.light(),
-            home: const LoginScreen(),
+            routerConfig: router,
           ),
         ),
       );
@@ -706,42 +748,11 @@ void main() {
       );
       await tester.tap(find.text('Forgot password?'));
       await tester.pumpAndSettle();
-      expect(find.text('Reset your password'), findsOneWidget);
 
-      await tester.tap(find.text('Send reset link'));
-      await tester.pumpAndSettle();
-
-      expect(auth.resetEmails, ['grace@kharis.org']);
-      expect(find.text('Reset your password'), findsNothing);
-      expect(find.textContaining('reset link is on its way'), findsOneWidget);
-    });
-
-    testWidgets('Forgot password rejects a malformed email', (tester) async {
-      final prefs = await _prefs();
-      final auth = _FakeAuth();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            authRepositoryProvider.overrideWithValue(auth),
-          ],
-          child: MaterialApp(
-            theme: KharisTheme.light(),
-            home: const LoginScreen(),
-          ),
-        ),
+      expect(
+        find.text('route:/forgot-password?email=grace@kharis.org'),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Forgot password?'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('reset-email')),
-        'not-an-email',
-      );
-      await tester.tap(find.text('Send reset link'));
-      await tester.pumpAndSettle();
-      expect(auth.resetEmails, isEmpty);
-      expect(find.text('Enter a valid email address'), findsOneWidget);
     });
 
     testWidgets('sign in is the one primary button, 56 high', (tester) async {

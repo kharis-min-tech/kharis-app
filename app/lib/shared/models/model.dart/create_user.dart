@@ -1,14 +1,18 @@
+/// What the sign-up form sends to `POST auth/register`. There is no role:
+/// the API decides it.
 class CreateUserModel {
   final String? email;
   final String password;
   final String displayName;
-  final String role;
+  final String? firstName;
+  final String? lastName;
 
   CreateUserModel({
     required this.email,
     required this.password,
     required this.displayName,
-    required this.role,
+    this.firstName,
+    this.lastName,
   });
 
   factory CreateUserModel.fromJson(Map<String, dynamic> json) =>
@@ -16,13 +20,15 @@ class CreateUserModel {
         email: json["email"],
         password: json["password"],
         displayName: json["displayName"],
-        role: json["role"],
+        firstName: json["firstName"],
+        lastName: json["lastName"],
       );
 
   Map<String, dynamic> toJson() => {
     "email": email,
     "displayName": displayName,
     "password": password,
-    "role": role,
+    "firstName": ?firstName,
+    "lastName": ?lastName,
   };
 }

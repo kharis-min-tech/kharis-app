@@ -23,7 +23,7 @@ final localNoteStoreProvider = Provider<LocalNoteStore>((ref) {
 final notesRepositoryProvider = Provider<NoteRepository>((ref) {
   return NoteRepository(
     ref.watch(localNoteStoreProvider),
-    uid: ref.watch(currentUserProvider).valueOrNull?.id,
+    uid: ref.watch(firestoreUidProvider),
     firestore: ref.watch(firestoreProvider),
   );
 });

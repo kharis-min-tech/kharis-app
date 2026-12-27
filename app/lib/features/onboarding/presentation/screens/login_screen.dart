@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
-import 'package:kharis_app/features/onboarding/data/firebase_auth_repository.dart';
 import 'package:kharis_app/features/onboarding/data/onboarding_provider.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/widgets/dialog.dart';
@@ -68,22 +66,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _forgotPassword() async {
-    final sentTo = await showKBottomSheet<String>(
-      context: context,
-      title: 'Reset your password',
-      builder: (_) =>
-          ForgotPasswordDialog(initialEmail: _emailController.text.trim()),
-    );
-    if (sentTo == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          'If $sentTo has a Kharis account, a reset link is on its way. '
-          'Check your inbox and spam folder.',
-        ),
-      ),
+  /// Opens the code-based reset (an emailed 8-digit code, then a new
+  /// password), carrying over any email already typed.
+  void _forgotPassword() {
+    final email = _emailController.text.trim();
+    context.push(
+      email.isEmpty
+          ? '/forgot-password'
+          : '/forgot-password?email=${Uri.encodeQueryComponent(email)}',
     );
   }
 
@@ -105,7 +95,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       // Success
       else if (previous?.isLoading == true && next.hasValue) {
         DialogUtil.dismissLoadingDialog(context);
-        ref.watch(authApiServiceProvider).addDeviceToken();
         context.go('/home');
       }
     });
@@ -228,116 +217,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Asks for an email and sends a password-reset link through the auth
-/// repository. Shown in a bottom sheet; pops the address the link was sent
-/// to, or null if cancelled.
-class ForgotPasswordDialog extends ConsumerStatefulWidget {
-  const ForgotPasswordDialog({super.key, this.initialEmail = ''});
-
-  final String initialEmail;
-
-  @override
-  ConsumerState<ForgotPasswordDialog> createState() =>
-      _ForgotPasswordDialogState();
-}
-
-class _ForgotPasswordDialogState extends ConsumerState<ForgotPasswordDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final _emailController = TextEditingController(
-    text: widget.initialEmail,
-  );
-  bool _sending = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    if (!_formKey.currentState!.validate()) return;
-    final email = _emailController.text.trim();
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    try {
-      await ref.read(authRepositoryProvider).sendPasswordResetEmail(email);
-      if (mounted) Navigator.of(context).pop(email);
-    } on InvalidCredentialsException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = 'We could not send the email. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      // Keeps the field and button above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Enter the email you sign in with and we will send you a link '
-              'to choose a new password.',
-              style: KharisText.body.copyWith(color: context.k.muted),
-            ),
-            const SizedBox(height: KSpace.x3),
-            KTextField(
-              key: const ValueKey('reset-email'),
-              label: 'Email address',
-              controller: _emailController,
-              autofocus: widget.initialEmail.isEmpty,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              textInputAction: TextInputAction.send,
-              onFieldSubmitted: (_) => _send(),
-              validator: (v) {
-                final value = v?.trim() ?? '';
-                if (value.isEmpty) return 'Email is required';
-                if (!_emailPattern.hasMatch(value)) {
-                  return 'Enter a valid email address';
-                }
-                return null;
-              },
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: KSpace.lg),
-              KInlineError(_error!),
-            ],
-            const SizedBox(height: KSpace.x3),
-            KButton(
-              label: 'Send reset link',
-              expand: true,
-              loading: _sending,
-              onPressed: _send,
-            ),
-            const SizedBox(height: KSpace.md),
-            KButton(
-              label: 'Cancel',
-              variant: KButtonVariant.text,
-              expand: true,
-              onPressed: _sending ? null : () => Navigator.of(context).pop(),
-            ),
-          ],
         ),
       ),
     );

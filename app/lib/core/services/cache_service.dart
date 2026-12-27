@@ -92,6 +92,17 @@ class CacheService implements SermonArchiveStore {
   /// Direct access to the raw Hive box for notes storage.
   Box<dynamic> get notesBox => _notesBox;
 
+  /// Forgets everything personal this device keeps: notes, listening
+  /// positions and history, and saved preferences. The sermon and event
+  /// caches are public content and stay. Used when an account is deleted.
+  Future<void> clearPersonalData() async {
+    await Future.wait([
+      _notesBox.clear(),
+      _playbackPositionsBox.clear(),
+      _preferencesBox.clear(),
+    ]);
+  }
+
   /// Archive key. The name predates the schema version inside the blob
   /// (see [encodeSermonArchive]); it stays so an upgrade reads, then
   /// overwrites, the archive already on the phone. The unversioned

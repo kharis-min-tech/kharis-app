@@ -121,9 +121,14 @@ abstract final class KharisTheme {
         modalElevation: 0,
         showDragHandle: true,
         dragHandleColor: c.line,
-        dragHandleSize: const Size(KSize.sheetHandleWidth, KSize.sheetHandleHeight),
+        dragHandleSize: const Size(
+          KSize.sheetHandleWidth,
+          KSize.sheetHandleHeight,
+        ),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(KRadius.sheet)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(KRadius.sheet),
+          ),
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(

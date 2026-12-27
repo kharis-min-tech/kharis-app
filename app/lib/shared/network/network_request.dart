@@ -1,7 +1,9 @@
 import 'dart:developer';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:kharis_app/core/constants/api_config.dart';
+import 'api_error.dart';
 import 'interceptors.dart';
 
 class HttpService {
@@ -10,10 +12,12 @@ class HttpService {
   final bool hasAuthorization;
   final bool isFormType;
 
+  /// [adapter] replaces the network, for tests.
   HttpService({
     required this.baseUrl,
     this.hasAuthorization = false,
     this.isFormType = false,
+    @visibleForTesting HttpClientAdapter? adapter,
   }) {
     _dio = Dio(
       BaseOptions(
@@ -22,6 +26,7 @@ class HttpService {
         receiveTimeout: Duration(seconds: 25),
       ),
     );
+    if (adapter != null) _dio!.httpClientAdapter = adapter;
     _interceptorsInit();
   }
   static const int timeoutDuration = 1;
@@ -103,6 +108,11 @@ class HttpService {
             : HeaderContentType.jsonType,
       ),
     );
+    // A signed-in request answering 401 means the sign-in is no longer
+    // valid; see ApiError.
+    if (hasAuthorization) {
+      _dio!.interceptors.add(SessionExpiryInterceptor(SessionExpiry.report));
+    }
   }
 }
 
