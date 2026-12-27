@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kharis_app/core/constants/app_links.dart';
 import 'package:kharis_app/core/services/app_router.dart';
 import 'package:kharis_app/core/utils/share_sermon.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/calendar/data/event_repository.dart';
 import 'package:kharis_app/features/calendar/data/rsvp_repository.dart';
 import 'package:kharis_app/features/calendar/presentation/screens/event_detail_screen.dart';
@@ -253,7 +254,11 @@ void main() {
         );
         await tester.pumpWidget(
           ProviderScope(
-            overrides: _playerOverrides(audio, FakeCacheService()),
+            overrides: [
+              ..._playerOverrides(audio, FakeCacheService()),
+              // As in release builds: Share goes straight to the phone's.
+              friendsEnabledProvider.overrideWithValue(false),
+            ],
             child: MaterialApp(
               theme: KharisTheme.light(),
               home: MediaPlayerScreen(sermon: service, mode: MediaMode.video),
