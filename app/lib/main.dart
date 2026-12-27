@@ -21,7 +21,6 @@ import 'core/services/notification_service.dart';
 import 'shared/providers/theme_provider.dart';
 import 'theme/kharis_theme.dart';
 import 'ui/components/k_layout.dart';
-import 'shared/providers/auth_provider.dart';
 import 'shared/providers/audio_provider.dart';
 import 'features/player/data/first_hints.dart';
 import 'features/player/data/kharis_audio_handler.dart';
@@ -178,6 +177,8 @@ class KharisApp extends ConsumerWidget {
     // FCM setup (permission prompt, token, handlers) runs off the first frame:
     // this only kicks off the future, the widget tree never awaits it.
     ref.watch(notificationInitProvider);
+    // A 401 on a signed-in request ends the session: go to sign-in.
+    ref.watch(sessionExpiryRedirectProvider);
     // Keeps preference-gated topic subscriptions in step with saved prefs.
     ref.watch(notificationTopicSyncProvider);
     // Re-arms weekly event reminders and opens the event when a reminder
@@ -185,10 +186,6 @@ class KharisApp extends ConsumerWidget {
     ref.watch(eventReminderStartupProvider);
     // The member's Text size choice, applied on top of the system text size.
     final textSizeFactor = ref.watch(textSizeFactorProvider);
-    // Guarantees a Firebase uid for every session (anonymous when the member
-    // never signs in) so per-user data — playlists, notes — has somewhere to
-    // live even on the login-free onboarding path.
-    ref.watch(anonymousSignInProvider);
     // One sound at a time: message audio yields to any other player.
     ref.watch(audioSoundFocusProvider);
     // Continue listening / History pick up artwork added after a play.

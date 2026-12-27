@@ -93,6 +93,19 @@ class _BranchSelectionScreenState extends ConsumerState<BranchSelectionScreen> {
                           controller: _searchCtrl,
                           onChanged: (v) => setState(() => _query = v),
                         ),
+                        // Optional on first run: a branch can be chosen
+                        // later from More -> Switch branch.
+                        if (!canPop) ...[
+                          const SizedBox(height: KSpace.md),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: KTextLink(
+                              key: const ValueKey('branch-skip'),
+                              label: 'Skip for now',
+                              onTap: () => _skip(context, ref),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -155,6 +168,17 @@ class _BranchSelectionScreenState extends ConsumerState<BranchSelectionScreen> {
         ),
       ),
     );
+  }
+
+  /// Finishes onboarding without a branch.
+  Future<void> _skip(BuildContext context, WidgetRef ref) async {
+    final onboardingRepo = ref.read(onboardingRepositoryProvider);
+    if (!onboardingRepo.isCompleted) {
+      await onboardingRepo.completeOnboarding(
+        role: onboardingRepo.selectedRole ?? 'member',
+      );
+    }
+    if (context.mounted) context.go('/home');
   }
 
   /// Persists the chosen campus through the one shared path, so prefs, the

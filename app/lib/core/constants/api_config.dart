@@ -91,13 +91,12 @@ class AppConstants {
   static const String userObject = "userObject";
   static const String userToken = "userToken";
   static const String verificationToken = "verificationToken";
-  static const String cloudinaryUploadPresetName = "faramove-mobile";
   static const String cloudinaryUrl = "dll2cpmyv";
-
-  static const String documentsFolder = "FARAMOVE/DOCUMENTS";
 
   static const String identifier = "userIdentifier";
 
+  /// Legacy: older builds kept the password here in plain text. Only read
+  /// to delete it.
   static const String userPassword = "userPassword";
 }
 
@@ -107,6 +106,26 @@ class AppURL {
   static const String registerUser = "auth/register";
   static const String loginUser = "auth/login";
   static const String logoutUser = "auth/logout";
+  static const String forgotPassword = "auth/forgot-password";
+  static const String resetPassword = "auth/reset-password";
+  static const String verifyEmail = "auth/verify-email";
+  static const String resendVerification = "auth/resend-verification";
+
+  /// Profile photo upload: `POST` multipart form data with the image as
+  /// `file` (JPEG, PNG, GIF or WebP, up to 5 MB); answers
+  /// `{status, message, data: {url}}`. Save the URL with `PATCH users/me`
+  /// as `imageUrl`.
+  static const String profileImage = "users/me/profile-image";
   static const String user = "users/me";
   static const String deviceToken = "users/devices";
+
+  /// `DELETE users/devices/{id}`, with an id from `GET users/devices`.
+  static String device(String id) => "users/devices/${Uri.encodeComponent(id)}";
+
+  /// The signed-in member's inbox (`GET`).
+  static const String notifications = "notification";
+
+  /// `PATCH notification/{id}/read`.
+  static String notificationRead(String id) =>
+      "notification/${Uri.encodeComponent(id)}/read";
 }

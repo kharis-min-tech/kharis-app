@@ -20,19 +20,19 @@ class HeaderInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     if (hasToken) {
-      var token = "Bearer ${await UserTokenManager.getAccessToken()}";
-
-      options.headers["Authorization"] = token;
+      final token = await UserTokenManager.getAccessToken();
+      if (token != null && token.isNotEmpty) {
+        options.headers["Authorization"] = "Bearer $token";
+      }
     }
-    options.headers["Content-Type"] = contentType == HeaderContentType.jsonType
-        ? "application/json"
-        : "multipart/form-data";
+    // Form data sets its own Content-Type, with the boundary the server
+    // needs to read it; overwriting it would break the upload.
+    if (options.data is! FormData) {
+      options.headers["Content-Type"] =
+          contentType == HeaderContentType.jsonType
+          ? "application/json"
+          : "multipart/form-data";
+    }
     return super.onRequest(options, handler);
-  }
-
-  @override
-  onError(DioException err, ErrorInterceptorHandler handler) {
-    if (err.response?.statusCode == 403 || err.response?.statusCode == 401) {}
-    super.onError(err, handler);
   }
 }

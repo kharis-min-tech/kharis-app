@@ -9,6 +9,7 @@ class KNavItem {
   const KNavItem({required this.label, required this.icon});
 
   final String label;
+
   /// One of the [KIcons] paths.
   final String icon;
 }
@@ -35,19 +36,26 @@ class KFloatingNav extends StatelessWidget {
     const radius = BorderRadius.all(Radius.circular(KRadius.nav));
     // 18pt from the bottom, or the device safe area if that is larger.
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final bottom = safeBottom > KSize.navInsetBottom ? safeBottom : KSize.navInsetBottom;
+    final bottom = safeBottom > KSize.navInsetBottom
+        ? safeBottom
+        : KSize.navInsetBottom;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(KSize.navInsetX, 0, KSize.navInsetX, bottom),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
-          boxShadow: context.isDarkTheme ? KShadow.floatingDark : KShadow.floatingLight,
+          boxShadow: context.isDarkTheme
+              ? KShadow.floatingDark
+              : KShadow.floatingLight,
         ),
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: KSize.navBlur / 2, sigmaY: KSize.navBlur / 2),
+            filter: ImageFilter.blur(
+              sigmaX: KSize.navBlur / 2,
+              sigmaY: KSize.navBlur / 2,
+            ),
             child: Container(
               height: KSize.navHeight,
               padding: const EdgeInsets.symmetric(horizontal: KSpace.sm),
@@ -79,7 +87,11 @@ class KFloatingNav extends StatelessWidget {
 }
 
 class _NavTab extends StatelessWidget {
-  const _NavTab({required this.item, required this.active, required this.onTap});
+  const _NavTab({
+    required this.item,
+    required this.active,
+    required this.onTap,
+  });
 
   final KNavItem item;
   final bool active;

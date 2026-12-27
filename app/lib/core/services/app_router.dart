@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -38,8 +38,12 @@ import '../../features/home/presentation/screens/notifications_screen.dart';
 import '../../features/settings/presentation/screens/edit_profile_screen.dart';
 import '../../features/settings/presentation/screens/notifications_settings_screen.dart';
 import '../../features/shared_links/presentation/shared_link_screens.dart';
+import '../../features/onboarding/presentation/screens/forgot_password_screen.dart';
+import '../../features/onboarding/presentation/screens/verify_email_screen.dart';
+import '../../shared/network/api_error.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../ui/components/k_rising_route.dart';
+import 'notification_service.dart' show kharisMessengerKey;
 import '../../ui/gallery/component_gallery_screen.dart';
 
 /// Central router as a Riverpod provider so [RouterNotifier] can drive
@@ -96,6 +100,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // ── Auth ──────────────────────────────────────────────────────────────
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => ForgotPasswordScreen(
+          initialEmail: state.uri.queryParameters['email'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/verify-email',
+        builder: (context, state) => VerifyEmailScreen(
+          codeJustSent: state.uri.queryParameters['sent'] == '1',
+        ),
+      ),
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
@@ -246,7 +262,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       _navPage('/notes', (state) => const NotesScreen()),
 
       // ── Notifications feed (pushed; push deep-link target) ────────────────
-      _navPage('/notifications', (state) => const NotificationsScreen()),
+      // `?id=` (a push's notificationId) opens that inbox message.
+      _navPage(
+        '/notifications',
+        (state) =>
+            NotificationsScreen(inboxId: state.uri.queryParameters['id']),
+      ),
 
       // ── Announcements feed (Home "See all"; announcement push target) ─────
       // `?id=` opens that announcement's detail as soon as it is loaded.
@@ -313,3 +334,18 @@ GoRoute _navPage(
       WithTabNav(showMiniPlayer: showMiniPlayer, child: page(state)),
   routes: routes,
 );
+
+/// Sends the member to sign-in, and says why, when a signed-in request finds
+/// the session has ended (401: expired, password changed or account
+/// deleted). The repository has already cleared the token. Watched by
+/// `KharisApp`.
+final sessionExpiryRedirectProvider = Provider<void>((ref) {
+  final router = ref.read(appRouterProvider);
+  final sub = ref.watch(apiAuthRepositoryProvider).sessionExpired.listen((_) {
+    router.go('/login');
+    kharisMessengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text(ApiError.sessionExpired)));
+  });
+  ref.onDispose(sub.cancel);
+});

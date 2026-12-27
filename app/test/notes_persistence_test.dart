@@ -41,7 +41,15 @@ void main() {
     box = await Hive.openBox<dynamic>('notes');
   });
 
+  // Disposed before Hive closes: a disposing notes stream still reads the
+  // box once on its way out.
+  final containers = <ProviderContainer>[];
+
   tearDown(() async {
+    for (final c in containers) {
+      c.dispose();
+    }
+    containers.clear();
     await Hive.deleteFromDisk();
     await Hive.close();
     hiveDir.deleteSync(recursive: true);
@@ -53,12 +61,13 @@ void main() {
         firestoreProvider.overrideWithValue(db),
         localNoteStoreProvider.overrideWithValue(LocalNoteStore(box)),
         currentUserProvider.overrideWith((ref) => Stream.value(user)),
+        firestoreUidProvider.overrideWithValue(user?.id),
         // Hermetic: sermonNotesProvider consults the catalogue for legacy
         // note aliases — keep it empty so no network/asset load runs here.
         sermonsProvider.overrideWith((ref) async => const <Sermon>[]),
       ],
     );
-    addTearDown(container.dispose);
+    containers.add(container);
     return container;
   }
 
