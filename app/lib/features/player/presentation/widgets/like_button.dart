@@ -41,8 +41,7 @@ class LikeButton extends ConsumerWidget {
     void toggle() {
       final repo = ref.read(playlistRepositoryProvider);
       if (!repo.hasUser) {
-        ref.read(anonymousSignInProvider).ensure();
-        notify('Still signing you in. Try again in a moment.');
+        notify(kFavouritesUnavailableMessage);
         return;
       }
       // Until the first snapshot lands we cannot tell "no Favorites yet"

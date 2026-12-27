@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,21 +36,20 @@ class _FakeAuth implements AuthRepository {
   /// How many [deleteAccount] calls fail with requires-recent-login.
   int recentLoginFailures;
 
-  /// Thrown by [reauthenticate] when set (a wrong password).
-  Object? reauthError;
+  /// Thrown by [deleteAccount] when set (a wrong password, offline).
+  Object? deleteError;
 
   @override
-  Future<void> reauthenticate(String password) async {
-    _log.add('reauth:$password');
-    if (reauthError != null) throw reauthError!;
-  }
-
-  @override
-  Future<void> deleteAccount() async {
+  Future<void> deleteAccount({String? password}) async {
+    _log.add('delete:$password');
     if (recentLoginFailures > 0) {
       recentLoginFailures--;
       _log.add('auth-delete:recent-login');
       throw const RecentLoginRequiredException();
+    }
+    if (deleteError != null) {
+      _log.add('auth-delete:failed');
+      throw deleteError!;
     }
     _log.add('auth-delete');
   }
@@ -71,7 +69,8 @@ class _FakeAuth implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   }) => throw UnimplementedError();
 
   @override
@@ -85,19 +84,6 @@ class _FakeAuth implements AuthRepository {
 
   @override
   Stream<User?> get authStateChanges => const Stream.empty();
-}
-
-class _FakeData implements AccountDataRepository {
-  Object? error;
-
-  @override
-  Future<void> deleteUserData(String uid) async {
-    if (error != null) {
-      _log.add('data:$uid:failed');
-      throw error!;
-    }
-    _log.add('data:$uid');
-  }
 }
 
 class _FakeLocal implements LocalAccountData {
@@ -132,20 +118,16 @@ Future<void> _pumpMore(
   WidgetTester tester, {
   required User? user,
   _FakeAuth? auth,
-  _FakeData? data,
 }) async {
   SharedPreferences.setMockInitialValues({'onboarding_branch': 'London'});
   final prefs = await SharedPreferences.getInstance();
   final router = GoRouter(
     initialLocation: '/more',
     routes: [
-      GoRoute(
-        path: '/more',
-        builder: (_, _) => const EditProfileScreen(),
-      ),
+      GoRoute(path: '/more', builder: (_, _) => const EditProfileScreen()),
       GoRoute(
         path: '/',
-        builder: (_, _) => const Scaffold(body: Text('route:/')),
+        builder: (_, _) => const Scaffold(body: Text('route:/welcome')),
       ),
     ],
   );
@@ -159,7 +141,6 @@ Future<void> _pumpMore(
         branchesProvider.overrideWith((ref) => Stream.value(const [])),
         notificationServiceProvider.overrideWithValue(_QuietNotifications()),
         authRepositoryProvider.overrideWithValue(auth ?? _FakeAuth()),
-        accountDataRepositoryProvider.overrideWithValue(data ?? _FakeData()),
         localAccountDataProvider.overrideWithValue(_FakeLocal()),
         ...moreScreenOverrides(),
       ],
@@ -211,7 +192,7 @@ void main() {
       );
     });
 
-    testWidgets('an anonymous guest does not see it', (tester) async {
+    testWidgets('a guest does not see it', (tester) async {
       await _pumpMore(tester, user: _guest);
       expect(find.text('Delete account'), findsNothing);
     });
@@ -230,10 +211,9 @@ void main() {
       await _openDialog(tester);
 
       for (final line in [
-        'Your profile and sign-in',
-        'Your notes',
-        'Your collections and favourites',
-        'Your event RSVPs',
+        'Your profile, photo and sign-in',
+        'Your notifications and registered devices',
+        'Notes and history saved on this device',
       ]) {
         expect(find.textContaining(line), findsOneWidget);
       }
@@ -244,7 +224,7 @@ void main() {
 
       expect(find.text('Delete account?'), findsNothing);
       expect(_log, isEmpty);
-      expect(find.text('route:/'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
     });
 
     testWidgets('confirm needs the password, then deletes in order', (
@@ -264,8 +244,8 @@ void main() {
       await tester.tap(_confirm);
       await tester.pumpAndSettle();
 
-      expect(_log, ['reauth:secret', 'data:$_uid', 'auth-delete', 'local']);
-      expect(find.text('route:/'), findsOneWidget);
+      expect(_log, ['delete:secret', 'auth-delete', 'local']);
+      expect(find.text('route:/welcome'), findsOneWidget);
       expect(find.text(kAccountDeletedMessage), findsOneWidget);
     });
 
@@ -287,7 +267,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Confirm your password'), findsOneWidget);
-      expect(find.text('route:/'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
 
       await tester.enterText(
         find.byKey(const ValueKey('confirm-password')),
@@ -298,27 +278,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_log, [
-        'reauth:old',
-        'data:$_uid',
+        'delete:old',
         'auth-delete:recent-login',
-        'reauth:fresh',
-        'data:$_uid',
+        'delete:fresh',
         'auth-delete',
         'local',
       ]);
-      expect(find.text('route:/'), findsOneWidget);
+      expect(find.text('route:/welcome'), findsOneWidget);
       expect(find.text(kAccountDeletedMessage), findsOneWidget);
     });
 
     testWidgets('a failed deletion shows a message and stays put', (
       tester,
     ) async {
-      final data = _FakeData()
-        ..error = FirebaseException(
-          plugin: 'cloud_firestore',
-          code: 'unavailable',
-        );
-      await _pumpMore(tester, user: _member, data: data);
+      final auth = _FakeAuth()
+        ..deleteError = const AuthRequestException('No internet connection');
+      await _pumpMore(tester, user: _member, auth: auth);
       await _openDialog(tester);
       await tester.enterText(
         find.byKey(const ValueKey('delete-account-password')),
@@ -328,18 +303,18 @@ void main() {
       await tester.tap(_confirm);
       await tester.pumpAndSettle();
 
-      expect(_log, ['reauth:secret', 'data:$_uid:failed']);
+      expect(_log, ['delete:secret', 'auth-delete:failed']);
       expect(
         find.textContaining('We could not delete your account'),
         findsOneWidget,
       );
-      expect(find.text('route:/'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
     testWidgets('a wrong password says so and deletes nothing', (tester) async {
       final auth = _FakeAuth()
-        ..reauthError = const InvalidCredentialsException(
+        ..deleteError = const InvalidCredentialsException(
           'That password is not correct',
         );
       await _pumpMore(tester, user: _member, auth: auth);
@@ -352,9 +327,9 @@ void main() {
       await tester.tap(_confirm);
       await tester.pumpAndSettle();
 
-      expect(_log, ['reauth:wrong']);
+      expect(_log, ['delete:wrong', 'auth-delete:failed']);
       expect(find.text('That password is not correct'), findsOneWidget);
-      expect(find.text('route:/'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
     });
   });
 }

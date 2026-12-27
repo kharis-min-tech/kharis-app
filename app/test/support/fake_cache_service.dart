@@ -13,6 +13,13 @@ class FakeCacheService implements CacheService {
       throw UnsupportedError('FakeCacheService has no notes box');
 
   @override
+  Future<void> clearPersonalData() async {
+    positions.clear();
+    preferences.clear();
+    recentlyPlayed.clear();
+  }
+
+  @override
   void cachePlaybackPosition(String sermonId, int positionMs) =>
       positions[sermonId] = positionMs;
 

@@ -11,10 +11,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kharis_app/core/services/notification_service.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
 import 'package:kharis_app/features/onboarding/presentation/screens/branch_selection_screen.dart';
+import 'package:kharis_app/features/onboarding/presentation/screens/forgot_password_screen.dart';
 import 'package:kharis_app/features/onboarding/presentation/screens/login_screen.dart';
 import 'package:kharis_app/features/onboarding/presentation/screens/register_screen.dart';
 import 'package:kharis_app/features/onboarding/presentation/screens/role_selection_screen.dart';
 import 'package:kharis_app/features/onboarding/presentation/screens/splash_screen.dart';
+import 'package:kharis_app/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:kharis_app/features/onboarding/presentation/widgets/branch_tile.dart';
 import 'package:kharis_app/shared/providers/admin_provider.dart';
 import 'package:kharis_app/shared/providers/location_provider.dart';
@@ -202,19 +204,34 @@ void main() {
     expect(find.text('Password is required'), findsOneWidget);
   });
 
-  _forEachMode('reset password sheet', (tester, dark, scale) async {
+  _forEachMode('forgot password', (tester, dark, scale) async {
     await _pumpScreen(
       tester,
-      const LoginScreen(),
+      const ForgotPasswordScreen(),
       dark: dark,
       textScale: scale,
     );
-    await tester.tap(find.text('Forgot password?'));
-    await tester.pumpAndSettle();
     expect(find.text('Reset your password'), findsOneWidget);
-    await tester.tap(find.text('Send reset link'));
-    await tester.pumpAndSettle();
-    expect(find.text('Email is required'), findsWidgets);
+    final send = find.byKey(const ValueKey('forgot-send'));
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Email is required'), findsOneWidget);
+  });
+
+  _forEachMode('verify email', (tester, dark, scale) async {
+    await _pumpScreen(
+      tester,
+      const VerifyEmailScreen(codeJustSent: true),
+      dark: dark,
+      textScale: scale,
+    );
+    expect(find.text('Verify your email'), findsOneWidget);
+    expect(find.text('Skip for now'), findsOneWidget);
+    expect(find.text('Resend code in 1:00'), findsOneWidget);
+    // Let the resend cooldown finish so no timer outlives the test.
+    await tester.pump(const Duration(seconds: 61));
   });
 
   _forEachMode('register with errors', (tester, dark, scale) async {
