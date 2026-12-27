@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kharis_app/features/messages/presentation/screens/messages_screen.dart';
 import 'package:kharis_app/core/services/app_router.dart';
 import 'package:kharis_app/features/giving/presentation/screens/giving_screen.dart';
 import 'package:kharis_app/features/home/presentation/screens/dashboard_shell.dart';
@@ -52,7 +53,6 @@ int _highlighted(WidgetTester tester) =>
 /// Every pushed page the member can reach, as a location to open.
 const _pushedPages = [
   '/history',
-  '/downloads',
   '/calendar',
   '/playlists',
   '/playlists/p1',
@@ -159,10 +159,13 @@ void main() {
       final match = config.findMatch(Uri.parse(location));
       expect(match.isError, isFalse, reason: location);
       final leaf = match.last;
-      return leaf.route.builder!(
-        tester.element(find.byType(SizedBox)),
-        leaf.buildState(config, match),
-      );
+      final context = tester.element(find.byType(SizedBox));
+      final state = leaf.buildState(config, match);
+      final builder = leaf.route.builder;
+      if (builder != null) return builder(context, state);
+      // A route with its own transition (the player rises).
+      final built = leaf.route.pageBuilder!(context, state);
+      return (built as KRisingPage<void>).child;
     }
 
     testWidgets('every pushed page is built with the tab nav', (tester) async {
@@ -210,7 +213,21 @@ void main() {
 
     testWidgets('the full player has no nav', (tester) async {
       await tester.pumpWidget(const SizedBox());
+      // page() also requires /player to rise (a KRisingPage).
       expect(page(tester, '/player'), isNot(isA<WithTabNav>()));
+    });
+
+    testWidgets("Downloads is Messages' Downloads tab, not a page of its "
+        'own', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      final match = config.findMatch(Uri.parse('/downloads'));
+      final route = match.last.route;
+      final to = route.redirect!(
+        tester.element(find.byType(SizedBox)),
+        match.last.buildState(config, match),
+      );
+      expect(to, '/messages');
+      expect(container.read(messagesTabRequestProvider), MessagesTab.downloads);
     });
   });
 

@@ -12,7 +12,6 @@ import 'package:kharis_app/ui/components/components.dart';
 import '../widgets/daily_message_card.dart';
 import '../widgets/home_branch_news.dart';
 import '../widgets/home_continue_listening.dart';
-import '../widgets/home_give_card.dart';
 import '../widgets/home_hero.dart';
 import '../widgets/home_moments.dart';
 import '../widgets/home_plans.dart';
@@ -28,13 +27,11 @@ const EdgeInsets _gutter = EdgeInsets.symmetric(horizontal: KSpace.gutter);
 /// Home tab, top to bottom: the "New from Sunday" hero on ink (greeting,
 /// branch switcher, bell, avatar, the newest message), the stats strip over
 /// its bottom edge (today's reading and the two streaks), the live stream
-/// and the Daily Message when there is one, the branch's news and this
-/// week's events, Continue listening, Moments, Bible plans & challenges
-/// and the Give card.
+/// when there is one, Continue listening, the Daily Message, the branch's
+/// news and this week's events, Moments, and Bible plans & challenges. Giving is the Give tab's, so Home has no Give card.
 ///
 /// The order is fixed. A block the branch's Studio layout switches off
-/// stays off (the Give card always shows: Home is the way into giving);
-/// blocks with nothing to show render nothing, spacing included.
+/// stays off; blocks with nothing to show render nothing, spacing included.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -164,6 +161,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         0,
                                       ),
                                     ),
+                                  if (shows(HomeSectionId.continueListening))
+                                    const HomeContinueListening(
+                                      padding: EdgeInsets.fromLTRB(
+                                        KSpace.gutter,
+                                        KSpace.sectionTop,
+                                        KSpace.gutter,
+                                        0,
+                                      ),
+                                    ),
                                   if (shows(HomeSectionId.reading))
                                     const DailyMessageCard(
                                       padding: EdgeInsets.fromLTRB(
@@ -191,15 +197,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                     ],
                                   ],
-                                  if (shows(HomeSectionId.continueListening))
-                                    const HomeContinueListening(
-                                      padding: EdgeInsets.fromLTRB(
-                                        KSpace.gutter,
-                                        KSpace.sectionTop,
-                                        KSpace.gutter,
-                                        0,
-                                      ),
-                                    ),
                                   const HomeMoments(
                                     padding: EdgeInsets.only(
                                       top: KSpace.sectionTop,
@@ -212,15 +209,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       KSpace.gutter,
                                       0,
                                     ),
-                                  ),
-                                  const Padding(
-                                    padding: EdgeInsets.fromLTRB(
-                                      KSpace.gutter,
-                                      KSpace.sectionTop,
-                                      KSpace.gutter,
-                                      0,
-                                    ),
-                                    child: HomeGiveCard(),
                                   ),
                                   // Clears the mini player and the floating
                                   // nav, less the ride up over the hero.

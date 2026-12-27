@@ -19,32 +19,22 @@ Future<void> showAddToPlaylistSheet(
   BuildContext context, {
   required String sermonId,
   required String sermonTitle,
-  VoidCallback? onOpenNotes,
-}) {
-  return showKBottomSheet<void>(
-    context: context,
-    title: 'Add to collection',
-    builder: (_) => AddToPlaylistSheet(
-      sermonId: sermonId,
-      sermonTitle: sermonTitle,
-      onOpenNotes: onOpenNotes,
-    ),
-  );
-}
+}) => showKBottomSheet<void>(
+  context: context,
+  title: 'Add to collection',
+  builder: (_) =>
+      AddToPlaylistSheet(sermonId: sermonId, sermonTitle: sermonTitle),
+);
 
 class AddToPlaylistSheet extends ConsumerWidget {
   const AddToPlaylistSheet({
     super.key,
     required this.sermonId,
     required this.sermonTitle,
-    this.onOpenNotes,
   });
 
   final String sermonId;
   final String sermonTitle;
-
-  /// Opens this message's notes without playing it; null hides the row.
-  final VoidCallback? onOpenNotes;
 
   Future<void> _createAndAdd(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(playlistRepositoryProvider);
@@ -63,17 +53,6 @@ class AddToPlaylistSheet extends ConsumerWidget {
     final loading = playlistsAsync.isLoading && playlists.isEmpty;
 
     final rows = <Widget>[
-      if (onOpenNotes != null)
-        KListRow(
-          key: const Key('sheet-open-notes'),
-          title: 'My notes',
-          leading: const KIconTile(KIcons.note),
-          showChevron: true,
-          onTap: () {
-            Navigator.of(context).pop();
-            onOpenNotes!();
-          },
-        ),
       if (repo.hasUser) ...[
         KListRow(
           title: 'New collection',

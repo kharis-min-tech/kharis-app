@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
@@ -103,8 +107,54 @@ void main() {
     ]);
   });
 
-  test('controls: back 15, play/pause, forward 30 (the compact three), '
+  test('Android: -15, play/pause and +30 keep their places whatever the '
+      "message's place in its list", () async {
+    List<String> labels() => [for (final c in state().controls) c.label];
+    const fixed = [
+      'Back 15 seconds',
+      'Pause',
+      'Forward 30 seconds',
+      'Previous message',
+    ];
+
+    // The first, a middle and the last message, and one on its own.
+    for (final (sermon, queue, next) in [
+      (library.first, library, true),
+      (library[1], library, true),
+      (library.last, library, false),
+      (library.first, null, false),
+    ]) {
+      await service.play(sermon, queue: queue);
+      await settle();
+      expect(labels(), [...fixed, if (next) 'Next message']);
+      expect(state().androidCompactActionIndices, [0, 1, 2]);
+      // The system's own Previous / Next would take the places beside Play.
+      expect(controls(), isNot(contains(MediaAction.skipToPrevious)));
+      expect(controls(), isNot(contains(MediaAction.skipToNext)));
+    }
+  });
+
+  test('Android: the Previous and Next buttons walk the queue', () async {
+    await service.play(library[1], queue: library);
+    await settle();
+
+    await handler.customAction(
+      KharisAudioHandler.nextMessage.customAction!.name,
+    );
+    await settle();
+    expect(service.currentSermon?.id, library[2].id);
+
+    await handler.customAction(
+      KharisAudioHandler.previousMessage.customAction!.name,
+    );
+    await settle();
+    expect(service.currentSermon?.id, library[1].id);
+  });
+
+  test('iOS controls: back 15, play/pause, forward 30 (the compact three), '
       'Previous / Next only with neighbours, and scrubbing', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await service.play(library[1], queue: library);
     await settle();
 
@@ -195,7 +245,79 @@ void main() {
       expect(handler.mediaItem.value?.id, 's2');
     });
 
-    test('stop clears the notification', () async {
+    test('swiping the app away stops the message and clears the '
+        'notification', () async {
+      await handler.onTaskRemoved();
+      expect(service.currentSermon, isNull);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+    });
+
+    test('a stop from the phone while playing only pauses: the message, its '
+        'place and its queue are still there to carry on', () async {
+      await service.seek(const Duration(minutes: 14));
+      await handler.stop();
+      await settle();
+      expect(native().playing, isFalse);
+      expect(service.currentSermon?.id, 's2');
+      expect(handler.mediaItem.value?.id, 's2');
+      expect(state().processingState, AudioProcessingState.ready);
+
+      await handler.play();
+      await settle();
+      expect(native().playing, isTrue);
+      expectNear(native().position, const Duration(minutes: 14));
+    });
+
+    test("another app's card swiped away (Samsung: stop, then the "
+        'notification removed) leaves the message playing', () async {
+      await service.seek(const Duration(minutes: 14));
+      await handler.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await handler.onNotificationDeleted();
+      await settle();
+      expect(native().playing, isTrue);
+      expect(state().playing, isTrue);
+      expect(service.currentSermon?.id, 's2');
+      expectNear(native().position, const Duration(minutes: 14));
+
+      // That stop is used up: paused by hand and swiped away, it closes.
+      await handler.pause();
+      await settle();
+      await handler.onNotificationDeleted();
+      await settle();
+      expect(service.currentSermon, isNull);
+    });
+
+    test('the notification swiped away while playing comes back, and the '
+        'message plays on', () async {
+      final posted = <String?>[];
+      final sub = handler.mediaItem.skip(1).listen((m) => posted.add(m?.id));
+      addTearDown(sub.cancel);
+      await handler.onNotificationDeleted();
+      await settle();
+      expect(native().playing, isTrue);
+      expect(posted, ['s2']);
+    });
+
+    test(
+      'the notification swiped away once paused closes the message',
+      () async {
+        await handler.pause();
+        await settle();
+        await handler.onNotificationDeleted();
+        await settle();
+        expect(service.currentSermon, isNull);
+        expect(state().processingState, AudioProcessingState.idle);
+      },
+    );
+
+    test('stop once paused clears the notification', () async {
+      await handler.pause();
+      await settle();
       await handler.stop();
       await settle();
 
@@ -208,6 +330,9 @@ void main() {
   });
 
   test('a failed retry shows the message paused, with Play', () async {
+    final defaultBackoff = AudioPlayerService.recoveryBackoff;
+    AudioPlayerService.recoveryBackoff = const [Duration.zero];
+    addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
     await service.play(library[1], queue: library);
     await settle();
     await native().seek(SeekRequest(position: const Duration(minutes: 3)));
@@ -229,6 +354,121 @@ void main() {
       reason: 'idle would take the notification down',
     );
     expect(controls(), contains(MediaAction.play));
+  });
+
+  test('a dropped stream that reloads silently never reads as paused to the '
+      'OS (Android would demote the foreground service, then refuse to '
+      'promote it again from the lock screen)', () async {
+    await service.play(library[1], queue: library);
+    await settle();
+    await native().seek(SeekRequest(position: const Duration(minutes: 3)));
+    await settle();
+    expect(state().playing, isTrue);
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    // Android's fatal error: ExoPlayer idles; the service reloads silently.
+    native().failStream(idle: true);
+    await settle();
+    await settle();
+    await sub.cancel();
+
+    expect(service.failure, isNull, reason: 'the reload succeeded');
+    expect(native().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.ready);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service and drops its wake '
+          'lock on every playing -> paused edge; promoting it again from the '
+          'background throws ForegroundServiceStartNotAllowedException on '
+          'Android 12+',
+    );
+  });
+
+  test('a call or a message chime holds the message: the OS sees it '
+      'buffering, never paused, and playing again afterwards', () async {
+    final interruptions = StreamController<AudioInterruptionEvent>.broadcast();
+    addTearDown(interruptions.close);
+    handler.detach(service);
+    await service.dispose();
+    service = AudioPlayerService(
+      FakeCacheService(),
+      interruptions: interruptions.stream,
+      becomingNoisy: const Stream<void>.empty(),
+    );
+    handler.attach(service);
+    await settle();
+    await service.play(library[1], queue: library);
+    await settle();
+    expect(state().playing, isTrue);
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    interruptions.add(
+      AudioInterruptionEvent(true, AudioInterruptionType.pause),
+    );
+    await settle();
+
+    expect(native().playing, isFalse, reason: 'the sound really stops');
+    expect(state().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.buffering);
+
+    interruptions.add(
+      AudioInterruptionEvent(false, AudioInterruptionType.pause),
+    );
+    await settle();
+    await sub.cancel();
+
+    expect(native().playing, isTrue);
+    expect(state().playing, isTrue);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service on every playing -> '
+          'paused edge and Android 12+ refuses to start it again from the '
+          'background; the app then played on unprotected until Android '
+          'froze it (tester report)',
+    );
+  });
+
+  test('between reload attempts the OS still sees the message playing '
+      '(buffering), not paused', () async {
+    final defaultBackoff = AudioPlayerService.recoveryBackoff;
+    AudioPlayerService.recoveryBackoff = const [
+      Duration.zero,
+      Duration(milliseconds: 40),
+    ];
+    addTearDown(() => AudioPlayerService.recoveryBackoff = defaultBackoff);
+    await service.play(library[1], queue: library);
+    await settle();
+
+    final seen = <bool>[];
+    final sub = handler.playbackState.listen((s) => seen.add(s.playing));
+    platform.failNextLoad = true;
+    native().failStream(idle: true);
+    await settle();
+    await settle();
+
+    expect(service.recovering, isTrue, reason: 'first reload failed');
+    expect(state().playing, isTrue);
+    expect(state().processingState, AudioProcessingState.buffering);
+
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await sub.cancel();
+    expect(service.recovering, isFalse);
+    expect(state().playing, isTrue);
+    expect(
+      seen,
+      everyElement(isTrue),
+      reason:
+          'audio_service stops the foreground service and drops its wake '
+          'lock on every playing -> paused edge; promoting it again from the '
+          'background throws ForegroundServiceStartNotAllowedException on '
+          'Android 12+',
+    );
   });
 
   test(

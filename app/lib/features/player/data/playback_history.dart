@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:kharis_app/core/services/cache_service.dart';
@@ -74,9 +76,13 @@ class PlaybackHistory {
   /// [onListened] hears every position saved for a message: the position
   /// saved before it and the new one (the messages streak counts the stretch
   /// between them as listening).
-  PlaybackHistory(this._cache, {this.onListened});
+  PlaybackHistory(this._cache, {this.onListened, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final CacheService _cache;
+
+  /// The time a play is stamped with ([playedSince]).
+  final DateTime Function() _clock;
 
   final void Function(Duration previous, Duration position)? onListened;
 
@@ -114,7 +120,15 @@ class PlaybackHistory {
   /// finished message being played again is no longer "finished".
   void savePosition(Sermon sermon, Duration position) {
     if (position <= resumeFloor) return;
-    if (!_isLive(sermon)) onListened?.call(savedPosition(sermon), position);
+    if (!_isLive(sermon)) {
+      final before = savedPosition(sermon);
+      onListened?.call(before, position);
+      // Saving the same place again (the app reopening on it) is not
+      // listening: it must not hide how long the break was.
+      if ((position - before).abs() >= const Duration(seconds: 1)) {
+        _stampHeard(sermon);
+      }
+    }
     _setFinished(sermon, finished: false, notify: false);
     _write(sermon, position.inMilliseconds);
   }
@@ -200,6 +214,65 @@ class PlaybackHistory {
     return saved;
   }
 
+  // ── Picking up after a break ───────────────────────────────────────────────
+
+  /// Preference key of when each message was last heard, as `{canonical key:
+  /// milliseconds since epoch}`, the latest last.
+  static const String heardAtKey = 'heard_at';
+
+  /// Messages whose last hearing is kept; older ones resume where they
+  /// stopped.
+  static const int _maxHeard = 50;
+
+  /// How far to go back after a break of at least this long, longest first:
+  /// enough to catch the thread again.
+  static const List<(Duration, Duration)> _rewinds = [
+    (Duration(days: 1), Duration(seconds: 20)),
+    (Duration(hours: 1), Duration(seconds: 10)),
+    (Duration(minutes: 1), Duration(seconds: 3)),
+  ];
+
+  Map<String, int> _heardAt() {
+    final raw = _cache.getPreference<Object?>(heardAtKey, null);
+    if (raw is! Map) return <String, int>{};
+    return {
+      for (final entry in raw.entries)
+        if (entry.key is String && entry.value is int)
+          entry.key as String: entry.value as int,
+    };
+  }
+
+  void _stampHeard(Sermon sermon) {
+    final key = NoteTimelineKey.of(sermon).canonical;
+    final heard = _heardAt()
+      ..remove(key)
+      ..[key] = _clock().millisecondsSinceEpoch;
+    while (heard.length > _maxHeard) {
+      heard.remove(heard.keys.first);
+    }
+    _cache.cachePreference(heardAtKey, heard);
+  }
+
+  /// How far back to pick [sermon] up from where it stopped: nothing after a
+  /// short pause, up to 20 s after a day away.
+  Duration rewindAfterBreak(Sermon sermon) {
+    final at = _heardAt()[NoteTimelineKey.of(sermon).canonical];
+    if (at == null) return Duration.zero;
+    final away = Duration(milliseconds: _clock().millisecondsSinceEpoch - at);
+    for (final (pause, back) in _rewinds) {
+      if (away >= pause) return back;
+    }
+    return Duration.zero;
+  }
+
+  /// [resumePoint], a little earlier after a break ([rewindAfterBreak]).
+  Duration? pickUpPoint(Sermon sermon) {
+    final point = resumePoint(sermon);
+    if (point == null) return null;
+    final back = point - rewindAfterBreak(sermon);
+    return back.isNegative ? Duration.zero : back;
+  }
+
   // ── Recently played ────────────────────────────────────────────────────────
 
   /// Records a real play: "Recently played" order plus a snapshot of the
@@ -228,6 +301,41 @@ class PlaybackHistory {
     }
     _cache.addRecentlyPlayed(sermon.id);
     _upsertSnapshot(snapshots, sermon);
+    _stampPlayed(sermon.id, snapshots);
+  }
+
+  /// Preference key of when each recently played message was last played,
+  /// as `{id: milliseconds since epoch}`. Kept apart from the snapshots,
+  /// which [refreshSnapshots] replaces wholesale from the catalogue.
+  static const String playedAtKey = 'played_at';
+
+  void _stampPlayed(String id, List<Map<String, dynamic>> snapshots) {
+    final kept = {for (final s in snapshots) s['id']};
+    final stamps = _playedAt()
+      ..removeWhere((key, _) => !kept.contains(key))
+      ..[id] = _clock().millisecondsSinceEpoch;
+    _cache.cachePreference(playedAtKey, stamps);
+  }
+
+  Map<String, int> _playedAt() {
+    final raw = _cache.getPreference<Object?>(playedAtKey, null);
+    if (raw is! Map) return <String, int>{};
+    return {
+      for (final entry in raw.entries)
+        if (entry.key is String && entry.value is int)
+          entry.key as String: entry.value as int,
+    };
+  }
+
+  /// Messages last played at or after [since], newest first, at most [max]:
+  /// the queue's "Earlier today".
+  List<Sermon> playedSince(DateTime since, {int max = 20}) {
+    final stamps = _playedAt();
+    final from = since.millisecondsSinceEpoch;
+    return [
+      for (final sermon in snapshots())
+        if ((stamps[sermon.id] ?? -1) >= from) sermon,
+    ].take(max).toList();
   }
 
   /// Fills in a length the catalogue did not know, once a player reports it.
@@ -241,6 +349,34 @@ class PlaybackHistory {
       'durationSeconds': duration.inSeconds,
     };
     _cache.cachePreference(snapshotsKey, snapshots);
+  }
+
+  /// Brings the snapshots up to date with [catalogue]. A snapshot is the
+  /// message as it was when last played, and the church often adds artwork
+  /// days after uploading (a new message goes up with the host's default
+  /// image). Without this, Continue listening and History kept the old
+  /// image for that message until it was played again. A length a player
+  /// learned is kept when the catalogue has none.
+  void refreshSnapshots(Iterable<Sermon> catalogue) {
+    final snapshots = _rawSnapshots();
+    if (snapshots.isEmpty) return;
+    final byId = {for (final s in catalogue) s.id: s};
+    var changed = false;
+    for (var i = 0; i < snapshots.length; i++) {
+      final live = byId[snapshots[i]['id']];
+      if (live == null) continue;
+      final json = live.toJson();
+      final known = snapshots[i]['durationSeconds'];
+      if (json['durationSeconds'] == null && known != null) {
+        json['durationSeconds'] = known;
+      }
+      if (jsonEncode(json) == jsonEncode(snapshots[i])) continue;
+      snapshots[i] = json;
+      changed = true;
+    }
+    if (!changed) return;
+    _cache.cachePreference(snapshotsKey, snapshots);
+    changes.value++;
   }
 
   /// Moves [sermon]'s snapshot to the front of [snapshots] and persists them.

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart';
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_video_surface.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/cache_provider.dart';
@@ -59,7 +60,6 @@ Widget _harness(
 }
 
 void main() {
-
   setUp(() => MediaPlayerScreen.debugDisableVideoEngine = true);
   tearDown(() => MediaPlayerScreen.debugDisableVideoEngine = false);
 
@@ -77,7 +77,7 @@ void main() {
       expect(service.playCalls, isEmpty);
       expect(find.byType(MediaPlayerScreen), findsOneWidget);
       // Video mode chrome, not the old "video only" failure prompt.
-      expect(find.text('Video'), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsOneWidget);
       expect(find.textContaining('video only'), findsNothing);
     },
   );
@@ -98,9 +98,7 @@ void main() {
     },
   );
 
-  testWidgets('audio-only sermon opens with the Video chip disabled', (
-    tester,
-  ) async {
+  testWidgets('audio-only sermon opens with no Watch option', (tester) async {
     final service = FakeAudioPlayerService();
     final sermon = _sermon(audioUrl: 'https://a/x.mp3');
     await tester.pumpWidget(_harness(service, sermon));
@@ -109,10 +107,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MediaPlayerScreen), findsOneWidget);
-    expect(
-      find.byTooltip('No video recording for this message'),
-      findsOneWidget,
-    );
+    expect(find.text('Watch'), findsNothing);
   });
 
   testWidgets(
@@ -183,18 +178,23 @@ void main() {
     expect(service.calls.single.queue?.map((s) => s.id), ['s1', 's2', 's3']);
   });
 
-  testWidgets('no list falls back to the library order', (tester) async {
+  testWidgets('no list plays the rest of the series, not the library', (
+    tester,
+  ) async {
     final service = FakeAudioPlayerService();
+    // Newest first, as the library comes.
     final library = [
-      for (var n = 1; n <= 3; n++)
+      for (var n = 4; n >= 1; n--)
         Sermon(
           id: 's$n',
           title: 'M$n',
           speaker: 'A',
           audioUrl: 'https://a/$n.mp3',
+          series: n == 4 ? null : 'Grace',
+          publishedAt: DateTime(2026, 9, n),
         ),
     ];
-    await tester.pumpWidget(_harness(service, library.first, library: library));
+    await tester.pumpWidget(_harness(service, library[2], library: library));
     // The library is loaded by the time a member taps (Messages watches it).
     await ProviderScope.containerOf(
       tester.element(find.byType(TextButton)),
@@ -204,6 +204,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.calls.single.queue?.map((s) => s.id), ['s1', 's2', 's3']);
+    expect(service.calls.single.title, 'Grace');
+    expect(service.queue!.next?.id, 's3', reason: 'forward, not backwards');
   });
 
   testWidgets('MediaMode.video opens an audio twin as video without audio', (

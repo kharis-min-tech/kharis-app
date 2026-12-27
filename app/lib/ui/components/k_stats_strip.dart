@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/kharis_theme.dart';
 import 'k_icon.dart';
+import 'k_micro_motion.dart';
 import 'k_section_header.dart';
 import 'k_states.dart';
 
@@ -123,10 +124,15 @@ class _Cell extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (numeric) ...[
-                  KIcon(
-                    stat.icon!,
-                    size: KSize.streakIcon,
-                    color: k.highlightText,
+                  // The flame lights when the streak grows.
+                  KPop(
+                    value: int.tryParse(stat.value) ?? 0,
+                    when: (before, after) => after > before,
+                    child: KIcon(
+                      stat.icon!,
+                      size: KSize.streakIcon,
+                      color: k.highlightText,
+                    ),
                   ),
                   const SizedBox(width: KSpace.xs),
                 ],

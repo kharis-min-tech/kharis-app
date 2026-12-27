@@ -218,7 +218,6 @@ void main() {
               context,
               sermonId: 's1',
               sermonTitle: sermons[0].title,
-              onOpenNotes: () {},
             ),
           ),
           overrides: overrides(),

@@ -146,4 +146,29 @@ void main() {
 
     expect(sub.read().single.position, const Duration(minutes: 6));
   });
+
+  test('artwork the church adds after a play reaches the row, keeping the '
+      'place and a length a player learned', () {
+    // Played before the message had any artwork.
+    final bare = sermon(1);
+    playTo(bare, 20);
+    history.rememberDuration(bare, const Duration(minutes: 54));
+    final sub = container.listen(listeningHistoryProvider, (_, _) {});
+    expect(sub.read().single.sermon.artworkUrl, isNull);
+
+    final withArt = bare.copyWith(
+      artworkUrl: 'https://cdn.example/s1.png?width=512',
+    );
+    history.refreshSnapshots([withArt, sermon(9)]);
+
+    final play = sub.read().single;
+    expect(play.sermon.artworkUrl, 'https://cdn.example/s1.png?width=512');
+    expect(play.position, const Duration(minutes: 20));
+    expect(play.duration, const Duration(minutes: 54));
+
+    // Nothing new upstream: no write, no redraw.
+    final before = history.changes.value;
+    history.refreshSnapshots([withArt]);
+    expect(history.changes.value, before);
+  });
 }

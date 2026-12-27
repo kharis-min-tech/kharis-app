@@ -10,6 +10,7 @@ import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/cache_provider.dart';
 import 'package:kharis_app/shared/providers/moments_provider.dart';
 import 'package:kharis_app/theme/kharis_theme.dart';
+import 'package:kharis_app/ui/components/k_rising_route.dart';
 
 import 'support/fake_audio_player_service.dart';
 import 'support/fake_cache_service.dart';
@@ -124,7 +125,8 @@ void main() {
     expect(paused, findsNothing);
   });
 
-  testWidgets('Back leaves the viewer', (tester) async {
+  /// Home with an Open button that raises the viewer as the app does.
+  Future<void> raise(WidgetTester tester, {int initialIndex = 0}) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -145,8 +147,11 @@ void main() {
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const MomentsViewerScreen(moments: _shorts),
+                KRisingRoute<void>(
+                  builder: (_) => MomentsViewerScreen(
+                    moments: _shorts,
+                    initialIndex: initialIndex,
+                  ),
                 ),
               ),
               child: const Text('Open'),
@@ -158,10 +163,45 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.byType(MomentsViewerScreen), findsOneWidget);
-    expect(find.bySemanticsLabel('Back'), findsOneWidget);
+  }
+
+  testWidgets('Close leaves the viewer', (tester) async {
+    await raise(tester);
+    expect(find.bySemanticsLabel('Close'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('moments-viewer-back')));
     await tester.pumpAndSettle();
     expect(find.byType(MomentsViewerScreen), findsNothing);
+  });
+
+  testWidgets('a pull down from the first moment closes the viewer', (
+    tester,
+  ) async {
+    await raise(tester);
+
+    await tester.fling(
+      find.byKey(const Key('moments-viewer-pages')),
+      const Offset(0, 300),
+      1500,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MomentsViewerScreen), findsNothing);
+  });
+
+  testWidgets('from a later moment, a pull down pages back instead', (
+    tester,
+  ) async {
+    await raise(tester, initialIndex: 1);
+
+    await tester.fling(
+      find.byKey(const Key('moments-viewer-pages')),
+      const Offset(0, 300),
+      1500,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MomentsViewerScreen), findsOneWidget);
+    expect(find.text('Grace is enough'), findsOneWidget);
   });
 }

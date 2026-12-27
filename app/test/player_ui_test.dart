@@ -21,6 +21,7 @@ import 'package:kharis_app/features/player/presentation/widgets/like_button.dart
 import 'package:kharis_app/features/player/presentation/widgets/mini_player.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
+import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
 import 'package:kharis_app/features/playlists/data/playlist_repository.dart';
 import 'package:kharis_app/features/playlists/presentation/screens/playlist_detail_screen.dart';
 import 'package:kharis_app/features/playlists/providers/playlist_providers.dart';
@@ -122,14 +123,15 @@ void main() {
 
   // ── Transport controls ──────────────────────────────────────────────────────
 
-  group('PlayerControls Previous / Next', () {
-    Future<void> pump(WidgetTester tester) async {
+  // Listening, Previous and Next live in the queue sheet's Now playing card.
+  group('Previous / Next in the queue sheet', () {
+    Future<void> pump(WidgetTester tester, {Widget? child}) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: overrides(),
           child: MaterialApp(
             theme: KharisTheme.light(),
-            home: const Scaffold(body: Center(child: PlayerControls())),
+            home: Scaffold(body: Center(child: child ?? const QueueSheet())),
           ),
         ),
       );
@@ -143,16 +145,16 @@ void main() {
       await pump(tester);
 
       // First message at 0:00: Previous is disabled.
-      await tester.tap(find.byKey(const Key('player-previous')));
+      await tester.tap(find.byKey(const Key('queue-previous')));
       expect(audio.previousCalls, 0);
 
-      await tester.tap(find.byKey(const Key('player-next')));
+      await tester.tap(find.byKey(const Key('queue-next')));
       await tester.pump();
       expect(audio.nextCalls, 1);
       expect(audio.current?.id, 's2');
 
       // Second message within 3 s: Previous steps back.
-      await tester.tap(find.byKey(const Key('player-previous')));
+      await tester.tap(find.byKey(const Key('queue-previous')));
       await tester.pump();
       expect(audio.current?.id, 's1');
     });
@@ -161,7 +163,7 @@ void main() {
       await audio.play(_library.last, queue: _library);
       await pump(tester);
 
-      await tester.tap(find.byKey(const Key('player-next')));
+      await tester.tap(find.byKey(const Key('queue-next')));
       expect(audio.nextCalls, 0);
     });
 
@@ -175,7 +177,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.byKey(const Key('player-previous')));
+      await tester.tap(find.byKey(const Key('queue-previous')));
       await tester.pump();
       expect(audio.previousCalls, 1);
       expect(audio.seekCalls, [Duration.zero]);
@@ -185,7 +187,8 @@ void main() {
     testWidgets('speed pill cycles and persists through the service', (
       tester,
     ) async {
-      await pump(tester);
+      await audio.play(_library.first, queue: _library);
+      await pump(tester, child: const PlayerControls());
       await tester.tap(find.text('1×'));
       expect(audio.speedCalls, [1.25]);
     });
@@ -294,7 +297,7 @@ void main() {
       audio.positionValue = const Duration(minutes: 2);
       await open(tester, MediaMode.audio);
 
-      await tapChip(tester, 'Video');
+      await tapChip(tester, 'Watch');
 
       expect(MediaPlayerScreen.debugLastVideoStart, const Duration(minutes: 2));
       expect(audio.stopCalls, 1, reason: 'audio fully released for video');
@@ -307,7 +310,7 @@ void main() {
       videoPositions.add(const Duration(minutes: 5, seconds: 15));
       await tester.pump();
 
-      await tapChip(tester, 'Audio');
+      await tapChip(tester, 'Listen');
 
       final call = audio.calls.last;
       expect(call.sermon.id, both.id);
@@ -371,7 +374,7 @@ void main() {
         audio.positionValue = const Duration(minutes: 10);
         await open(tester, MediaMode.audio, sermon: service);
 
-        await tapChip(tester, 'Video');
+        await tapChip(tester, 'Watch');
 
         expect(
           MediaPlayerScreen.debugLastVideoStart,
@@ -384,7 +387,7 @@ void main() {
         videoPositions.add(const Duration(minutes: 30));
         await tester.pump();
 
-        await tapChip(tester, 'Audio');
+        await tapChip(tester, 'Listen');
 
         expect(
           audio.calls.last.startAt,
@@ -465,11 +468,11 @@ void main() {
       await open(tester, MediaMode.video);
       expect(audio.stopCalls, 1);
 
-      await tapChip(tester, 'Audio');
+      await tapChip(tester, 'Listen');
       expect(audio.calls, hasLength(1), reason: 'audio load in flight');
       MediaPlayerScreen.debugLastVideoStart = null;
 
-      await tapChip(tester, 'Video');
+      await tapChip(tester, 'Watch');
 
       expect(audio.stopCalls, 2, reason: 'switched back to video');
       expect(MediaPlayerScreen.debugLastVideoStart, isNotNull);
@@ -497,7 +500,7 @@ void main() {
         );
         await tester.pump();
 
-        await tapChip(tester, 'Audio');
+        await tapChip(tester, 'Listen');
 
         final call = audio.calls.last;
         expect(call.sermon.id, 's2');
@@ -507,8 +510,8 @@ void main() {
 
         // Back to video and audio again: the video-only entry survived the
         // audio engine's filtered queue.
-        await tapChip(tester, 'Video');
-        await tapChip(tester, 'Audio');
+        await tapChip(tester, 'Watch');
+        await tapChip(tester, 'Listen');
         expect(audio.calls.last.queue?.map((s) => s.id), [
           's1',
           's2',
@@ -517,6 +520,27 @@ void main() {
         ]);
       },
     );
+
+    testWidgets('a Play next made while listening survives Watch and back, '
+        'and video-only entries keep their place', (tester) async {
+      final videoOnly = _sermon(9, audio: false, videoId: 'v9');
+      final launch = [_library[0], both, videoOnly, _library[2]];
+      await audio.play(both, queue: launch);
+      await open(tester, MediaMode.audio, queue: launch);
+
+      await audio.playNext(_library[3]);
+      await tester.pump();
+      await tapChip(tester, 'Watch');
+      await tapChip(tester, 'Listen');
+
+      expect(audio.calls.last.queue?.map((s) => s.id), [
+        's1',
+        's5',
+        's4',
+        's9',
+        's3',
+      ]);
+    });
 
     group('leaving the app while the video plays', () {
       late StreamController<YoutubePlayerValue> values;
@@ -579,7 +603,7 @@ void main() {
         );
         await tester.pump();
         MediaPlayerScreen.debugLastVideoStart = null;
-        await tapChip(tester, 'Video');
+        await tapChip(tester, 'Watch');
         expect(
           MediaPlayerScreen.debugLastVideoStart,
           const Duration(minutes: 5, seconds: 15),

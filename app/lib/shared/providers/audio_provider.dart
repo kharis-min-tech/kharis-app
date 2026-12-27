@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -5,8 +7,11 @@ import '../models/sermon.dart';
 import '../../features/player/data/audio_player_service.dart';
 import '../../features/player/data/kharis_audio_handler.dart';
 import '../../features/player/data/playback_history.dart';
+import '../../features/player/data/related_messages.dart';
+import '../../features/player/data/sleep_timer.dart';
 import 'cache_provider.dart';
 import 'downloads_provider.dart';
+import 'sermon_provider.dart';
 import 'streaks_provider.dart';
 
 /// Resume points, recently played and sermon snapshots, shared by the audio
@@ -44,7 +49,25 @@ final audioPlayerServiceProvider = Provider<AudioPlayerService>((ref) {
     cache,
     history: ref.read(playbackHistoryProvider),
     localAudio: ref.read(downloadsRepositoryProvider).localAudioUri,
+    pickNext: (queue, declined) {
+      final history = ref.read(playbackHistoryProvider);
+      final queued = {for (final s in queue.items) s.id};
+      return relatedMessages(
+        queue.items.last,
+        ref.read(sermonsProvider).valueOrNull ?? const [],
+        limit: 1,
+        skip: (s) =>
+            !s.hasAudio ||
+            queued.contains(s.id) ||
+            declined.contains(s.id) ||
+            history.progressOf(s) is Finished,
+      ).firstOrNull;
+    },
   );
+  // The mini player comes back before the library has loaded.
+  ref.listen(sermonsProvider, (_, next) {
+    if (next.hasValue) unawaited(service.refreshPick());
+  });
   final handler = ref.read(audioHandlerProvider);
   handler?.attach(service);
   ref.onDispose(() {
@@ -52,6 +75,13 @@ final audioPlayerServiceProvider = Provider<AudioPlayerService>((ref) {
     service.dispose();
   });
   return service;
+});
+
+/// The player's sleep timer, over the one audio engine.
+final sleepTimerProvider = Provider<SleepTimer>((ref) {
+  final timer = SleepTimer(ref.watch(audioPlayerServiceProvider));
+  ref.onDispose(() => unawaited(timer.dispose()));
+  return timer;
 });
 
 /// Currently loaded [Sermon], or null when nothing is queued.
@@ -104,6 +134,13 @@ final playbackSpeedProvider = StreamProvider<double>((ref) async* {
   final service = ref.watch(audioPlayerServiceProvider);
   yield service.speed;
   yield* service.speedStream;
+});
+
+/// Whether a related message plays once the queue runs out.
+final autoplayProvider = StreamProvider<bool>((ref) async* {
+  final service = ref.watch(audioPlayerServiceProvider);
+  yield service.autoplay;
+  yield* service.autoplayStream;
 });
 
 /// Whether the current message repeats when it ends.

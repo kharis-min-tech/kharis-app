@@ -309,7 +309,26 @@ void main() {
         final home = await _pump(tester, sermons: [_sermon()]);
 
         expect(find.text('Good evening'), findsOneWidget);
-        expect(find.byKey(const Key('home-logo')), findsOneWidget);
+        final logo = tester.getRect(find.byKey(const Key('home-logo')));
+        // The greeting and branch are one block, level with the logo and
+        // the buttons.
+        final text = tester
+            .getRect(find.text('Good evening'))
+            .expandToInclude(
+              tester.getRect(
+                find
+                    .descendant(
+                      of: find.byKey(const Key('home-branch-change')),
+                      matching: find.byType(Text),
+                    )
+                    .last,
+              ),
+            );
+        expect(text.center.dy, moreOrLessEquals(logo.center.dy, epsilon: 2));
+        expect(
+          tester.getCenter(find.byKey(const Key('home-avatar'))).dy,
+          moreOrLessEquals(logo.center.dy, epsilon: 2),
+        );
         await _tap(tester, find.byKey(const Key('home-avatar')));
         expect(home.routes.opened, ['/more']);
       },
@@ -530,6 +549,32 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('day streak'), findsNWidgets(2));
+    });
+
+    testWidgets('without a streak a cell invites one instead of showing 0', (
+      tester,
+    ) async {
+      final home = await _pump(
+        tester,
+        streaks: const Streaks(
+          readToday: false,
+          readingStreak: 0,
+          listenedToday: true,
+          messagesStreak: 1,
+          weekRead: [false, false, false, false, false, false, false],
+          todayIndex: 2,
+        ),
+      );
+
+      final reading = find.byKey(const Key('home-stat-reading-streak'));
+      expect(
+        find.descendant(of: reading, matching: find.text('Start today')),
+        findsOneWidget,
+      );
+      expect(find.text('0'), findsNothing);
+      expect(find.text('day streak'), findsOneWidget);
+      await _tap(tester, reading);
+      expect(home.routes.opened, ['/bible']);
     });
 
     for (final scale in [1.0, 1.3, 2.0]) {
@@ -830,6 +875,13 @@ void main() {
       expect(find.text('Continue listening'), findsOneWidget);
       expect(find.text('Walking in love'), findsOneWidget);
       expect(
+        tester.getTopLeft(find.text('Continue listening')).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const Key('home-branch-header'))).dy,
+        ),
+        reason: 'straight under the stats, before the branch',
+      );
+      expect(
         find.text('Pastor David Antwi \u00b7 28 min left'),
         findsOneWidget,
       );
@@ -856,10 +908,6 @@ void main() {
       await _pump(tester, moments: () async => const [clip]);
 
       expect(find.text('Moments'), findsOneWidget);
-      expect(
-        find.text('Our latest shorts. Tap to watch, swipe for more.'),
-        findsOneWidget,
-      );
       expect(find.text('0:52'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('home-moment-short1')));
@@ -962,48 +1010,17 @@ void main() {
     });
   });
 
-  group('give card', () {
-    testWidgets('names the branch and the verse, and Give opens giving', (
-      tester,
-    ) async {
-      final home = await _pump(tester);
-
-      final card = find.byKey(const Key('home-give'));
-      expect(
-        find.descendant(of: card, matching: find.text('To Kharis London')),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('God loveth a cheerful giver.', findRichText: true),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('2 Corinthians 9:7', findRichText: true),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Gift Aid'), findsOneWidget);
-
-      // Offering and £25 to start; the button names what is picked.
-      final button = find.byKey(const Key('home-give-button'));
-      Finder label(String text) =>
-          find.descendant(of: button, matching: find.text(text));
-      expect(label('Give \u00a325 \u00b7 Offering'), findsOneWidget);
-
-      await _tap(tester, find.byKey(const Key('home-give-fund-Tithe')));
-      await _tap(tester, find.byKey(const Key('home-give-amount-\u00a350')));
-      expect(label('Give \u00a350 \u00b7 Tithe'), findsOneWidget);
-
-      await _tap(tester, find.byKey(const Key('home-give-amount-Other')));
-      expect(label('Choose an amount'), findsOneWidget);
-
-      await _tap(tester, button);
-      expect(home.routes.opened, ['/give']);
-    });
+  testWidgets('has no Give card: giving is the Give tab', (tester) async {
+    await _pump(tester);
+    expect(find.byKey(const Key('home-give')), findsNothing);
+    expect(
+      find.textContaining('cheerful giver', findRichText: true),
+      findsNothing,
+    );
   });
 
   group('branch layout', () {
-    testWidgets('a block the branch switches off stays off; Give always '
-        'shows', (tester) async {
+    testWidgets('a block the branch switches off stays off', (tester) async {
       final event = Event(
         id: 'e1',
         title: 'Prayer Night',
@@ -1021,7 +1038,6 @@ void main() {
       await _pump(tester, news: news, events: AsyncValue.data([event]));
       expect(find.byKey(const Key('home-announcements')), findsOneWidget);
       expect(find.text('Prayer Night'), findsOneWidget);
-      expect(find.byKey(const Key('home-give')), findsOneWidget);
 
       await _pump(
         tester,
@@ -1030,12 +1046,10 @@ void main() {
         layout: const HomeLayout([
           HomeSection(HomeSectionId.announcements, enabled: false),
           HomeSection(HomeSectionId.events, enabled: false),
-          HomeSection(HomeSectionId.giving, enabled: false),
         ]),
       );
       expect(find.byKey(const Key('home-announcements')), findsNothing);
       expect(find.text('Prayer Night'), findsNothing);
-      expect(find.byKey(const Key('home-give')), findsOneWidget);
     });
   });
 
@@ -1078,8 +1092,8 @@ void main() {
       await _frames(tester);
 
       final list = tester.getRect(find.byType(CustomScrollView));
-      final give = tester.getRect(find.byKey(const Key('home-give')));
-      expect(list.bottom - give.bottom, KSize.contentBottomPad);
+      final plans = tester.getRect(find.byKey(const Key('home-plans')));
+      expect(list.bottom - plans.bottom, KSize.contentBottomPad);
     });
 
     for (final dark in const [false, true]) {
@@ -1167,7 +1181,7 @@ void main() {
             'home-event-e2',
             'home-continue-listening',
             'home-moments',
-            'home-give',
+            'home-plans',
           ]) {
             await tester.scrollUntilVisible(
               find.byKey(Key(key)),

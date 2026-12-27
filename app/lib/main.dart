@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ import 'shared/providers/theme_provider.dart';
 import 'theme/kharis_theme.dart';
 import 'ui/components/k_layout.dart';
 import 'shared/providers/audio_provider.dart';
+import 'features/player/data/first_hints.dart';
 import 'features/player/data/kharis_audio_handler.dart';
 import 'shared/providers/cache_provider.dart';
 import 'shared/providers/event_reminders_provider.dart';
@@ -85,6 +87,17 @@ Future<void> main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
+      // The OS media controls fail natively and out of sight: a Now Playing
+      // update the platform rejects leaves the message playing with no
+      // notification and no foreground service (Android then freezes the
+      // app). audio_service hands those failures here; report them.
+      AudioService.asyncError.listen((error) {
+        FirebaseCrashlytics.instance.recordError(
+          error,
+          null,
+          reason: 'audio_service rejected a Now Playing update',
+        );
+      });
       runApp(
         ProviderScope(
           overrides: [
@@ -175,6 +188,10 @@ class KharisApp extends ConsumerWidget {
     final textSizeFactor = ref.watch(textSizeFactorProvider);
     // One sound at a time: message audio yields to any other player.
     ref.watch(audioSoundFocusProvider);
+    // Continue listening / History pick up artwork added after a play.
+    ref.watch(playbackSnapshotRefreshProvider);
+    // The few hints a new listener gets, at the moment each is useful.
+    ref.watch(firstHintMomentsProvider);
     return ScreenUtilInit(
       designSize: const Size(375, 812),
       builder: (BuildContext context, child) => MaterialApp.router(

@@ -5,12 +5,12 @@ import 'package:kharis_app/ui/components/components.dart';
 
 import '../media_mode.dart';
 
-/// Audio | Video segmented control for the unified player.
+/// The one-tap switch to the message's other medium, as a small pill beside
+/// who preached it: **Watch** while listening, **Listen** while watching.
 ///
-/// An option is enabled only when the sermon actually carries that medium; a
-/// missing medium renders dimmed, non-interactive, with a tooltip and
-/// semantics label saying why. The active option sits on the surface plate
-/// and never re-fires [onSelect].
+/// It replaced a full-width Audio | Video control: most people pick a medium
+/// once, so the choice should not cost a whole row of the player. When the
+/// message has no other medium there is nothing to offer and nothing shows.
 class MediaModeToggle extends StatelessWidget {
   const MediaModeToggle({
     super.key,
@@ -23,47 +23,23 @@ class MediaModeToggle extends StatelessWidget {
   final MediaMode activeMode;
   final ValueChanged<MediaMode> onSelect;
 
-  KSegment _segment(
-    MediaMode mode, {
-    required String label,
-    required bool available,
-    required String disabledReason,
-  }) {
-    final active = activeMode == mode;
-    if (!available) {
-      return KSegment(
-        label: label,
-        semanticLabel: '$label, $disabledReason',
-        selected: active,
-        enabled: false,
-        tooltip: disabledReason,
-      );
-    }
-    return KSegment(
-      label: label,
-      semanticLabel: active ? '$label, selected' : 'Switch to $label',
-      selected: active,
-      onTap: active ? null : () => onSelect(mode),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return KSegmentedControl(
-      segments: [
-        _segment(
-          MediaMode.audio,
-          label: 'Audio',
-          available: sermon.hasAudio,
-          disabledReason: 'No audio recording for this message',
-        ),
-        _segment(
-          MediaMode.video,
-          label: 'Video',
-          available: sermon.hasVideo,
-          disabledReason: 'No video recording for this message',
-        ),
-      ],
+    final toVideo = activeMode == MediaMode.audio;
+    final target = toVideo ? MediaMode.video : MediaMode.audio;
+    final available = toVideo ? sermon.hasVideo : sermon.hasAudio;
+    if (!available) return const SizedBox.shrink();
+    return Semantics(
+      button: true,
+      label: toVideo ? 'Watch the video' : 'Listen to the audio',
+      excludeSemantics: true,
+      onTap: () => onSelect(target),
+      child: KChip(
+        key: Key('player-mode-${target.name}'),
+        label: toVideo ? 'Watch' : 'Listen',
+        leading: toVideo ? KIcons.video : KIcons.audio,
+        onTap: () => onSelect(target),
+      ),
     );
   }
 }

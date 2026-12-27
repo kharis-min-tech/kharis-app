@@ -25,6 +25,12 @@ class FakeNoteRepository implements NoteRepository {
   @override
   Future<void> delete(String id) async => deleted.add(id);
 
+  /// Single notes written with [upsert] (a transcript line noted, say).
+  final List<Note> upserted = [];
+
+  @override
+  Future<void> upsert(Note note) async => upserted.add(note);
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

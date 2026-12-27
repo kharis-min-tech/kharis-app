@@ -364,6 +364,65 @@ void main() {
     });
   });
 
+  group('KScreenHeader title', () {
+    Future<Text> pumpTitle(WidgetTester tester, String title) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KharisTheme.light(),
+          home: Scaffold(body: KScreenHeader(title: title)),
+        ),
+      );
+      return tester.widget<Text>(find.text(title));
+    }
+
+    testWidgets('a short title keeps the screen title size', (tester) async {
+      final text = await pumpTitle(tester, 'Messages');
+      expect(text.style?.fontSize, KharisText.screenTitle.fontSize);
+    });
+
+    testWidgets('a long collection name shows in full at the smaller size, '
+        'never cut off with an ellipsis', (tester) async {
+      const name = 'Within The Veil And Outside The Camp – Dr David Antwi';
+      final text = await pumpTitle(tester, name);
+      expect(text.style?.fontSize, KharisText.pageTitle.fontSize);
+      expect(text.maxLines, isNull);
+      expect(text.overflow, isNot(TextOverflow.ellipsis));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the title sits at the same height whatever the actions, so '
+        'it does not jump between tabs', (tester) async {
+      Future<double> titleTop(List<Widget> actions) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: KharisTheme.light(),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: KScreenHeader(title: 'Tab', actions: actions),
+              ),
+            ),
+          ),
+        );
+        return tester.getTopLeft(find.text('Tab')).dy;
+      }
+
+      // Give and More: none. Messages: two icon buttons. Bible: a picker
+      // shorter than a touch target.
+      final none = await titleTop(const []);
+      final icons = await titleTop([
+        KIconButton(icon: KIcons.search, label: 'Search', onPressed: () {}),
+        KIconButton(icon: KIcons.filter, label: 'Filter', onPressed: () {}),
+      ]);
+      final picker = await titleTop(const [SizedBox(width: 72, height: 36)]);
+      expect(icons, none);
+      expect(picker, none);
+    });
+  });
+
   group('KScreenHeader Back', () {
     testWidgets('no arrow on a screen with nothing underneath; an arrow at '
         'the top left once pushed, and it pops', (tester) async {

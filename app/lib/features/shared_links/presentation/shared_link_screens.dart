@@ -12,6 +12,8 @@ import 'package:kharis_app/features/home/data/news_repository.dart';
 import 'package:kharis_app/features/home/presentation/screens/dashboard_shell.dart';
 import 'package:kharis_app/features/home/presentation/screens/notifications_screen.dart';
 import 'package:kharis_app/features/home/presentation/widgets/announcement_detail.dart';
+import 'package:kharis_app/features/player/presentation/playback_launcher.dart'
+    show seriesQueue;
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/notification_feed_provider.dart';
@@ -201,15 +203,18 @@ class _SharedMessageScreenState extends ConsumerState<SharedMessageScreen> {
     _opened = true;
     _timeout.cancel();
     _twinWait?.cancel();
-    final queue = ref.read(sermonsProvider).valueOrNull ?? const <Sermon>[];
-    final player = MaterialPageRoute<void>(
-      builder: (_) => MediaPlayerScreen(
-        sermon: sermon,
-        mode: widget.video ? MediaMode.video : null,
-        queue: queue,
-        startAt: widget.startAt,
-      ),
+    // Built here, not in the route: the route outlives this screen and is
+    // drawn again whenever the router updates (sign-in settling, another
+    // link). Reaching for `widget` or `ref` by then threw, which in a release
+    // build is a grey screen over the whole app.
+    final screen = MediaPlayerScreen(
+      sermon: sermon,
+      mode: widget.video ? MediaMode.video : null,
+      queue: seriesQueue(ref, sermon),
+      queueTitle: sermon.series?.trim(),
+      startAt: widget.startAt,
     );
+    final player = KRisingRoute<void>(builder: (_) => screen);
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       goThenPush(GoRouter.of(context), kSharedMessageHome, player);
@@ -220,8 +225,15 @@ class _SharedMessageScreenState extends ConsumerState<SharedMessageScreen> {
 /// Replaces the stack with [location], then pushes [route] above it once the
 /// router has built [location], so popping [route] lands there. A route
 /// pushed before the rebuild would be dropped with the page it sat on.
+///
+/// What was open on top of the pages (a player, a sheet) closes first: the
+/// router leaves such routes where they are, and [route] would pile up on a
+/// player already open.
 @visibleForTesting
 void goThenPush(GoRouter router, String location, Route<void> route) {
+  router.routerDelegate.navigatorKey.currentState?.popUntil(
+    (open) => open.settings is Page || open.isFirst,
+  );
   router.go(location);
   void pushWhenSettled(int framesLeft) {
     SchedulerBinding.instance.addPostFrameCallback((_) {

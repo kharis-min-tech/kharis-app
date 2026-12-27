@@ -696,6 +696,8 @@ abstract final class KMotion {
   static const Duration graceBob = Duration(milliseconds: 2800);
   /// Selection and press changes
   static const Duration fast = Duration(milliseconds: 150);
+  /// One small confirming movement: a liked heart, a download's tick, a count going up. Off when reduce motion is on
+  static const Duration pop = Duration(milliseconds: 280);
   /// Typing indicator cycle. Off when reduce motion is on
   static const Duration typing = Duration(milliseconds: 1200);
 }

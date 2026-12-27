@@ -78,6 +78,7 @@ class DownloadsList extends ConsumerWidget {
                 child: MessageRow(
                   sermon: d.sermon,
                   queue: queue,
+                  queueTitle: 'Downloads',
                   trailingLabel: formatBytes(d.bytes),
                   trailing: KIconButton(
                     key: ValueKey('download-remove-${d.sermon.id}'),
@@ -90,34 +91,6 @@ class DownloadsList extends ConsumerWidget {
             },
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// `/downloads`: every saved message.
-class DownloadsScreen extends StatelessWidget {
-  const DownloadsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            const SliverToBoxAdapter(child: KScreenHeader(title: 'Downloads')),
-            const SliverToBoxAdapter(child: SizedBox(height: KSpace.lg)),
-            const DownloadsList(),
-            SliverPadding(
-              padding: EdgeInsets.only(
-                bottom:
-                    KSize.contentBottomPad +
-                    MediaQuery.paddingOf(context).bottom,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

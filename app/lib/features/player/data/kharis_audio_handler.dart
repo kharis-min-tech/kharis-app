@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -53,6 +54,34 @@ class KharisAudioHandler extends BaseAudioHandler
     label: 'Forward 30 seconds',
     action: MediaAction.fastForward,
   );
+
+  /// Previous and Next as Android sees them: custom buttons rather than its
+  /// own skip actions.
+  ///
+  /// Since Android 13 the system lays media buttons out itself. Its own
+  /// Previous and Next take the places beside Play, and with either one
+  /// missing the next custom button moves in, so -15 and +30 changed places
+  /// with the message's position in its list. As custom buttons, placed in
+  /// the order given, -15 and +30 always sit beside Play with these outside
+  /// them. Headset and Bluetooth keys do not depend on the buttons: they
+  /// arrive through [click].
+  static const MediaControl previousMessage = MediaControl(
+    androidIcon: 'drawable/audio_service_skip_previous',
+    label: 'Previous message',
+    action: MediaAction.custom,
+    customAction: CustomMediaAction(name: _previousName),
+  );
+
+  /// See [previousMessage].
+  static const MediaControl nextMessage = MediaControl(
+    androidIcon: 'drawable/audio_service_skip_next',
+    label: 'Next message',
+    action: MediaAction.custom,
+    customAction: CustomMediaAction(name: _nextName),
+  );
+
+  static const String _previousName = 'kharis.previous';
+  static const String _nextName = 'kharis.next';
 
   /// Registers the app's one handler with the OS. Call once, before any
   /// player is created. The intervals are what the iOS lock screen and
@@ -123,6 +152,8 @@ class KharisAudioHandler extends BaseAudioHandler
       service.playerStateStream.listen(refresh, onError: _ignore),
       service.queueStream.listen(refresh),
       service.failureStream.listen(refresh),
+      service.recoveringStream.listen(refresh),
+      service.interruptedStream.listen(refresh),
       service.durationStream.listen(refresh, onError: _ignore),
       service.speedStream.listen(refresh, onError: _ignore),
     ]);
@@ -198,22 +229,50 @@ class KharisAudioHandler extends BaseAudioHandler
     final hasNext = playbackQueue?.hasNext ?? false;
     final failed = service.failure != null;
     final engine = service.processingState;
+    // Playback that will come back by itself: a dropped stream the service
+    // is reloading silently, (Android) ExoPlayer just idled on an error
+    // while just_audio still says playing and the service has yet to react,
+    // or a call / another app's short sound holding the message
+    // ([AudioPlayerService.interrupted]). All read as buffering, never
+    // paused: audio_service demotes the foreground service and drops its
+    // wake lock on a paused edge, and Android 12+ refuses to promote it
+    // again from the background, so playback then died with the screen
+    // locked.
+    final reconnecting =
+        !failed &&
+        (service.recovering ||
+            service.interrupted ||
+            (service.playing && engine == ProcessingState.idle));
     // As the in-app button: a failed, finished or released engine offers
     // Play, whatever just_audio's playing flag says.
     final playing =
-        service.playing &&
-        !failed &&
-        engine != ProcessingState.completed &&
-        engine != ProcessingState.idle;
-    final first = hasPrevious ? 1 : 0;
+        reconnecting ||
+        (service.playing &&
+            !failed &&
+            engine != ProcessingState.completed &&
+            engine != ProcessingState.idle);
+    final playPause = playing ? MediaControl.pause : MediaControl.play;
+    // Android fills its places in this order: beside Play, then outside.
+    // Previous stays at the first message, where it starts it again, so
+    // nothing takes its place; Next is last and can go without moving any.
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final first = !android && hasPrevious ? 1 : 0;
     return PlaybackState(
-      controls: [
-        if (hasPrevious) MediaControl.skipToPrevious,
-        skipBack,
-        playing ? MediaControl.pause : MediaControl.play,
-        skipForward,
-        if (hasNext) MediaControl.skipToNext,
-      ],
+      controls: android
+          ? [
+              skipBack,
+              playPause,
+              skipForward,
+              previousMessage,
+              if (hasNext) nextMessage,
+            ]
+          : [
+              if (hasPrevious) MediaControl.skipToPrevious,
+              skipBack,
+              playPause,
+              skipForward,
+              if (hasNext) MediaControl.skipToNext,
+            ],
       systemActions: const {
         MediaAction.seek,
         MediaAction.seekForward,
@@ -221,7 +280,9 @@ class KharisAudioHandler extends BaseAudioHandler
         MediaAction.stop,
       },
       androidCompactActionIndices: [first, first + 1, first + 2],
-      processingState: _processingOf(engine, failed: failed),
+      processingState: reconnecting
+          ? AudioProcessingState.buffering
+          : _processingOf(engine, failed: failed),
       playing: playing,
       updatePosition: service.position,
       bufferedPosition: service.bufferedPosition,
@@ -271,6 +332,22 @@ class KharisAudioHandler extends BaseAudioHandler
   @override
   Future<void> skipToPrevious() async => _service?.skipToPrevious();
 
+  /// The Android buttons [previousMessage] and [nextMessage].
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    switch (name) {
+      case _previousName:
+        await skipToPrevious();
+      case _nextName:
+        await skipToNext();
+      default:
+        return super.customAction(name, extras);
+    }
+  }
+
   /// A tap on a queue entry (Android Auto, CarPlay): plays it in the same
   /// queue, as a tap in Up next does.
   @override
@@ -283,9 +360,54 @@ class KharisAudioHandler extends BaseAudioHandler
     await service.play(playbackQueue.items[index], queue: playbackQueue.items);
   }
 
+  /// How soon after a stop the notification must go for the two to be one
+  /// swipe. On a Galaxy S21 they came a tenth of a second apart.
+  static const Duration _swipeWindow = Duration(seconds: 2);
+
+  /// When [stop] last paused a playing message.
+  DateTime? _stoppedAt;
+
+  /// Stop from the phone, a headset or a car. A message that is playing only
+  /// pauses, keeping its place, its queue and its notification, so it is
+  /// still there to carry on. One already paused is closed.
   @override
   Future<void> stop() async {
+    if (!playbackState.value.playing) return _close();
+    _stoppedAt = DateTime.now();
+    await pause();
+  }
+
+  /// Android: the notification was removed.
+  ///
+  /// Samsung shows one media card, and swiping it away (another app's, say)
+  /// tells every player to stop and removes every player's notification, the
+  /// one playing out of sight too (seen on a Galaxy S21, Dec 2026). So a
+  /// message still playing, or stopped only a moment ago, carries on, and its
+  /// notification comes back. Swiped away once paused, the message closes.
+  @override
+  Future<void> onNotificationDeleted() async {
+    final stoppedAt = _stoppedAt;
+    _stoppedAt = null;
+    if (playbackState.value.playing) {
+      // Publishing the message again posts its notification again.
+      mediaItem.add(mediaItem.value);
+    } else if (stoppedAt != null &&
+        DateTime.now().difference(stoppedAt) < _swipeWindow) {
+      await play();
+    } else {
+      await _close();
+    }
+  }
+
+  Future<void> _close() async {
     await _service?.stop();
     await super.stop();
   }
+
+  /// Android: the app was swiped away from Recents, which means "close it".
+  /// The message stops with its place saved. Left playing, the service kept
+  /// the whole app alive behind it, and opening the app again only showed
+  /// what was there before. (iOS ends the app itself.)
+  @override
+  Future<void> onTaskRemoved() => _close();
 }

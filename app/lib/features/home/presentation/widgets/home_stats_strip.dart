@@ -73,6 +73,31 @@ class HomeStatsStrip extends ConsumerWidget {
     );
   }
 
+  /// One streak; without one yet, an invitation rather than a nought.
+  KStat _streakCell({
+    required Key key,
+    required String label,
+    required int days,
+    required String icon,
+    required VoidCallback onTap,
+  }) => days == 0
+      ? KStat(
+          key: key,
+          label: label,
+          value: 'Start today',
+          semanticLabel: '$label streak. Start today',
+          onTap: onTap,
+        )
+      : KStat(
+          key: key,
+          label: label,
+          value: '$days',
+          icon: icon,
+          caption: 'day streak',
+          semanticLabel: '$label streak, ${_days(days)}',
+          onTap: onTap,
+        );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final streaks = ref.watch(streaksProvider);
@@ -80,22 +105,18 @@ class HomeStatsStrip extends ConsumerWidget {
     return KStatsStrip(
       stats: [
         _readingCell(context, ref),
-        KStat(
+        _streakCell(
           key: const Key('home-stat-reading-streak'),
           label: 'Reading',
-          value: '${streaks.readingStreak}',
+          days: streaks.readingStreak,
           icon: KIcons.flame,
-          caption: 'day streak',
-          semanticLabel: 'Reading streak, ${_days(streaks.readingStreak)}',
           onTap: () => context.go('/bible'),
         ),
-        KStat(
+        _streakCell(
           key: const Key('home-stat-messages-streak'),
           label: 'Messages',
-          value: '${streaks.messagesStreak}',
+          days: streaks.messagesStreak,
           icon: KIcons.messages,
-          caption: 'day streak',
-          semanticLabel: 'Messages streak, ${_days(streaks.messagesStreak)}',
           onTap: () => context.go('/messages'),
         ),
       ],

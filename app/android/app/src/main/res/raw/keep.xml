@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Release builds shrink resources, and audio_service looks its notification
+  icons up by name at runtime (getIdentifier), so the shrinker sees them as
+  unused and strips them. With the icons gone, every playback state update
+  threw ("You must specify an icon resource id to build a CustomAction"):
+  Android never saw the message playing, showed no media notification or
+  lock-screen controls, never promoted the service to the foreground, and
+  froze the app a minute or two after it left the screen.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*" />

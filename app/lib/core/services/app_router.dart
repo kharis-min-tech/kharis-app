@@ -15,15 +15,18 @@ import '../../features/giving/presentation/screens/giving_screen.dart';
 import '../../features/home/presentation/screens/branch_screen.dart';
 import '../../features/home/presentation/screens/dashboard_shell.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/messages/presentation/message_list.dart';
 import '../../features/messages/presentation/screens/messages_screen.dart';
-import '../../features/messages/presentation/screens/downloads_screen.dart';
 import '../../features/messages/presentation/screens/listening_history_screen.dart';
 import '../../features/messages/presentation/screens/message_search_screen.dart';
+import '../../features/onboarding/data/starter_messages.dart';
 import '../../features/onboarding/presentation/screens/branch_selection_screen.dart';
+import '../../features/onboarding/presentation/screens/first_message_screen.dart';
 import '../../features/onboarding/presentation/screens/login_screen.dart';
 import '../../features/onboarding/presentation/screens/register_screen.dart';
 import '../../features/onboarding/presentation/screens/role_selection_screen.dart';
 import '../../features/onboarding/presentation/screens/splash_screen.dart';
+import '../../features/onboarding/presentation/widgets/setup_frame.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/player/presentation/screens/full_player_screen.dart';
 import '../../features/playlists/presentation/screens/favorites_screen.dart';
@@ -39,6 +42,7 @@ import '../../features/onboarding/presentation/screens/forgot_password_screen.da
 import '../../features/onboarding/presentation/screens/verify_email_screen.dart';
 import '../../shared/network/api_error.dart';
 import '../../shared/providers/auth_provider.dart';
+import '../../ui/components/k_rising_route.dart';
 import 'notification_service.dart' show kharisMessengerKey;
 import '../../ui/gallery/component_gallery_screen.dart';
 
@@ -75,13 +79,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       // ── Onboarding ────────────────────────────────────────────────────────
       GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
+      // Press play first: skipped by someone who already has a message (a
+      // friend's shared link brought them here).
+      GoRoute(
+        path: '/first-message',
+        redirect: (context, state) =>
+            hasFirstMessage(ref) ? '/role-selection' : null,
+        builder: (context, state) => const FirstMessageScreen(),
+      ),
       GoRoute(
         path: '/role-selection',
-        builder: (context, state) => const RoleSelectionScreen(),
+        builder: (context, state) =>
+            const SetupFrame(child: RoleSelectionScreen()),
       ),
       GoRoute(
         path: '/branch-selection',
-        builder: (context, state) => const BranchSelectionScreen(),
+        builder: (context, state) =>
+            const SetupFrame(child: BranchSelectionScreen()),
       ),
 
       // ── Auth ──────────────────────────────────────────────────────────────
@@ -134,6 +148,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       filtering: state.uri.queryParameters['filters'] == '1',
                     ),
                   ),
+                  // One series, speaker or theme (the player's Explore
+                  // links). An unknown query falls back to Messages.
+                  GoRoute(
+                    path: 'collection',
+                    redirect: (context, state) =>
+                        messageCollectionFrom(state.uri.queryParameters) == null
+                        ? '/messages'
+                        : null,
+                    builder: (context, state) => MessageCollectionScreen(
+                      collection: messageCollectionFrom(
+                        state.uri.queryParameters,
+                      )!,
+                    ),
+                  ),
                   sharedMessageRoute,
                 ],
               ),
@@ -169,14 +197,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // ── /giving is Give's old tab path, kept for saved links ─────────────
       GoRoute(path: '/giving', redirect: (context, state) => '/give'),
 
-      // ── Listening history and downloads (pushed) ──────────────────────────
+      // ── Listening history (pushed) ────────────────────────────────────────
       _navPage('/history', (state) => const ListeningHistoryScreen()),
-      _navPage('/downloads', (state) => const DownloadsScreen()),
+
+      // ── Downloads: Messages' Downloads tab, the one Downloads place ──────
+      GoRoute(
+        path: '/downloads',
+        redirect: (context, state) {
+          ref.read(messagesTabRequestProvider.notifier).state =
+              MessagesTab.downloads;
+          return '/messages';
+        },
+      ),
 
       // ── Full player (a full-screen sheet over the shell, no nav) ──────────
+      // Rises from the mini player and drags down to close.
       GoRoute(
         path: '/player',
-        builder: (context, state) => const FullPlayerScreen(),
+        pageBuilder: (context, state) => KRisingPage<void>(
+          key: state.pageKey,
+          child: const FullPlayerScreen(),
+        ),
       ),
 
       // ── /reading and /highlights land in the Bible tab ────────────────────

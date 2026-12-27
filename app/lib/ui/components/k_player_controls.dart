@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/kharis_theme.dart';
 import 'k_button.dart';
-import 'k_icon.dart';
 import 'k_layout.dart';
+import 'k_micro_motion.dart';
 
 /// One option of a [KSegmentedControl].
 @immutable
@@ -129,8 +129,8 @@ class _Segment extends StatelessWidget {
   }
 }
 
-/// The round primary play or pause button of the full player: 56 across, a
-/// spinner while the engine loads. The button stays live while loading, so a
+/// The round primary play or pause button of the full player: [size] across
+/// (56 unless set), a spinner while the engine loads. The button stays live while loading, so a
 /// stalled stream can still be paused.
 class KPlayButton extends StatelessWidget {
   const KPlayButton({
@@ -141,9 +141,13 @@ class KPlayButton extends StatelessWidget {
     this.playLabel = 'Play',
     this.pauseLabel = 'Pause',
     this.loadingLabel = 'Loading',
+    this.size = KSize.cta,
   });
 
   final bool playing;
+
+  /// Its diameter. The glyph grows with it.
+  final double size;
   final bool loading;
 
   /// Null disables the button.
@@ -155,6 +159,7 @@ class KPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
+    final glyph = KSize.navIcon * size / KSize.cta;
 
     return Semantics(
       button: true,
@@ -173,19 +178,19 @@ class KPlayButton extends StatelessWidget {
             onTap: onPressed,
             customBorder: const CircleBorder(),
             child: SizedBox.square(
-              dimension: KSize.cta,
+              dimension: size,
               child: Center(
                 child: loading
                     ? SizedBox.square(
-                        dimension: KSize.navIcon,
+                        dimension: glyph,
                         child: CircularProgressIndicator(
                           strokeWidth: KSize.tabUnderline,
                           color: k.onPrimary,
                         ),
                       )
-                    : KIcon(
-                        playing ? KIcons.pause : KIcons.play,
-                        size: KSize.navIcon,
+                    : KPlayPauseIcon(
+                        playing: playing,
+                        size: glyph,
                         color: k.onPrimary,
                       ),
               ),
@@ -199,14 +204,23 @@ class KPlayButton extends StatelessWidget {
 
 /// A transport button that shows a short text instead of an icon, such as
 /// "−15" and "+30" for the time skips (the icon set has no glyph for them).
-/// At least 44 square.
-class KTransportTextButton extends StatelessWidget {
+/// At least [size] square (44 unless set). A press leans the text the way it
+/// skipped ([lean]).
+class KTransportTextButton extends StatefulWidget {
   const KTransportTextButton({
     super.key,
     required this.text,
     required this.label,
     required this.onPressed,
+    this.size = KSize.touchMin,
+    this.lean = 0,
   });
+
+  /// −1 leans back, 1 leans forward, 0 stays still.
+  final int lean;
+
+  /// Its smallest width and height.
+  final double size;
 
   /// What the button shows.
   final String text;
@@ -218,13 +232,34 @@ class KTransportTextButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
+  State<KTransportTextButton> createState() => _KTransportTextButtonState();
+}
+
+class _KTransportTextButtonState extends State<KTransportTextButton> {
+  final _lean = KLeanController();
+
+  @override
+  void dispose() {
+    _lean.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final k = context.k;
+    final size = widget.size;
+    final press = widget.onPressed;
+    final onPressed = press == null
+        ? null
+        : () {
+            _lean.lean();
+            press();
+          };
 
     return Semantics(
       button: true,
       enabled: onPressed != null,
-      label: label,
+      label: widget.label,
       onTap: onPressed,
       excludeSemantics: true,
       child: Opacity(
@@ -238,19 +273,20 @@ class KTransportTextButton extends StatelessWidget {
           child: InkWell(
             onTap: onPressed,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: KSize.touchMin,
-                minHeight: KSize.touchMin,
-              ),
+              constraints: BoxConstraints(minWidth: size, minHeight: size),
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: KSpace.xs),
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    style: KharisText.title.copyWith(color: k.text),
+                  child: KLean(
+                    controller: _lean,
+                    direction: widget.lean,
+                    child: Text(
+                      widget.text,
+                      maxLines: 1,
+                      style: KharisText.title.copyWith(color: k.text),
+                    ),
                   ),
                 ),
               ),
