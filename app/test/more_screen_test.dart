@@ -170,6 +170,7 @@ Future<SharedPreferences> _pumpMore(
         sharedPreferencesProvider.overrideWithValue(prefs),
         firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
         currentUserProvider.overrideWith((ref) => Stream.value(user)),
+        firestoreUidProvider.overrideWithValue(user?.id),
         // The forms keep the tab nav, whose mini player reads this.
         currentSermonProvider.overrideWith((ref) => null),
         currentBranchProvider.overrideWith((ref) => Stream.value(branch)),

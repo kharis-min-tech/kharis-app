@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/firebase_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/app_router.dart';
+import '../../features/home/data/inbox_repository.dart';
 import 'auth_provider.dart';
 import 'branch_provider.dart';
 import 'onboarding_provider.dart';
@@ -21,10 +22,15 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   final router = ref.read(appRouterProvider);
   return NotificationService(
     router: router,
+    // Direct pushes reach a member through the devices their account lists.
+    saveToken: (token) =>
+        ref.read(apiAuthRepositoryProvider).registerDevice(token),
     // A push is the signal that the content behind it changed. The
     // announcement feed is a cached API future, so without this the member
     // taps "new announcement" and lands on a feed that does not contain it.
     onContentPush: (type) {
+      // Any push may have added an inbox message.
+      ref.invalidate(inboxProvider);
       switch (type) {
         case 'announcement':
         case 'news':
@@ -46,7 +52,18 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 /// first frame (the future is never awaited by the widget tree). It never
 /// shows the OS permission prompt itself.
 final notificationInitProvider = FutureProvider<void>((ref) async {
-  await ref.read(notificationServiceProvider).init();
+  final service = ref.read(notificationServiceProvider);
+  await service.init();
+  // A member who signs in after launch registers this device then.
+  ref.listen<String?>(
+    currentUserProvider.select((user) {
+      final u = user.valueOrNull;
+      return u == null || u.role == 'guest' ? null : u.id;
+    }),
+    (previous, next) {
+      if (next != null && next != previous) unawaited(service.syncToken());
+    },
+  );
   // Read, not watch: a gate rebuild must never re-run init() (and register
   // every FCM handler twice).
   ref.read(notificationPermissionGateProvider);
@@ -54,8 +71,8 @@ final notificationInitProvider = FutureProvider<void>((ref) async {
 
 /// Shows the OS notification prompt once, and only once the member is in the
 /// app: onboarding is complete, or they are signed in with a real account.
-/// That is the router's "past the welcome screen" test, minus guests: every
-/// launch signs in anonymously, so a guest session alone proves nothing.
+/// That is the router's "past the welcome screen" test, minus guests: a
+/// guest session alone proves nothing.
 ///
 /// Asking on the very first frame (as the app used to) put the system sheet
 /// over the welcome screen, before the member knew what the app was, which is

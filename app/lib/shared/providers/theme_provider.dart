@@ -28,17 +28,16 @@ class ThemeModeController extends StateNotifier<ThemeMode> {
     if (mode == state) return;
     state = mode;
     await _ref.read(sharedPreferencesProvider).setString(
-          _kThemeModeKey,
-          switch (mode) {
-            ThemeMode.light => 'light',
-            ThemeMode.dark => 'dark',
-            ThemeMode.system => 'system',
-          },
-        );
+      _kThemeModeKey,
+      switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      },
+    );
   }
 }
 
-final themeModeProvider =
-    StateNotifierProvider<ThemeModeController, ThemeMode>(
+final themeModeProvider = StateNotifierProvider<ThemeModeController, ThemeMode>(
   ThemeModeController.new,
 );

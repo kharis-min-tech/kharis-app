@@ -38,14 +38,16 @@ class OnboardingRepository {
   Future<void> setBranchSyncPending(bool pending) =>
       _prefs.setBool(_branchPendingKey, pending);
 
+  /// Marks onboarding done. [branch] is optional: the member may skip the
+  /// branch step and choose one later from More.
   Future<void> completeOnboarding({
     required String role,
-    required String branch,
+    String? branch,
   }) async {
     await Future.wait([
       _prefs.setBool(_completedKey, true),
       _prefs.setString(_roleKey, role),
-      _prefs.setString(_branchKey, branch),
+      if (branch != null) _prefs.setString(_branchKey, branch),
     ]);
   }
 

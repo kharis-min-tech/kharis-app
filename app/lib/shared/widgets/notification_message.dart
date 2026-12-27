@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:kharis_app/theme/kharis_theme.dart';
 
 class NotificationMessage {
   static void showError(BuildContext context, {required String message}) {
@@ -59,9 +60,8 @@ class _Messenger extends StatelessWidget {
                 child: Text(
                   message,
                   // maxLines: 3,
-                  style: TextStyle(
+                  style: KharisText.link.copyWith(
                     fontWeight: FontWeight.w800,
-                    fontSize: 14.sp,
                     color: Color(isErrorMessage ? 0xffEA4336 : 0xFF2FC55B),
                   ),
                 ),

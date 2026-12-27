@@ -87,6 +87,7 @@ void main() {
     cacheServiceProvider.overrideWithValue(FakeCacheService()),
     firestoreProvider.overrideWithValue(db),
     currentUserProvider.overrideWith((ref) => Stream.value(member)),
+    firestoreUidProvider.overrideWithValue(member.id),
     sermonsProvider.overrideWith((ref) async => library),
     // Playlist artwork resolves messages by id through the library; keep it
     // off the network so no retry timer outlives the test.
@@ -329,6 +330,7 @@ void main() {
           overrides: [
             firestoreProvider.overrideWithValue(db),
             currentUserProvider.overrideWith((ref) => Stream.value(member)),
+            firestoreUidProvider.overrideWithValue(member.id),
             sermonsProvider.overrideWith((ref) async => library),
             videosProvider.overrideWith((ref) async => const <Sermon>[]),
             audioPlayerServiceProvider.overrideWithValue(audio),
