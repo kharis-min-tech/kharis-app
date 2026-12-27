@@ -178,7 +178,7 @@ class ApiAuthRepository implements AuthRepository {
   Future<void> refresh() async {
     if (!_isMember) return;
     try {
-      final user = _userFrom((await _api.me()).data);
+      final user = _profileFrom((await _api.me()).data);
       if (user != null) await _setUser(user);
     } catch (e) {
       // A 401 has already ended the session (SessionExpiryInterceptor);
@@ -206,8 +206,7 @@ class ApiAuthRepository implements AuthRepository {
     String? firstName,
     String? lastName,
   }) async {
-    String? clean(String? v) =>
-        v == null || v.trim().isEmpty ? null : v.trim();
+    String? clean(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
     final Response response;
     try {
       // Never a role: the API decides it.
@@ -419,7 +418,7 @@ class ApiAuthRepository implements AuthRepository {
         debugPrint('[auth] PATCH users/me ${body.keys.toList()}');
       }
       final user =
-          _userFrom(response.data) ?? _userFrom((await _api.me()).data);
+          _profileFrom(response.data) ?? _profileFrom((await _api.me()).data);
       if (user != null) await _setUser(user);
       return _cached!;
     } catch (e) {
@@ -506,6 +505,19 @@ class ApiAuthRepository implements AuthRepository {
     final user = payload['user'];
     if (user is Map) return userFromApi(Map<String, dynamic>.from(user));
     return payload.containsKey('email') ? userFromApi(payload) : null;
+  }
+
+  /// The member from a /users/me reply. That reply has no role, so the
+  /// role login or register gave is kept rather than replaced by a default.
+  User? _profileFrom(Object? body) {
+    final user = _userFrom(body);
+    if (user == null) return null;
+    final payload = _payload(body);
+    final source = payload?['user'] is Map ? payload!['user'] as Map : payload;
+    final hasRole = source?['role'] is String;
+    return hasRole || _cached?.role == null
+        ? user
+        : user.copyWith(role: _cached!.role);
   }
 
   static String? _messageFrom(Object? body) => ApiError.messageOf(body);

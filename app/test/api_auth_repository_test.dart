@@ -342,6 +342,39 @@ void main() {
       await sub.cancel();
     });
 
+    test('GET /users/me has no role: the saved role is kept', () async {
+      store
+        ..token = 'tok-1'
+        ..user = User(
+          id: 'u-1',
+          email: 'grace@kharis.org',
+          displayName: 'Grace',
+          role: 'admin',
+          createdAt: DateTime(2025),
+        ).toJson();
+      // The live reply: the profile fields, never a role.
+      api.onMe = () async => _ok({
+        'status': true,
+        'data': {
+          'id': 'u-1',
+          'email': 'grace@kharis.org',
+          'displayName': 'Grace Renamed',
+          'imageUrl': '',
+          'isEmailVerified': true,
+        },
+      });
+
+      final emitted = <User?>[];
+      final sub = repo.authStateChanges.listen(emitted.add);
+      await pumpEventQueue();
+      await sub.cancel();
+
+      final user = emitted.last;
+      expect(user?.displayName, 'Grace Renamed');
+      expect(user?.role, 'admin');
+      expect(user?.photoUrl, isNull);
+    });
+
     test('ends the session when the API rejects the token', () async {
       store
         ..token = 'expired'

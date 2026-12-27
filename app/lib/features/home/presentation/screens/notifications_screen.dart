@@ -165,6 +165,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   bool _focusHandled = false;
   bool _inboxFocusHandled = false;
+  bool _inboxReloadedForFocus = false;
 
   @override
   Widget build(BuildContext context) {
@@ -333,8 +334,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     if (_inboxFocusHandled || id == null) return;
     final items = inboxAsync.valueOrNull;
     if (inboxAsync.isLoading || items == null) return;
-    _inboxFocusHandled = true;
     final match = items.where((i) => i.id == id).firstOrNull;
+    if (match == null && !_inboxReloadedForFocus) {
+      // The inbox may have loaded before this push arrived: reload it once.
+      _inboxReloadedForFocus = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(inboxProvider.notifier).refresh();
+      });
+      return;
+    }
+    _inboxFocusHandled = true;
     if (match == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _openInbox(match);

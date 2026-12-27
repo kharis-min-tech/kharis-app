@@ -138,12 +138,20 @@ final notificationPrefsProvider = StreamProvider<Map<String, bool>>((ref) {
 /// changes, causing redirect logic to re-evaluate the current location.
 class RouterNotifier extends ChangeNotifier {
   RouterNotifier(this._ref) {
-    _ref.listen<AsyncValue<User?>>(currentUserProvider, (_, _) {
+    // Only what [redirect] reads: signing in or out. A profile change (a
+    // verified email, a new name or photo) must not refresh the router: a
+    // refresh racing a screen's pop puts the popped screen back.
+    _ref.listen<bool>(currentUserProvider.select(_isMember), (_, _) {
       notifyListeners();
     });
   }
 
   final Ref _ref;
+
+  static bool _isMember(AsyncValue<User?> state) {
+    final user = state.valueOrNull;
+    return user != null && user.role != 'guest' && user.email.isNotEmpty;
+  }
 
   /// Called by [GoRouter] on every navigation and after [notifyListeners].
   String? redirect(BuildContext context, GoRouterState state) {
@@ -156,9 +164,7 @@ class RouterNotifier extends ChangeNotifier {
     // Welcome and role selection.
     if (location == '/') {
       final completed = _ref.read(onboardingCompletedProvider);
-      final user = _ref.read(currentUserProvider).valueOrNull;
-      final member =
-          user != null && user.role != 'guest' && user.email.isNotEmpty;
+      final member = _isMember(_ref.read(currentUserProvider));
       if (completed || member) {
         return lastTabLocation(
           _ref

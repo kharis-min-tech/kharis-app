@@ -139,7 +139,7 @@ jobs:
   # --------------------------------------------------
   build-ios:
     name: Build iOS RC IPA
-    runs-on: macos-latest
+    runs-on: xcode-27
     needs: build-number
 
     env:
@@ -149,6 +149,18 @@ jobs:
       REQUIRED_ASSOCIATED_DOMAIN: applinks:kharis-app-47c49.web.app
 
     steps:
+      # Apple rejects uploads built with an SDK older than iOS 27 (ITMS-90725).
+      - name: Check Xcode is 27 or later
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          major="$(xcodebuild -version | awk '/^Xcode/ {split($2, v, "."); print v[1]}')"
+          if (( major < 27 )); then
+            echo "::error::Xcode $major is too old: App Store uploads need the iOS 27 SDK (Xcode 27+)."
+            exit 1
+          fi
+
       # 1. Checkout source
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
