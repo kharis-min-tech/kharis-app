@@ -923,9 +923,22 @@ class AudioPlayerService {
       queue.items.length,
       queue.index + (_linesUpNext ? 2 : 1),
     );
+    final starting = Object();
+    if (_engineStart != null) {
+      // Called off first: see [_engineStart].
+      _engineStart = starting;
+      await _release();
+      if (token != _loadToken) {
+        if (identical(_engineStart, starting)) _engineStart = null;
+        return false;
+      }
+    }
     _hasWindow = true;
     _windowStart = start;
 
+    _engineStart = _player.processingState == ProcessingState.idle
+        ? starting
+        : null;
     _loadsInFlight++;
     _loadingTo = initialPosition;
     final load = _player.setAudioSources(
@@ -960,10 +973,22 @@ class AudioPlayerService {
       await _release();
       return false;
     } finally {
+      if (identical(_engineStart, starting)) _engineStart = null;
       _loadsInFlight--;
       if (_loadsInFlight == 0) _loadingTo = null;
     }
   }
+
+  /// Marks the load bringing the native player up, as the first one after
+  /// opening the app does; null when none is.
+  ///
+  /// just_audio cannot take a second load during that start: the two wait on
+  /// each other, and nothing plays again until the app is closed. Opening the
+  /// app from a shared link did exactly that, asking for its message while
+  /// the last one was being put back, so [_loadSource] calls the start off
+  /// first. A load on a player already up replaces the one before it by
+  /// itself.
+  Object? _engineStart;
 
   static String _describe(Object error) {
     if (error is TimeoutException) {

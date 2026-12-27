@@ -21,6 +21,7 @@ class KIconButton extends StatelessWidget {
     required this.onPressed,
     this.variant = KIconButtonVariant.plain,
     this.color,
+    this.glyph,
   });
 
   /// One of the [KIcons] paths.
@@ -35,6 +36,9 @@ class KIconButton extends StatelessWidget {
 
   /// Defaults to the theme's text colour.
   final Color? color;
+
+  /// Drawn in place of [icon], for one that moves when it changes.
+  final Widget? glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +79,9 @@ class KIconButton extends StatelessWidget {
                   onTap: onPressed,
                   child: SizedBox.square(
                     dimension: KSize.chip,
-                    child: Center(child: KIcon(icon, color: color ?? k.text)),
+                    child: Center(
+                      child: glyph ?? KIcon(icon, color: color ?? k.text),
+                    ),
                   ),
                 ),
               ),

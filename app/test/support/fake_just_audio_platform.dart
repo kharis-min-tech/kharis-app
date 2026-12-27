@@ -23,6 +23,10 @@ class FakeJustAudioPlatform extends JustAudioPlatform {
   /// this completes: a slow network. Consumed by that one load.
   Future<void>? holdNextLoad;
 
+  /// When set, the native player is not up until this completes: a cold
+  /// start. Consumed by the one player.
+  Future<void>? holdInit;
+
   /// A native player that is already released: the disposePlayer call fails
   /// and the player has no dispose() fallback, so just_audio surfaces an
   /// UnimplementedError from stop().
@@ -50,6 +54,9 @@ class FakeJustAudioPlatform extends JustAudioPlatform {
 
   @override
   Future<AudioPlayerPlatform> init(InitRequest request) async {
+    final hold = holdInit;
+    holdInit = null;
+    if (hold != null) await hold;
     final created = FakeAudioPlatformPlayer(request.id, this);
     player = created;
     return created;

@@ -152,6 +152,7 @@ class _MessageMenu extends ConsumerWidget {
         ? await audio.playNext(sermon)
         : await audio.addToQueue(sermon);
     if (!added) return;
+    KHaptics.tap();
     // Playing now, or queued already: nothing to undo.
     final changed = before != null && audio.queue != before;
     messenger

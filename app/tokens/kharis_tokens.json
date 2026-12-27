@@ -1230,6 +1230,11 @@
       "$value": "150ms",
       "$description": "Selection and press changes"
     },
+    "pop": {
+      "$type": "duration",
+      "$value": "280ms",
+      "$description": "One small confirming movement: a liked heart, a download's tick, a count going up. Off when reduce motion is on"
+    },
     "typing": {
       "$type": "duration",
       "$value": "1200ms",

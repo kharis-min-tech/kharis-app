@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:kharis_app/features/home/data/bible_repository.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
+import 'package:kharis_app/shared/providers/clock_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
+import '../message_filters.dart';
 import '../message_list.dart';
+import '../widgets/message_filters_sheet.dart';
 
 /// How results are ordered; a single choice in the Sort sheet.
 enum SearchSort {
@@ -22,59 +25,26 @@ enum SearchSort {
   final String label;
 }
 
-/// A message's length band in the Length sheet.
-enum LengthBand {
-  under20('Under 20 min'),
-  from20to40('20\u201340 min'),
-  over40('Over 40 min');
-
-  const LengthBand(this.label);
-
-  final String label;
-
-  /// The band [duration] falls in; null when the length is unknown.
-  static LengthBand? of(Duration? duration) {
-    if (duration == null || duration <= Duration.zero) return null;
-    if (duration < const Duration(minutes: 20)) return under20;
-    if (duration <= const Duration(minutes: 40)) return from20to40;
-    return over40;
+/// [query] with its last word finished from [opened], the message it found:
+/// "what happe" becomes "what happens". Recent searches then hold words, not
+/// wherever typing happened to stop.
+String completedQuery(String query, Sermon opened) {
+  final words = query.trim().split(RegExp(r'\s+'));
+  final last = normaliseForSearch(words.last);
+  if (last.isEmpty) return query.trim();
+  final candidates = [
+    for (final w
+        in '${opened.title} ${opened.speaker} ${opened.series ?? ''}'.split(
+          RegExp(r"[^\p{L}\p{N}'\u2019]+", unicode: true),
+        ))
+      if (normaliseForSearch(w).startsWith(last)) w.toLowerCase(),
+  ];
+  // Already a whole word, or found some other way (the description).
+  if (candidates.isEmpty ||
+      candidates.any((w) => normaliseForSearch(w) == last)) {
+    return query.trim();
   }
-}
-
-/// What the search can be narrowed by, in chip order after Sort. Each opens
-/// a [KFilterSheet].
-enum SearchFilter {
-  book('Book'),
-  theme('Theme'),
-  series('Series'),
-  date('Date'),
-  length('Length');
-
-  const SearchFilter(this.label);
-
-  final String label;
-}
-
-/// The member's narrowing choices; an empty set lets everything through.
-typedef SearchFilters = Map<SearchFilter, Set<String>>;
-
-/// Whether [sermon] passes every filter in [filters]. A message with no
-/// known length fails only an active Length filter.
-bool matchesFilters(Sermon sermon, SearchFilters filters, BibleIndex canon) {
-  for (final MapEntry(key: filter, value: chosen) in filters.entries) {
-    if (chosen.isEmpty) continue;
-    final ok = switch (filter) {
-      SearchFilter.book => messageBooks(sermon, canon).any(chosen.contains),
-      SearchFilter.theme => chosen.contains(sermonTopic(sermon)),
-      SearchFilter.series => chosen.contains(sermon.series ?? ''),
-      SearchFilter.date => chosen.contains('${sermon.publishedAt?.year}'),
-      SearchFilter.length => chosen.contains(
-        LengthBand.of(sermon.duration)?.name,
-      ),
-    };
-    if (!ok) return false;
-  }
-  return true;
+  return [...words.take(words.length - 1), candidates.first].join(' ');
 }
 
 /// [results] in [sort] order; Most relevant keeps the order given.
@@ -96,10 +66,11 @@ List<Sermon> sortResults(List<Sermon> results, SearchSort sort) {
 }
 
 /// `/messages/search`: type to search the whole archive (titles, speakers,
-/// passages), sorted and narrowed by book, theme, series, date and length.
-/// The empty field lists recent searches; filters alone list the matching
-/// library. Opened from the Filter button ([filtering]), the keyboard
-/// stays down so the filters come first.
+/// passages), or pick filters alone. Before either, places to start: the last
+/// few searches, ways to browse, and how long there is to listen. After, one
+/// Filters button, each choice as a chip that comes off, and the results.
+/// Opened from Messages' Filter button ([filtering]), the filters come up
+/// first and the keyboard stays down.
 class MessageSearchScreen extends ConsumerStatefulWidget {
   const MessageSearchScreen({super.key, this.filtering = false});
 
@@ -114,9 +85,19 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
   late final TextEditingController _controller = TextEditingController(
     text: ref.read(sermonSearchProvider),
   );
-  final SearchFilters _filters = {};
+  MessageFilters _filters = const MessageFilters();
   SearchSort _sort = SearchSort.relevant;
   final _canon = BibleIndex.bundled();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.filtering) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openFilters());
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -132,46 +113,13 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
     ref.read(sermonSearchProvider.notifier).state = query;
   }
 
-  void _remember() =>
-      ref.read(recentSearchesProvider.notifier).add(_controller.text);
-
-  List<KFilterOption<String>> _options(SearchFilter filter) {
-    String n(int count) => count == 1 ? '1 message' : '$count messages';
-    return switch (filter) {
-      SearchFilter.book => [
-        for (final b in ref.read(messageBooksProvider))
-          KFilterOption(
-            value: b.usfm,
-            label: b.name,
-            meta: n(b.sermons.length),
-          ),
-      ],
-      SearchFilter.theme => [
-        for (final t in ref.read(categoryLabelsProvider))
-          if (t != 'All')
-            KFilterOption(
-              value: t,
-              label: t,
-              meta: n(ref.read(categoryCountsProvider)[t] ?? 0),
-            ),
-      ],
-      SearchFilter.series => [
-        for (final s in ref.read(seriesListProvider))
-          KFilterOption(value: s.name, label: s.name, meta: n(s.count)),
-      ],
-      SearchFilter.date => [
-        for (final y in ref.read(archiveYearsProvider))
-          KFilterOption(
-            value: '$y',
-            label: '$y',
-            meta: n(ref.read(archiveYearCountsProvider)[y] ?? 0),
-          ),
-      ],
-      SearchFilter.length => [
-        for (final b in LengthBand.values)
-          KFilterOption(value: b.name, label: b.label),
-      ],
-    };
+  /// Keeps the search once it has led somewhere: submitted, or a result
+  /// [opened]. Touching or scrolling the results is not enough.
+  void _remember([Sermon? opened]) {
+    final query = _controller.text;
+    ref
+        .read(recentSearchesProvider.notifier)
+        .add(opened == null ? query : completedQuery(query, opened));
   }
 
   Future<void> _openSort() async {
@@ -181,7 +129,7 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
       single: true,
       options: [
         for (final s in SearchSort.values)
-          KFilterOption(value: s, label: s.label),
+          KFilterOption(value: s, label: _sortLabel(s)),
       ],
       selected: {_sort},
     );
@@ -189,53 +137,37 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
     setState(() => _sort = chosen.firstOrNull ?? SearchSort.relevant);
   }
 
-  Future<void> _openFilter(SearchFilter filter) async {
-    final chosen = await showKFilterSheet<String>(
-      context: context,
-      title: filter.label,
-      options: _options(filter),
-      selected: _filters[filter] ?? const {},
+  /// With nothing typed there is nothing to be relevant to: filters alone
+  /// list newest first.
+  String _sortLabel(SearchSort sort) =>
+      sort == SearchSort.relevant && _controller.text.trim().isEmpty
+      ? 'Newest first'
+      : sort.label;
+
+  Future<void> _openFilters([MessageFacet? first]) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final chosen = await showMessageFiltersSheet(
+      context,
+      filters: _filters,
+      first: first,
     );
     if (chosen == null || !mounted) return;
-    setState(() => _filters[filter] = chosen);
-  }
-
-  String _chipLabel(SearchFilter filter) {
-    final chosen = _filters[filter] ?? const {};
-    if (chosen.isEmpty) return filter.label;
-    if (chosen.length > 1) return '${filter.label} \u00b7 ${chosen.length}';
-    final only = chosen.first;
-    return switch (filter) {
-      SearchFilter.book =>
-        ref
-                .read(messageBooksProvider)
-                .where((b) => b.usfm == only)
-                .firstOrNull
-                ?.name ??
-            only,
-      SearchFilter.length => LengthBand.values.byName(only).label,
-      _ => only,
-    };
+    setState(() => _filters = chosen);
   }
 
   @override
   Widget build(BuildContext context) {
     final query = ref.watch(sermonSearchProvider).trim();
-    final hasBooks = ref.watch(
-      messageBooksProvider.select((b) => b.isNotEmpty),
-    );
-    final filtering = _filters.values.any((s) => s.isNotEmpty);
-    final source = query.isNotEmpty
-        ? ref.watch(searchResultsProvider)
-        : filtering
-        ? newestFirst(ref.watch(sermonsProvider).valueOrNull ?? const [])
-        : const <Sermon>[];
-    final results = sortResults([
-      for (final s in source)
-        if (matchesFilters(s, _filters, _canon)) s,
-    ], _sort);
+    final filtering = !_filters.isEmpty;
+    final starting = query.isEmpty && !filtering;
+    final now = ref.watch(clockProvider)();
+    final results = starting
+        ? const <Sermon>[]
+        : sortResults([
+            for (final s in ref.watch(filterSourceProvider))
+              if (_filters.matches(s, canon: _canon, now: now)) s,
+          ], _sort);
     final loading = query.isNotEmpty && ref.watch(searchLoadingProvider);
-    final recent = ref.watch(recentSearchesProvider);
     final bottom =
         KSize.contentBottomPad + MediaQuery.paddingOf(context).bottom;
 
@@ -258,7 +190,7 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
                   KSpace.gutter,
-                  0,
+                  KSpace.md,
                   KSpace.gutter,
                   KSpace.lg,
                 ),
@@ -282,90 +214,101 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
                   ),
                 ),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: KSpace.section),
-                  child: KChipRow(
-                    key: const Key('search-filters'),
-                    children: [
-                      KChip(
-                        key: const ValueKey('search-filter-sort'),
-                        label: _sort == SearchSort.relevant
-                            ? 'Sort'
-                            : _sort.label,
-                        selected: _sort != SearchSort.relevant,
-                        showChevron: true,
-                        onTap: () => unawaited(_openSort()),
-                      ),
-                      for (final f in SearchFilter.values)
-                        if (f != SearchFilter.book || hasBooks)
-                          KChip(
-                            key: ValueKey('search-filter-${f.name}'),
-                            label: _chipLabel(f),
-                            selected: (_filters[f] ?? const {}).isNotEmpty,
-                            showChevron: true,
-                            onTap: () => unawaited(_openFilter(f)),
+              if (starting)
+                _Start(
+                  onSearch: (q) => setState(() => _setQuery(q)),
+                  onBrowse: (f) => unawaited(_openFilters(f)),
+                  onLength: (minutes) =>
+                      setState(() => _filters = _filters.withAtMost(minutes)),
+                )
+              else ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: KSpace.x3),
+                    child: KChipRow(
+                      key: const Key('search-filters'),
+                      children: [
+                        KChip(
+                          key: const ValueKey('search-filters-open'),
+                          label: filtering
+                              ? 'Filters \u00b7 ${_filters.count}'
+                              : 'Filters',
+                          leading: KIcons.filter,
+                          selected: filtering,
+                          onTap: () => unawaited(_openFilters()),
+                        ),
+                        for (final c in _filters.chips)
+                          _ActiveFilter(
+                            key: ValueKey('search-filter-${c.id}'),
+                            label: c.label,
+                            onRemove: () =>
+                                setState(() => _filters = c.without),
                           ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (query.isEmpty && !filtering)
-                _Recent(
-                  searches: recent,
-                  onPick: (q) => setState(() => _setQuery(q)),
-                  onRemove: ref.read(recentSearchesProvider.notifier).remove,
-                  onClear: ref.read(recentSearchesProvider.notifier).clear,
-                )
-              else if (results.isEmpty && loading)
-                const SliverToBoxAdapter(
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (results.isEmpty)
-                SliverToBoxAdapter(
-                  child: KEmptyState(
-                    key: const Key('search-empty'),
-                    icon: KIcons.search,
-                    title: 'No messages found',
-                    hint: filtering
-                        ? 'Try fewer filters or another word.'
-                        : 'Try another word, a speaker or a passage.',
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KSpace.gutter,
-                  ),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: KSpace.lg),
-                          child: Text(
-                            '${results.length == 1 ? '1 message' : '${results.length} messages'}'
-                            ' \u00b7 Sorted by ${_sort.label.toLowerCase()}',
-                            key: const Key('search-count'),
-                            style: KharisText.meta.copyWith(
-                              color: context.k.muted,
-                            ),
+                if (results.isEmpty && loading)
+                  const SliverToBoxAdapter(
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (results.isEmpty)
+                  SliverToBoxAdapter(
+                    child: KEmptyState(
+                      key: const Key('search-empty'),
+                      icon: KIcons.search,
+                      title: 'No messages found',
+                      hint: filtering
+                          ? 'Try fewer filters or another word.'
+                          : 'Try another word, a speaker or a passage.',
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KSpace.gutter,
+                    ),
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  results.length == 1
+                                      ? '1 message'
+                                      : '${results.length} messages',
+                                  key: const Key('search-count'),
+                                  style: KharisText.meta.copyWith(
+                                    color: context.k.muted,
+                                  ),
+                                ),
+                              ),
+                              Flexible(
+                                child: KTextLink(
+                                  key: const Key('search-sort'),
+                                  label: _sortLabel(_sort),
+                                  semanticLabel: 'Sort: ${_sortLabel(_sort)}',
+                                  onTap: () => unawaited(_openSort()),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      KSliverListGroup(
-                        key: const Key('search-results'),
-                        itemCount: results.length,
-                        itemBuilder: (context, i) => Listener(
-                          onPointerDown: (_) => _remember(),
-                          child: MessageRow(
+                        KSliverListGroup(
+                          key: const Key('search-results'),
+                          itemCount: results.length,
+                          itemBuilder: (context, i) => MessageRow(
                             key: ValueKey('search-${results[i].id}'),
                             sermon: results[i],
+                            onPlay: () => _remember(results[i]),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+              ],
               SliverPadding(padding: EdgeInsets.only(bottom: bottom)),
             ],
           ),
@@ -375,50 +318,156 @@ class _MessageSearchScreenState extends ConsumerState<MessageSearchScreen> {
   }
 }
 
-class _Recent extends StatelessWidget {
-  const _Recent({
-    required this.searches,
-    required this.onPick,
-    required this.onRemove,
-    required this.onClear,
-  });
+/// A filter that is on, as a chip with a cross: a tap takes it off.
+class _ActiveFilter extends StatelessWidget {
+  const _ActiveFilter({super.key, required this.label, required this.onRemove});
 
-  final List<String> searches;
-  final ValueChanged<String> onPick;
-  final ValueChanged<String> onRemove;
-  final VoidCallback onClear;
+  final String label;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    if (searches.isEmpty) return const SliverToBoxAdapter();
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
-      sliver: SliverList.list(
-        key: const Key('search-recent'),
-        children: [
-          KSectionHeader(
-            title: 'Recent searches',
-            actionLabel: 'Clear',
-            onAction: onClear,
-          ),
-          KListGroup(
-            children: [
-              for (final q in searches)
-                KListRow(
-                  key: ValueKey('recent-$q'),
-                  title: q,
-                  leading: const KIconTile(KIcons.search),
-                  trailing: KIconButton(
-                    icon: KIcons.close,
-                    label: 'Remove $q',
-                    onPressed: () => onRemove(q),
+    final k = context.k;
+    return Semantics(
+      button: true,
+      label: 'Remove $label',
+      onTap: onRemove,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(KRadius.chip)),
+          side: BorderSide(color: k.line, width: KSize.outline),
+        ),
+        child: InkWell(
+          onTap: onRemove,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KSpace.xl),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: KharisText.itemTitle.copyWith(
+                    color: k.text,
+                    height: 1.0,
                   ),
-                  onTap: () => onPick(q),
                 ),
+                const SizedBox(width: KSpace.sm),
+                KIcon(KIcons.close, size: KSize.iconSm, color: k.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Before anything is typed: the last few searches, ways to browse, and
+/// "I have…" for how long there is to listen.
+class _Start extends ConsumerWidget {
+  const _Start({
+    required this.onSearch,
+    required this.onBrowse,
+    required this.onLength,
+  });
+
+  final ValueChanged<String> onSearch;
+
+  /// Opens the filters at that facet.
+  final ValueChanged<MessageFacet> onBrowse;
+
+  /// Minutes.
+  final ValueChanged<int> onLength;
+
+  /// Recent searches shown: a way back, not a history.
+  static const int _recentShown = 3;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recent = ref.watch(recentSearchesProvider);
+    final forget = ref.read(recentSearchesProvider.notifier);
+    final browse = [
+      (MessageFacet.theme, 'Themes', KIcons.sparkle),
+      if (ref.watch(seriesListProvider.select((s) => s.isNotEmpty)))
+        (MessageFacet.series, 'Series', KIcons.collection),
+      if (ref.watch(messageBooksProvider.select((b) => b.isNotEmpty)))
+        (MessageFacet.book, 'Bible books', KIcons.bookOpen),
+      if (ref.watch(archiveYearsProvider.select((y) => y.isNotEmpty)))
+        (MessageFacet.date, 'Years', KIcons.calendar),
+    ];
+    return SliverList.list(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            KSpace.gutter,
+            KSpace.md,
+            KSpace.gutter,
+            0,
+          ),
+          child: Column(
+            key: const Key('search-start'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (recent.isNotEmpty) ...[
+                KSectionHeader(
+                  title: 'Recent',
+                  actionLabel: 'Clear',
+                  onAction: forget.clear,
+                ),
+                KListGroup(
+                  children: [
+                    for (final q in recent.take(_recentShown))
+                      KListRow(
+                        key: ValueKey('recent-$q'),
+                        title: q,
+                        leading: const KIconTile(KIcons.search),
+                        trailing: KIconButton(
+                          icon: KIcons.close,
+                          label: 'Remove $q',
+                          onPressed: () => forget.remove(q),
+                        ),
+                        onTap: () => onSearch(q),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: KSpace.section),
+              ],
+              const KSectionHeader(title: 'Browse'),
+              KListGroup(
+                children: [
+                  for (final (facet, label, icon) in browse)
+                    KListRow(
+                      key: ValueKey('search-browse-${facet.name}'),
+                      title: label,
+                      leading: KIconTile(icon),
+                      showChevron: true,
+                      onTap: () => onBrowse(facet),
+                    ),
+                ],
+              ),
+              const SizedBox(height: KSpace.section),
+              const KSectionHeader(title: 'I have\u2026'),
             ],
           ),
-        ],
-      ),
+        ),
+        KChipRow(
+          children: [
+            for (final (minutes, label) in const [
+              (15, '15 min'),
+              (30, '30 min'),
+              (60, 'An hour'),
+            ])
+              KChip(
+                key: ValueKey('search-have-$minutes'),
+                label: label,
+                onTap: () => onLength(minutes),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

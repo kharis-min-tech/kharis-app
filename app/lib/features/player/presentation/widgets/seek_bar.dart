@@ -220,6 +220,16 @@ class _SeekBarState extends State<SeekBar> {
     }
   }
 
+  /// Whether dragging from [from] to [to] passes a note, the member's or a
+  /// friend's: felt as a tick, so a note can be found without looking.
+  bool _crossesNote(double? from, double to) {
+    if (from == null || from == to) return false;
+    final a = _durationAt(from < to ? from : to);
+    final b = _durationAt(from < to ? to : from);
+    bool between(Duration at) => at > a && at <= b;
+    return widget.pins.any(between) || _friends.any((n) => between(n.at));
+  }
+
   /// Notes this bar actually marks: none until the duration is known, and
   /// never one outside the timeline. Counted before merging, so the spoken
   /// count matches the member's notes, not the painted beads.
@@ -295,9 +305,11 @@ class _SeekBarState extends State<SeekBar> {
                 _open = null;
                 _dragFraction = _fractionAt(d.localPosition.dx, width);
               }),
-              onHorizontalDragUpdate: (d) => setState(() {
-                _dragFraction = _fractionAt(d.localPosition.dx, width);
-              }),
+              onHorizontalDragUpdate: (d) {
+                final to = _fractionAt(d.localPosition.dx, width);
+                if (_crossesNote(_dragFraction, to)) KHaptics.tick();
+                setState(() => _dragFraction = to);
+              },
               onHorizontalDragEnd: (_) {
                 final f = _dragFraction;
                 if (f != null) widget.onSeek(_durationAt(f));
