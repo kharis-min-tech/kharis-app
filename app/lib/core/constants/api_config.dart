@@ -91,10 +91,7 @@ class AppConstants {
   static const String userObject = "userObject";
   static const String userToken = "userToken";
   static const String verificationToken = "verificationToken";
-  static const String cloudinaryUploadPresetName = "faramove-mobile";
   static const String cloudinaryUrl = "dll2cpmyv";
-
-  static const String documentsFolder = "FARAMOVE/DOCUMENTS";
 
   static const String identifier = "userIdentifier";
 
