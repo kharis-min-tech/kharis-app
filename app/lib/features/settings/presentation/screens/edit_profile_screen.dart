@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
@@ -20,7 +19,10 @@ import 'package:kharis_app/shared/providers/campus_config_provider.dart';
 import 'package:kharis_app/shared/widgets/branch_picker_sheet.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
+import 'package:kharis_app/shared/widgets/verify_email_reminder.dart';
+
 import '../widgets/delete_account_flow.dart';
+import '../widgets/profile_photo_picker.dart';
 import 'settings_screen.dart' show kPrivacyPolicyUrl;
 
 /// Whether [user] has an editable member profile. Guests and signed-out
@@ -319,88 +321,25 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   /// Offers the library, the camera and (when there is a photo) removing
-  /// it; a picked photo is uploaded straight away.
+  /// it. A picked photo is only shown; Save uploads it.
   Future<void> _changePhoto() async {
     if (_uploading || _saving) return;
-    final hasPhoto = _photoUrl.isNotEmpty || _photoPreview != null;
-    final choice = await showKBottomSheet<_PhotoAction>(
-      context: context,
-      title: 'Profile photo',
-      builder: (sheet) => KListGroup(
-        children: [
-          KListRow(
-            key: const ValueKey('photo-choose'),
-            leading: const KIcon(KIcons.image),
-            title: 'Choose from library',
-            onTap: () => Navigator.of(sheet).pop(_PhotoAction.library),
-          ),
-          KListRow(
-            key: const ValueKey('photo-take'),
-            leading: const KIcon(KIcons.camera),
-            title: 'Take a photo',
-            onTap: () => Navigator.of(sheet).pop(_PhotoAction.camera),
-          ),
-          if (hasPhoto)
-            KListRow(
-              key: const ValueKey('photo-remove'),
-              leading: const KIcon(KIcons.trash),
-              title: 'Remove photo',
-              onTap: () => Navigator.of(sheet).pop(_PhotoAction.remove),
-            ),
-        ],
-      ),
+    final pick = await chooseProfilePhoto(
+      context,
+      ref,
+      hasPhoto: _photoUrl.isNotEmpty || _photoPreview != null,
     );
-    if (choice == null || !mounted) return;
-    if (choice == _PhotoAction.remove) {
-      setState(() {
-        _photoUrl = '';
-        _pendingPhoto = null;
-        _photoPreview = null;
-      });
-      return;
-    }
-    await _pickPhoto(
-      choice == _PhotoAction.camera ? PhotoSource.camera : PhotoSource.library,
-    );
-  }
-
-  /// Lets the member pick a photo and shows it; Save uploads it.
-  Future<void> _pickPhoto(PhotoSource source) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final k = context.k;
-    void fail(String message) => messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: KharisText.body.copyWith(color: k.onError),
-        ),
-        backgroundColor: k.error,
-      ),
-    );
-
-    final Uint8List? bytes;
-    try {
-      bytes = await ref.read(photoPickerProvider)(source);
-    } catch (_) {
-      // Most often a refused camera or photo library permission.
-      fail(
-        source == PhotoSource.camera
-            ? 'Could not open the camera. Check Kharis may use it in Settings.'
-            : 'Could not open your photos. Check Kharis may use them in '
-                  'Settings.',
-      );
-      return;
-    }
-    if (bytes == null || !mounted) return;
-    if (bytes.length > AvatarUploader.maxBytes) {
-      fail('That photo is too large. Choose one under 5 MB.');
-      return;
-    }
-    if (AvatarUploader.imageTypeOf(bytes) == null) {
-      fail('Choose a JPEG, PNG, GIF or WebP photo.');
-      return;
-    }
-    setState(() => _pendingPhoto = _photoPreview = bytes);
+    if (pick == null || !mounted) return;
+    setState(() {
+      switch (pick) {
+        case PhotoRemoved():
+          _photoUrl = '';
+          _pendingPhoto = null;
+          _photoPreview = null;
+        case PhotoPicked(:final bytes):
+          _pendingPhoto = _photoPreview = bytes;
+      }
+    });
   }
 
   Future<void> _pickBirthday() async {
@@ -485,11 +424,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (member.needsEmailVerification) ...[
+            const VerifyEmailReminder(),
+            const SizedBox(height: KSpace.x3),
+          ],
           Center(
-            child: _AvatarPicker(
+            child: ProfileAvatarPicker(
               photoUrl: _photoUrl,
               preview: _photoPreview,
-              initial: _initialOf(member),
+              initial: profileInitialOf(member.displayName, member.email),
               uploading: _uploading,
               onTap: _changePhoto,
             ),
@@ -606,114 +549,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-enum _PhotoAction { library, camera, remove }
-
-/// The letter shown when there is no photo: the display name's first, or
-/// the email's.
-String _initialOf(User member) {
-  final source = member.displayName.trim().isNotEmpty
-      ? member.displayName.trim()
-      : member.email.trim();
-  return source.isEmpty ? '?' : source.characters.first;
-}
-
-/// The member's photo in a circle with a camera badge; tap to change it.
-/// Shows the picked photo at once and a spinner over it while it uploads.
-class _AvatarPicker extends StatelessWidget {
-  const _AvatarPicker({
-    required this.photoUrl,
-    required this.preview,
-    required this.initial,
-    required this.uploading,
-    required this.onTap,
-  });
-
-  final String photoUrl;
-  final Uint8List? preview;
-  final String initial;
-  final bool uploading;
-  final VoidCallback onTap;
-
-  static const double _size = 104;
-  static const double _badge = 34;
-
-  @override
-  Widget build(BuildContext context) {
-    final k = context.k;
-    final fallback = KAvatar(initial: initial, size: _size);
-    final bytes = preview;
-    final Widget photo;
-    if (bytes != null) {
-      photo = Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true);
-    } else if (photoUrl.isNotEmpty) {
-      photo = CachedNetworkImage(
-        imageUrl: photoUrl,
-        fit: BoxFit.cover,
-        placeholder: (_, _) => fallback,
-        errorWidget: (_, _, _) => fallback,
-      );
-    } else {
-      photo = fallback;
-    }
-
-    return Semantics(
-      button: true,
-      label: uploading ? 'Uploading profile photo' : 'Change profile photo',
-      child: GestureDetector(
-        key: const ValueKey('profile-photo'),
-        onTap: uploading ? null : onTap,
-        child: SizedBox(
-          width: _size,
-          height: _size,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              ExcludeSemantics(
-                child: ClipOval(
-                  child: SizedBox.square(dimension: _size, child: photo),
-                ),
-              ),
-              if (uploading)
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: k.scrim,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: SizedBox.square(
-                        dimension: 28,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: k.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  width: _badge,
-                  height: _badge,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: k.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: k.bg, width: 3),
-                  ),
-                  child: KIcon(KIcons.camera, size: 16, color: k.onPrimary),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

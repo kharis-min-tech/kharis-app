@@ -29,6 +29,17 @@ class RecentLoginRequiredException implements Exception {
   String toString() => message;
 }
 
+/// Asked to resend a verification code for an email that is already
+/// verified. The profile is marked verified; nothing else to do.
+class EmailAlreadyVerifiedException implements Exception {
+  const EmailAlreadyVerifiedException([
+    this.message = 'Your email is already verified.',
+  ]);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// An auth request failed for a reason other than the member's input:
 /// offline, a timeout, or a server error. [message] is safe to show.
 class AuthRequestException implements Exception {
@@ -47,11 +58,14 @@ class AuthRequestException implements Exception {
 abstract class AuthRepository {
   Future<User> login(String email, String password);
 
+  /// Creates an account and signs in. The API emails a 6-digit code to
+  /// confirm the address; the account works before it is confirmed.
   Future<User> register({
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   });
 
   /// Starts a guest session kept on this device only: no account and no
@@ -60,10 +74,9 @@ abstract class AuthRepository {
 
   Future<void> logout();
 
-  /// Emails a password-reset link to [email].
+  /// Emails an 8-digit password-reset code to [email].
   ///
-  /// Throws [InvalidCredentialsException] with a readable message when the
-  /// address is malformed. An unknown address completes normally so the
+  /// Completes the same whether or not the email has an account, so the
   /// screen cannot be used to probe which emails have accounts.
   Future<void> sendPasswordResetEmail(String email);
 

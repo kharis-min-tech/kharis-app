@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/firebase_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/app_router.dart';
+import '../../features/home/data/inbox_repository.dart';
 import 'auth_provider.dart';
 import 'branch_provider.dart';
 import 'onboarding_provider.dart';
@@ -28,6 +29,8 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
     // announcement feed is a cached API future, so without this the member
     // taps "new announcement" and lands on a feed that does not contain it.
     onContentPush: (type) {
+      // Any push may have added an inbox message.
+      ref.invalidate(inboxProvider);
       switch (type) {
         case 'announcement':
         case 'news':

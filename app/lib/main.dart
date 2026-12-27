@@ -164,6 +164,8 @@ class KharisApp extends ConsumerWidget {
     // FCM setup (permission prompt, token, handlers) runs off the first frame:
     // this only kicks off the future, the widget tree never awaits it.
     ref.watch(notificationInitProvider);
+    // A 401 on a signed-in request ends the session: go to sign-in.
+    ref.watch(sessionExpiryRedirectProvider);
     // Keeps preference-gated topic subscriptions in step with saved prefs.
     ref.watch(notificationTopicSyncProvider);
     // Re-arms weekly event reminders and opens the event when a reminder

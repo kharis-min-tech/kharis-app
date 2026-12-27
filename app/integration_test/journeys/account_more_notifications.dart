@@ -71,7 +71,8 @@ class _FakeMemberAuth implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   }) async => user;
   @override
   Future<void> logout() async {}

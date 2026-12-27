@@ -1,11 +1,13 @@
-import 'dart:typed_data';
-
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/features/onboarding/data/api_auth_repository.dart';
+import 'package:kharis_app/features/onboarding/data/api_service.dart';
+import 'package:kharis_app/shared/models/user.dart';
+import 'package:kharis_app/shared/network/api_error.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 
 /// Why a profile photo upload failed, worded for the member.
@@ -17,25 +19,17 @@ class AvatarUploadException implements Exception {
   String toString() => message;
 }
 
-/// Uploads profile photos to the Kharis API (`POST users/me/profile-image`,
-/// stored on Cloudflare) and returns their public URL. The caller saves that
-/// URL on the profile with `PATCH users/me`.
+/// Step one of setting a profile photo: uploads the image to the Kharis API
+/// (`POST users/me/profile-image`, multipart field `file`) and returns its
+/// URL. The upload alone saves nothing: step two is
+/// `PATCH users/me {imageUrl}` ([ProfilePhotoSaver] does both).
+///
+/// Goes through the signed-in client, so a 401 ends the session like any
+/// other signed-in request ([ApiError]).
 class AvatarUploader {
-  AvatarUploader({required this._store, Dio? dio, String? url})
-    : _url = url ?? '${AppURL.baseUrl}${AppURL.profileImage}',
-      _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              sendTimeout: const Duration(seconds: 60),
-              receiveTimeout: const Duration(seconds: 30),
-            ),
-          );
+  AvatarUploader({required this._api});
 
-  final AuthSessionStore _store;
-  final Dio _dio;
-  final String _url;
+  final AuthApi _api;
 
   /// The largest photo the API takes.
   static const maxBytes = 5 * 1024 * 1024;
@@ -74,25 +68,15 @@ class AvatarUploader {
       );
     }
     final (subtype, ext) = type;
-    // The endpoint is public, but the session is sent when there is one.
-    final token = await _store.readToken();
     try {
-      final response = await _dio.post<Object?>(
-        _url,
-        data: FormData.fromMap({
+      final response = await _api.uploadProfileImage(
+        FormData.fromMap({
           'file': MultipartFile.fromBytes(
             bytes,
             filename: 'profile.$ext',
             contentType: DioMediaType('image', subtype),
           ),
         }),
-        options: Options(
-          headers: {
-            if (token != null && token.isNotEmpty)
-              'Authorization': 'Bearer $token',
-          },
-          responseType: ResponseType.json,
-        ),
       );
       final body = response.data;
       final data = body is Map ? body['data'] : null;
@@ -107,42 +91,59 @@ class AvatarUploader {
   }
 
   static String _messageFor(DioException e) {
-    final status = e.response?.statusCode;
-    final body = e.response?.data;
-    final message = body is Map ? body['message'] : null;
-    if (status == 401) {
-      return 'Your session has expired. Please sign in again.';
+    switch (e.response?.statusCode) {
+      case 401:
+        return ApiError.sessionExpired;
+      case 413:
+        return 'That photo is too large. Choose one under 5 MB.';
+      case 415:
+        return 'Choose a JPEG, PNG, GIF or WebP photo.';
     }
-    if (status == 413) {
-      return 'That photo is too large. Choose one under 5 MB.';
-    }
-    if (status == 415) return 'Choose a JPEG, PNG, GIF or WebP photo.';
-    if (status != null && status >= 400 && status < 500 && message is String) {
-      return message;
-    }
-    return switch (e.type) {
-      DioExceptionType.connectionError ||
-      DioExceptionType.connectionTimeout ||
-      DioExceptionType.sendTimeout ||
-      DioExceptionType.receiveTimeout =>
-        'No internet connection. Check it and try again.',
-      _ => 'The photo could not be uploaded. Please try again.',
-    };
+    return ApiError.describe(
+      e,
+      fallback: 'The photo could not be uploaded. Please try again.',
+    );
+  }
+}
+
+/// Both steps of setting a profile photo: upload, then save the returned URL
+/// on the profile with `PATCH users/me {imageUrl}`.
+class ProfilePhotoSaver {
+  ProfilePhotoSaver({required this._uploader, required this._auth});
+
+  final AvatarUploader _uploader;
+  final ApiAuthRepository _auth;
+
+  /// Uploads [bytes] and saves the URL on the profile. Returns the saved
+  /// profile. Throws [AvatarUploadException] when the upload fails (and
+  /// nothing is saved), or the auth exceptions when saving fails.
+  Future<User> save(Uint8List bytes) async {
+    final url = await _uploader.upload(bytes);
+    return _auth.updateProfile(photoUrl: url);
   }
 }
 
 final avatarUploaderProvider = Provider<AvatarUploader>(
-  (ref) => AvatarUploader(store: ref.watch(authSessionStoreProvider)),
+  (ref) => AvatarUploader(api: ref.watch(authApiProvider)),
+);
+
+final profilePhotoSaverProvider = Provider<ProfilePhotoSaver>(
+  (ref) => ProfilePhotoSaver(
+    uploader: ref.watch(avatarUploaderProvider),
+    auth: ref.watch(apiAuthRepositoryProvider),
+  ),
 );
 
 /// Where a new profile photo comes from.
 enum PhotoSource { library, camera }
 
 /// Lets the member pick a photo, returning its bytes, or null if they
-/// cancel. Picked photos are scaled to at most 1024 px and recompressed, so
-/// uploads stay small.
+/// cancel.
 typedef PhotoPicker = Future<Uint8List?> Function(PhotoSource source);
 
+/// Picks a photo, scales it to at most 1024 px and turns it into a JPEG, so
+/// HEIC photos (the iPhone default, and some Android cameras) upload too and
+/// uploads stay well under the API's 5 MB limit.
 final photoPickerProvider = Provider<PhotoPicker>((ref) {
   final picker = ImagePicker();
   return (source) async {
@@ -156,6 +157,27 @@ final photoPickerProvider = Provider<PhotoPicker>((ref) {
       imageQuality: 85,
       requestFullMetadata: false,
     );
-    return file?.readAsBytes();
+    if (file == null) return null;
+    return toUploadableJpeg(await file.readAsBytes());
   };
 });
+
+/// [bytes] as a JPEG no larger than 1024 px on its shorter side. Falls back
+/// to [bytes] where the platform cannot convert (web, tests); the upload
+/// then refuses anything that is not JPEG, PNG, GIF or WebP.
+Future<Uint8List> toUploadableJpeg(Uint8List bytes) async {
+  if (kIsWeb) return bytes;
+  try {
+    final jpeg = await FlutterImageCompress.compressWithList(
+      bytes,
+      minWidth: 1024,
+      minHeight: 1024,
+      quality: 85,
+      format: CompressFormat.jpeg,
+    );
+    return jpeg.isEmpty ? bytes : jpeg;
+  } catch (e) {
+    debugPrint('[photo] JPEG conversion skipped: $e');
+    return bytes;
+  }
+}

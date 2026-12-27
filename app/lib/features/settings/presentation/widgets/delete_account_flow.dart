@@ -10,11 +10,11 @@ import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/branch_provider.dart';
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 
-/// Shown once the account is gone, on the sign-in screen.
+/// Shown once the account is gone, on the welcome screen.
 const String kAccountDeletedMessage = 'Your account has been deleted.';
 
 /// Walks [user] through deleting their account: a confirmation that says
-/// what goes (with the password for email sign-ins), progress, then sign-in.
+/// what goes (with the password for email sign-ins), progress, then Welcome.
 /// Failures are shown and nothing is reported as done unless it is.
 Future<void> confirmDeleteAccount(BuildContext context, User user) async {
   final container = ProviderScope.containerOf(context, listen: false);
@@ -76,7 +76,8 @@ Future<void> _delete(
   container
     ..invalidate(onboardingCompletedProvider)
     ..invalidate(currentBranchProvider);
-  router.go('/login');
+  // Everything local is gone, so the app starts over at Welcome.
+  router.go('/');
   say(kAccountDeletedMessage);
 }
 
@@ -148,8 +149,9 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
       children: [
         Text('This permanently deletes:', style: body),
         for (final item in const [
-          'Your profile and sign-in',
-          'Notes saved on this device',
+          'Your profile, photo and sign-in',
+          'Your notifications and registered devices',
+          'Notes and history saved on this device',
         ])
           Padding(
             padding: const EdgeInsets.only(top: KSpace.xs),

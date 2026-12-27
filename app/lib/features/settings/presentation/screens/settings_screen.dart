@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'package:kharis_app/shared/widgets/verify_email_reminder.dart';
 import 'package:kharis_app/core/services/notification_service.dart'
     show NotificationPermission;
 import 'package:kharis_app/core/utils/service_time.dart' show startMinutes;
@@ -141,9 +142,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (signedIn)
-                          _ProfileCard(user: user)
-                        else
+                        if (signedIn) ...[
+                          _ProfileCard(user: user),
+                          if (user.needsEmailVerification) ...[
+                            const SizedBox(height: KSpace.x3),
+                            const VerifyEmailReminder(),
+                          ],
+                        ] else
                           const _SignInCard(),
                         const SizedBox(height: KSpace.xxl),
                         const _Tiles(),

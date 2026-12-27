@@ -114,8 +114,9 @@ class NotificationTarget {
 /// Resolves a push's `data` payload to the screen that shows what it is
 /// about.
 ///
-/// `data['type']` (plus `newsId` / `eventId`) is the contract with the
-/// backend: `pushPendingAnnouncements` sends `{type: 'announcement', newsId}`,
+/// `data['notificationId']` (Kharis API pushes) wins: it opens that message
+/// in the inbox. Otherwise `data['type']` (plus `newsId` / `eventId`) is the
+/// contract with the backend: `pushPendingAnnouncements` sends `{type: 'announcement', newsId}`,
 /// `onEventWritten` sends `{type: 'event', eventId}`, `pushServiceReminders`
 /// sends `{type: 'service_reminder', branch}`, the reading job sends
 /// `{type: 'reading'}` and venue changes send `{type: 'venue'}`. Adding a type server-side without a case here drops the member
@@ -123,9 +124,20 @@ class NotificationTarget {
 NotificationTarget notificationTargetFor(Map<String, dynamic> data) {
   String? id(String key) {
     final value = data[key];
+    if (value is num) return '$value';
     if (value is! String) return null;
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
+  }
+
+  // A Kharis API push (direct or broadcast) names its inbox message: open
+  // that message, whatever its type.
+  final notificationId = id('notificationId');
+  if (notificationId != null) {
+    return NotificationTarget(
+      '/notifications?id=${Uri.encodeQueryComponent(notificationId)}',
+      overlay: true,
+    );
   }
 
   final eventId = id('eventId');

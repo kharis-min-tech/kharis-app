@@ -54,7 +54,8 @@ class _FakeAuth implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   }) => throw UnimplementedError();
 
   @override
@@ -709,20 +710,33 @@ void main() {
   });
 
   group('Onboarding', () {
-    testWidgets('Forgot password sends a reset email via the repository', (
+    testWidgets('Forgot password opens the reset screen with the email', (
       tester,
     ) async {
       final prefs = await _prefs();
-      final auth = _FakeAuth();
+      final router = GoRouter(
+        initialLocation: '/login',
+        routes: [
+          GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+          GoRoute(
+            path: '/forgot-password',
+            builder: (_, state) => Text(
+              'route:/forgot-password?email='
+              '${state.uri.queryParameters['email']}',
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
-            authRepositoryProvider.overrideWithValue(auth),
+            authRepositoryProvider.overrideWithValue(_FakeAuth()),
           ],
-          child: MaterialApp(
+          child: MaterialApp.router(
             theme: KharisTheme.light(),
-            home: const LoginScreen(),
+            routerConfig: router,
           ),
         ),
       );
@@ -734,42 +748,11 @@ void main() {
       );
       await tester.tap(find.text('Forgot password?'));
       await tester.pumpAndSettle();
-      expect(find.text('Reset your password'), findsOneWidget);
 
-      await tester.tap(find.text('Send reset link'));
-      await tester.pumpAndSettle();
-
-      expect(auth.resetEmails, ['grace@kharis.org']);
-      expect(find.text('Reset your password'), findsNothing);
-      expect(find.textContaining('reset link is on its way'), findsOneWidget);
-    });
-
-    testWidgets('Forgot password rejects a malformed email', (tester) async {
-      final prefs = await _prefs();
-      final auth = _FakeAuth();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            authRepositoryProvider.overrideWithValue(auth),
-          ],
-          child: MaterialApp(
-            theme: KharisTheme.light(),
-            home: const LoginScreen(),
-          ),
-        ),
+      expect(
+        find.text('route:/forgot-password?email=grace@kharis.org'),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Forgot password?'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('reset-email')),
-        'not-an-email',
-      );
-      await tester.tap(find.text('Send reset link'));
-      await tester.pumpAndSettle();
-      expect(auth.resetEmails, isEmpty);
-      expect(find.text('Enter a valid email address'), findsOneWidget);
     });
 
     testWidgets('sign in is the one primary button, 56 high', (tester) async {

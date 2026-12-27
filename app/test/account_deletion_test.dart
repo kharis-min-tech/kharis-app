@@ -69,7 +69,8 @@ class _FakeAuth implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   }) => throw UnimplementedError();
 
   @override
@@ -125,8 +126,8 @@ Future<void> _pumpMore(
     routes: [
       GoRoute(path: '/more', builder: (_, _) => const EditProfileScreen()),
       GoRoute(
-        path: '/login',
-        builder: (_, _) => const Scaffold(body: Text('route:/login')),
+        path: '/',
+        builder: (_, _) => const Scaffold(body: Text('route:/welcome')),
       ),
     ],
   );
@@ -210,8 +211,9 @@ void main() {
       await _openDialog(tester);
 
       for (final line in [
-        'Your profile and sign-in',
-        'Notes saved on this device',
+        'Your profile, photo and sign-in',
+        'Your notifications and registered devices',
+        'Notes and history saved on this device',
       ]) {
         expect(find.textContaining(line), findsOneWidget);
       }
@@ -222,7 +224,7 @@ void main() {
 
       expect(find.text('Delete account?'), findsNothing);
       expect(_log, isEmpty);
-      expect(find.text('route:/login'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
     });
 
     testWidgets('confirm needs the password, then deletes in order', (
@@ -243,7 +245,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_log, ['delete:secret', 'auth-delete', 'local']);
-      expect(find.text('route:/login'), findsOneWidget);
+      expect(find.text('route:/welcome'), findsOneWidget);
       expect(find.text(kAccountDeletedMessage), findsOneWidget);
     });
 
@@ -265,7 +267,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Confirm your password'), findsOneWidget);
-      expect(find.text('route:/login'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
 
       await tester.enterText(
         find.byKey(const ValueKey('confirm-password')),
@@ -282,7 +284,7 @@ void main() {
         'auth-delete',
         'local',
       ]);
-      expect(find.text('route:/login'), findsOneWidget);
+      expect(find.text('route:/welcome'), findsOneWidget);
       expect(find.text(kAccountDeletedMessage), findsOneWidget);
     });
 
@@ -306,7 +308,7 @@ void main() {
         find.textContaining('We could not delete your account'),
         findsOneWidget,
       );
-      expect(find.text('route:/login'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
@@ -327,7 +329,7 @@ void main() {
 
       expect(_log, ['delete:wrong', 'auth-delete:failed']);
       expect(find.text('That password is not correct'), findsOneWidget);
-      expect(find.text('route:/login'), findsNothing);
+      expect(find.text('route:/welcome'), findsNothing);
     });
   });
 }

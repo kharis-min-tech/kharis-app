@@ -15,6 +15,7 @@ class User extends BaseModel {
     this.photoUrl,
     this.phone,
     this.dob,
+    this.isEmailVerified,
     required this.createdAt,
   });
 
@@ -34,7 +35,14 @@ class User extends BaseModel {
 
   /// Optional date of birth; drives birthday greetings.
   final DateTime? dob;
+
+  /// Whether the member confirmed their email with the code sent at
+  /// sign-up. Null when unknown (guests, older saved profiles).
+  final bool? isEmailVerified;
   final DateTime createdAt;
+
+  /// True only when the API says the email is not verified yet.
+  bool get needsEmailVerification => isEmailVerified == false;
 
   @override
   Map<String, dynamic> toJson() => {
@@ -48,6 +56,7 @@ class User extends BaseModel {
     'photoUrl': photoUrl,
     'phone': phone,
     'dob': dob?.toIso8601String(),
+    'isEmailVerified': isEmailVerified,
     'createdAt': createdAt.toIso8601String(),
   };
 
@@ -62,6 +71,7 @@ class User extends BaseModel {
     photoUrl: json['photoUrl'] as String?,
     phone: json['phone'] as String?,
     dob: json['dob'] == null ? null : DateTime.parse(json['dob'] as String),
+    isEmailVerified: json['isEmailVerified'] as bool?,
     createdAt: json['createdAt'] == null
         ? DateTime.now()
         : DateTime.parse(json['createdAt'] as String),
@@ -78,6 +88,7 @@ class User extends BaseModel {
     String? photoUrl,
     String? phone,
     DateTime? dob,
+    bool? isEmailVerified,
     DateTime? createdAt,
   }) => User(
     id: id ?? this.id,
@@ -90,6 +101,7 @@ class User extends BaseModel {
     photoUrl: photoUrl ?? this.photoUrl,
     phone: phone ?? this.phone,
     dob: dob ?? this.dob,
+    isEmailVerified: isEmailVerified ?? this.isEmailVerified,
     createdAt: createdAt ?? this.createdAt,
   );
 

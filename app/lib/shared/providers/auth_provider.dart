@@ -1,8 +1,10 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/services/firebase_service.dart';
 import '../../features/onboarding/data/api_auth_repository.dart';
 import '../../features/onboarding/data/api_service.dart';
 import '../../features/onboarding/data/auth_repository.dart';
@@ -23,10 +25,26 @@ final authSessionStoreProvider = Provider<AuthSessionStore>(
 /// Concrete Kharis API repository: exposes profile editing and device
 /// registration beyond the [AuthRepository] interface.
 final apiAuthRepositoryProvider = Provider<ApiAuthRepository>((ref) {
-  return ApiAuthRepository(
+  final repo = ApiAuthRepository(
     api: ref.watch(authApiProvider),
     store: ref.watch(authSessionStoreProvider),
+    readDeviceToken: ref.watch(deviceTokenReaderProvider),
   );
+  ref.onDispose(repo.dispose);
+  return repo;
+});
+
+/// This device's FCM token, so sign-out can remove the device from the
+/// account. Null where there is no push (Firebase off). Overridden in tests.
+final deviceTokenReaderProvider = Provider<Future<String?> Function()?>((ref) {
+  if (!kUseFirebase) return null;
+  return () async {
+    try {
+      return await FirebaseMessaging.instance.getToken();
+    } catch (_) {
+      return null;
+    }
+  };
 });
 
 /// Auth repository as the abstract interface used by most callers.

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:kharis_app/core/services/notification_service.dart';
 import 'package:kharis_app/features/calendar/data/event_repository.dart';
 import 'package:kharis_app/features/calendar/presentation/widgets/event_card.dart';
+import 'package:kharis_app/features/home/data/inbox_repository.dart';
 import 'package:kharis_app/features/home/data/news_repository.dart';
 import 'package:kharis_app/features/home/presentation/widgets/announcement_detail.dart';
 import 'package:kharis_app/shared/providers/dismissed_notifications_provider.dart';
@@ -138,8 +139,10 @@ List<(DateTime, List<_NotifItem>)> _groupByDay(List<_NotifItem> items) {
 /// they are about: an event row (or an announcement promoting an event) opens
 /// the event; a plain announcement opens its full text and call-to-action.
 class NotificationsScreen extends ConsumerStatefulWidget {
-  /// Unified feed: upcoming events and announcements, dismissible.
-  const NotificationsScreen({super.key})
+  /// Unified feed: the member's Kharis inbox ("For you") above upcoming
+  /// events and announcements. [inboxId] (from a push's `notificationId`)
+  /// opens that inbox message as soon as the inbox has loaded.
+  const NotificationsScreen({super.key, this.inboxId})
     : announcementsOnly = false,
       focusId = null;
 
@@ -147,10 +150,12 @@ class NotificationsScreen extends ConsumerStatefulWidget {
   /// dismissible: this is the archive, not an inbox. [focusId] (a `news` doc
   /// id, from a push) opens that announcement as soon as it has loaded.
   const NotificationsScreen.announcements({super.key, this.focusId})
-    : announcementsOnly = true;
+    : announcementsOnly = true,
+      inboxId = null;
 
   final bool announcementsOnly;
   final String? focusId;
+  final String? inboxId;
 
   @override
   ConsumerState<NotificationsScreen> createState() =>
@@ -159,6 +164,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   bool _focusHandled = false;
+  bool _inboxFocusHandled = false;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +178,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         : ref.watch(dismissedNotificationsProvider);
 
     _maybeOpenFocused(newsAsync);
+    final inboxAsync = widget.announcementsOnly
+        ? const AsyncData<List<InboxItem>>([])
+        : ref.watch(inboxProvider);
+    final inbox = inboxAsync.valueOrNull ?? const <InboxItem>[];
+    _maybeOpenInbox(inboxAsync);
 
     final loading =
         (newsAsync.isLoading && !newsAsync.hasValue) ||
@@ -271,10 +282,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       : RefreshIndicator(
                           color: k.primaryText,
                           backgroundColor: k.surface,
-                          onRefresh: () => refreshCampusContent(ref),
+                          onRefresh: () => Future.wait([
+                            refreshCampusContent(ref),
+                            if (!widget.announcementsOnly)
+                              ref.read(inboxProvider.notifier).refresh(),
+                          ]),
                           child: _body(
-                            failed: failed,
+                            failed: failed && inbox.isEmpty,
                             items: items,
+                            inbox: inbox,
                             hasDismissed: dismissed.isNotEmpty,
                           ),
                         ),
@@ -310,10 +326,56 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     });
   }
 
+  /// Opens the inbox message a push pointed at, once, after the inbox has
+  /// loaded. An id it does not hold leaves the member on the list.
+  void _maybeOpenInbox(AsyncValue<List<InboxItem>> inboxAsync) {
+    final id = widget.inboxId;
+    if (_inboxFocusHandled || id == null) return;
+    final items = inboxAsync.valueOrNull;
+    if (inboxAsync.isLoading || items == null) return;
+    _inboxFocusHandled = true;
+    final match = items.where((i) => i.id == id).firstOrNull;
+    if (match == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openInbox(match);
+    });
+  }
+
+  /// Marks [item] read and shows it in full.
+  void _openInbox(InboxItem item) {
+    unawaited(ref.read(inboxProvider.notifier).markRead(item.id));
+    unawaited(
+      showKBottomSheet<void>(
+        context: context,
+        title: item.title,
+        builder: (sheet) => SingleChildScrollView(
+          child: Column(
+            key: const Key('inbox-detail'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                DateFormat('EEE d MMM y, HH:mm').format(item.createdAt),
+                style: KharisText.caption.copyWith(color: sheet.k.muted),
+              ),
+              if (item.body.isNotEmpty) ...[
+                const SizedBox(height: KSpace.xl),
+                Text(
+                  item.body,
+                  style: KharisText.body.copyWith(color: sheet.k.text),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _body({
     required bool failed,
     required List<_NotifItem> items,
     required bool hasDismissed,
+    List<InboxItem> inbox = const [],
   }) {
     if (failed) {
       return _Centered(
@@ -327,7 +389,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
       );
     }
-    if (items.isEmpty) {
+    if (items.isEmpty && inbox.isEmpty) {
       if (widget.announcementsOnly) {
         return const _Centered(
           child: KEmptyState(
@@ -404,6 +466,26 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         bottom,
       ),
       children: [
+        if (inbox.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: KSpace.md),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'For you',
+                style: KharisText.caption.copyWith(color: context.k.muted),
+              ),
+            ),
+          ),
+          KListGroup(
+            key: const Key('inbox-group'),
+            children: [
+              for (final item in inbox)
+                _InboxRow(item: item, onTap: () => _openInbox(item)),
+            ],
+          ),
+          if (groups.isNotEmpty) const SizedBox(height: KSpace.gutter),
+        ],
         for (final (i, (day, rows)) in groups.indexed) ...[
           if (i > 0) const SizedBox(height: KSpace.gutter),
           Padding(
@@ -486,6 +568,43 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 }
 
 // ── Row ───────────────────────────────────────────────────────────────────────
+
+/// One inbox message: its title, the start of its body and when it came,
+/// with a dot while unread.
+class _InboxRow extends StatelessWidget {
+  const _InboxRow({required this.item, required this.onTap});
+
+  final InboxItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final body = item.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final when = DateFormat('d MMM').format(item.createdAt);
+    return Semantics(
+      label: item.isRead ? null : 'Unread',
+      child: KListRow(
+        key: ValueKey('inbox-${item.id}'),
+        leading: const KIconTile(KIcons.bell),
+        title: item.title,
+        meta: body.isEmpty ? when : '$when \u00b7 $body',
+        trailing: item.isRead
+            ? null
+            : Container(
+                key: ValueKey('inbox-unread-${item.id}'),
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: k.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+        onTap: onTap,
+      ),
+    );
+  }
+}
 
 class _NotifRow extends ConsumerWidget {
   const _NotifRow({required this.item, this.onTap});

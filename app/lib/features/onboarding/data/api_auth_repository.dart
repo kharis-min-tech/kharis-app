@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/shared/models/user.dart';
-import 'package:kharis_app/shared/network/network_request.dart';
+import 'package:kharis_app/shared/network/api_error.dart';
 import 'package:kharis_app/shared/storage.dart';
 
 import 'api_service.dart';
@@ -79,10 +79,37 @@ class DeviceAuthSessionStore implements AuthSessionStore {
 /// which reads it from [UserTokenManager]; [DeviceAuthSessionStore] writes
 /// it there.
 class ApiAuthRepository implements AuthRepository {
-  ApiAuthRepository({required this._api, required this._store});
+  /// [readDeviceToken] gives this device's push token, so sign-out can
+  /// remove it from the account even after a restart.
+  ApiAuthRepository({
+    required this._api,
+    required this._store,
+    this._readDeviceToken,
+  }) {
+    _unregisterExpiry = SessionExpiry.register(_onSessionExpired);
+  }
 
   final AuthApi _api;
   final AuthSessionStore _store;
+  final Future<String?> Function()? _readDeviceToken;
+  late final void Function() _unregisterExpiry;
+
+  /// Fires when a signed-in request finds the session has ended (401): the
+  /// app then goes to sign-in and says why.
+  Stream<void> get sessionExpired => _expired.stream;
+  final _expired = StreamController<void>.broadcast();
+
+  /// Stops listening for session expiry. For tests and provider disposal.
+  void dispose() => _unregisterExpiry();
+
+  /// A signed-in request answered 401: the sign-in is no longer valid
+  /// (expired, password changed, account deleted). Ends the session here;
+  /// the device cannot be unregistered any more, the token is refused.
+  void _onSessionExpired() {
+    if (!_isMember) return;
+    unawaited(_endSession());
+    _expired.add(null);
+  }
 
   /// The id every guest session carries. Guests have no account, so there
   /// is nothing to key on.
@@ -153,10 +180,10 @@ class ApiAuthRepository implements AuthRepository {
     try {
       final user = _userFrom((await _api.me()).data);
       if (user != null) await _setUser(user);
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) await _endSession();
     } catch (e) {
-      debugPrint('[auth] profile refresh skipped: $e');
+      // A 401 has already ended the session (SessionExpiryInterceptor);
+      // anything else keeps the saved profile.
+      debugPrint('[auth] profile refresh skipped: ${ApiError.statusOf(e)}');
     }
   }
 
@@ -176,16 +203,20 @@ class ApiAuthRepository implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
-    required String role,
+    String? firstName,
+    String? lastName,
   }) async {
+    String? clean(String? v) =>
+        v == null || v.trim().isEmpty ? null : v.trim();
     final Response response;
     try {
+      // Never a role: the API decides it.
       response = await _api.register({
         'email': email.trim(),
         'password': password,
         'displayName': displayName.trim(),
-        // New accounts never self-assign admin; that is an admin-only action.
-        'role': role == 'admin' ? 'user' : role,
+        'firstName': ?clean(firstName),
+        'lastName': ?clean(lastName),
       });
     } catch (e) {
       throw _mapError(e);
@@ -210,55 +241,137 @@ class ApiAuthRepository implements AuthRepository {
     return user;
   }
 
-  /// Signs out of the API (best effort: the local session ends regardless,
-  /// so a member offline can still sign out of this device).
+  /// Signs out. While the token is still valid, this device is removed
+  /// from the account (`GET users/devices`, then `DELETE users/devices/{id}`)
+  /// so it stops getting the member's pushes, then the API session ends.
+  /// Both are best effort: the local session ends regardless, so a member
+  /// offline can still sign out of this device.
   @override
   Future<void> logout() async {
     if (_isMember) {
-      await _quietly(() => _api.removeDevice(deviceToken: _deviceToken));
+      await _quietly(_removeThisDevice);
       await _quietly(_api.logout);
     }
     await _endSession();
   }
 
+  Future<void> _removeThisDevice() async {
+    final token = _deviceToken ?? await _readDeviceToken?.call();
+    if (token == null || token.isEmpty) return;
+    final id = deviceIdFor(token, (await _api.devices()).data);
+    if (id != null) await _api.removeDevice(id);
+  }
+
+  /// The id of the device registered with push [token] in a
+  /// `GET users/devices` answer, matched on `device_token`.
+  @visibleForTesting
+  static String? deviceIdFor(String token, Object? body) {
+    final payload = body is Map ? body['data'] : body;
+    final list = payload is List
+        ? payload
+        : payload is Map && payload['devices'] is List
+        ? payload['devices'] as List
+        : const [];
+    for (final device in list) {
+      if (device is! Map) continue;
+      final value = device['device_token'] ?? device['deviceToken'];
+      final id = device['id'];
+      if (value == token && id != null) return '$id';
+    }
+    return null;
+  }
+
+  /// Asks the API to email an 8-digit reset code. The API answers the same
+  /// whether or not the email has an account, so the screen always says
+  /// "If this email has an account, we've sent a code."
   @override
   Future<void> sendPasswordResetEmail(String email) async {
     try {
       await _api.forgotPassword(email.trim());
-    } on DioException catch (e) {
-      // Unknown addresses succeed silently: telling the visitor "no account"
-      // would let anyone probe which emails are registered.
-      if (e.response?.statusCode == 404) return;
+    } catch (e) {
       throw _mapError(e);
+    }
+  }
+
+  /// Sets a new password with the emailed [code] (kept as text: it can
+  /// start with 0). Every device is signed out by the API; this one too.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    try {
+      await _api.resetPassword(
+        email: email.trim(),
+        code: code.trim(),
+        password: password,
+      );
+    } catch (e) {
+      throw _mapError(e);
+    }
+    if (_isMember) await _endSession();
+  }
+
+  /// Confirms the email with the 6-digit [code] from the sign-up email.
+  Future<void> verifyEmail(String code) async {
+    try {
+      await _api.verifyEmail(code.trim());
+    } catch (e) {
+      if (ApiError.statusOf(e) == 429) {
+        throw const AuthRequestException(
+          'Too many wrong codes. Ask for a new code and try again.',
+        );
+      }
+      throw _mapError(e);
+    }
+    await _markVerified();
+  }
+
+  /// Emails a new verification code; the previous one stops working.
+  /// An already verified email counts as success.
+  Future<void> resendVerification() async {
+    try {
+      await _api.resendVerification();
+    } catch (e) {
+      switch (ApiError.statusOf(e)) {
+        case 409:
+          await _markVerified();
+          throw const EmailAlreadyVerifiedException();
+        case 503:
+          throw const AuthRequestException(
+            "We can't send emails yet. Tap Skip for now and verify later.",
+          );
+      }
+      throw _mapError(e);
+    }
+  }
+
+  Future<void> _markVerified() async {
+    final user = _cached;
+    if (user != null && _isMember) {
+      await _setUser(user.copyWith(isEmailVerified: true));
     }
   }
 
   @override
   bool get usesPasswordSignIn => _isMember;
 
-  /// Deletes the account with `DELETE users/me`, which checks [password]
-  /// itself, then ends the session.
+  /// Deletes the account with `DELETE users/me {password}`, which checks
+  /// the password itself, then ends the session. 403 means a wrong
+  /// password; the session stays.
   @override
   Future<void> deleteAccount({String? password}) async {
     if (!_isMember) return;
+    if (password == null || password.isEmpty) {
+      throw const RecentLoginRequiredException();
+    }
     try {
       await _api.deleteMe(password: password);
-    } on DioException catch (e) {
-      final status = e.response?.statusCode;
-      final body = e.response?.data;
-      final message = body is Map ? body['message'] : null;
-      final aboutToken =
-          message is String && message.toLowerCase().contains('token');
-      if (status == 401 && aboutToken) {
-        // The session itself is gone, not the password that is wrong.
-        await _endSession();
-        throw const InvalidCredentialsException(
-          'Your session has expired. Please sign in again.',
+    } catch (e) {
+      if (ApiError.statusOf(e) == 403) {
+        throw InvalidCredentialsException(
+          _messageOfError(e) ?? 'That password is not correct.',
         );
-      }
-      if (status == 400 || status == 401 || status == 403) {
-        if (password == null) throw const RecentLoginRequiredException();
-        throw const InvalidCredentialsException('That password is not correct');
       }
       throw _mapError(e);
     }
@@ -295,25 +408,21 @@ class ApiAuthRepository implements AuthRepository {
       // The API stores the profile photo's URL as imageUrl.
       'imageUrl': ?photoUrl,
       'phone': ?phone,
-      if (dob != null) 'dob': dob.toIso8601String(),
+      // YYYY-MM-DD, as the API takes it.
+      if (dob != null) 'dob': dob.toIso8601String().substring(0, 10),
     };
     if (body.isEmpty) return _cached!;
     try {
       final response = await _api.updateMe(body);
       if (kDebugMode) {
-        debugPrint('[auth] PATCH users/me $body -> ${response.data}');
+        // Field names only: values are personal details.
+        debugPrint('[auth] PATCH users/me ${body.keys.toList()}');
       }
       final user =
           _userFrom(response.data) ?? _userFrom((await _api.me()).data);
       if (user != null) await _setUser(user);
       return _cached!;
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        await _endSession();
-        throw const InvalidCredentialsException(
-          'Your session has expired. Please sign in again.',
-        );
-      }
+    } catch (e) {
       throw _mapError(e);
     }
   }
@@ -368,7 +477,7 @@ class ApiAuthRepository implements AuthRepository {
     try {
       await call();
     } catch (e) {
-      debugPrint('[auth] best-effort call failed: $e');
+      debugPrint('[auth] best-effort call failed: ${ApiError.statusOf(e)}');
     }
   }
 
@@ -399,14 +508,10 @@ class ApiAuthRepository implements AuthRepository {
     return payload.containsKey('email') ? userFromApi(payload) : null;
   }
 
-  static String? _messageFrom(Object? body) {
-    if (body is! Map) return null;
-    for (final key in const ['message', 'error']) {
-      final value = body[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-    return null;
-  }
+  static String? _messageFrom(Object? body) => ApiError.messageOf(body);
+
+  static String? _messageOfError(Object error) =>
+      error is DioException ? _messageFrom(error.response?.data) : null;
 
   /// A [User] from the API's user object. Accepts camelCase and snake_case
   /// keys, since the API's user shape is not published.
@@ -451,6 +556,13 @@ class ApiAuthRepository implements AuthRepository {
       dob: DateTime.tryParse(
         text(['dob', 'dateOfBirth', 'date_of_birth']) ?? '',
       ),
+      isEmailVerified: switch (json['isEmailVerified'] ??
+          json['is_email_verified'] ??
+          json['emailVerified']) {
+        final bool b => b,
+        final num n => n != 0,
+        _ => null,
+      },
       createdAt:
           DateTime.tryParse(text(['createdAt', 'created_at']) ?? '') ??
           DateTime.now(),
@@ -484,7 +596,11 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   /// Turns an API failure into one of the [AuthRepository] exceptions, whose
-  /// messages are safe to show.
+  /// messages are safe to show. The wording rules live in [ApiError].
+  ///
+  /// A 401 here is from sign-in or sign-up (wrong details, or an email that
+  /// already has an account) or from a signed-in request, whose session the
+  /// interceptor has already ended; either way the message is shown.
   static Object _mapError(Object error) {
     if (error is! DioException) {
       return error is Exception ? error : AuthRequestException('$error');
@@ -495,14 +611,22 @@ class ApiAuthRepository implements AuthRepository {
         return InvalidCredentialsException(
           message ?? 'Invalid email or password',
         );
+      case 403:
+        return InvalidCredentialsException(
+          message ?? 'You are not allowed to do that.',
+        );
       case 409:
-        return EmailAlreadyInUseException(message ?? 'Email already in use');
+        return EmailAlreadyInUseException(
+          message ?? 'An account with this email already exists',
+        );
       case 400:
       case 422:
         return InvalidCredentialsException(
           message ?? 'Check your details and try again',
         );
+      case 429:
+        return const AuthRequestException(ApiError.tooManyAttempts);
     }
-    return AuthRequestException(message ?? networkErrorHandler(error));
+    return AuthRequestException(ApiError.describe(error));
   }
 }

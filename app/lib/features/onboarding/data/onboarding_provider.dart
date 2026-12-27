@@ -23,7 +23,8 @@ class OnboardingNotifier extends AsyncNotifier<User?> {
             email: user.email ?? '',
             password: user.password,
             displayName: user.displayName,
-            role: user.role,
+            firstName: user.firstName,
+            lastName: user.lastName,
           ),
     );
   }
