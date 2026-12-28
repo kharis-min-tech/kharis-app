@@ -62,6 +62,14 @@ const _versions = {
       },
       'video': false,
     },
+    {
+      'code': 'NLT',
+      'title': 'New Living Translation',
+      'audio': {
+        'drama': ['OT', 'NT'],
+      },
+      'video': false,
+    },
     {'code': 'XYZ', 'title': 'One this app does not know'},
   ],
 };
@@ -78,7 +86,7 @@ void main() {
     final repo = BibleRepository(dio: server.dio, appKey: 'test');
     final versions = await repo.getBibles();
 
-    expect(versions.map((v) => v.id), [111, 1, 114]);
+    expect(versions.map((v) => v.id), [111, 1, 114, 116]);
     expect(versions[1].title, 'King James Version');
     expect(versions[0].audio, isEmpty);
     expect(versions[1].audio, {Testament.old, Testament.newTestament});
@@ -97,7 +105,7 @@ void main() {
     expect(repo.versionsIncomplete, isTrue);
 
     server.answers['/api/bible/versions'] = _versions;
-    expect((await repo.getBibles()).map((v) => v.id), [111, 1, 114]);
+    expect((await repo.getBibles()).map((v) => v.id), [111, 1, 114, 116]);
     expect(repo.versionsIncomplete, isFalse);
   });
 

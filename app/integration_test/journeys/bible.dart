@@ -511,13 +511,14 @@ Future<void> bibleJourney(Journey j) async {
     await chooseVersion(111);
   }
 
-  // ── KJV, ESV and NKJV, from the Kharis API ───────────────────────────────
+  // ── KJV, ESV, NKJV and NLT, from the Kharis API ──────────────────────────
   final onOffer = await j.c.read(biblesProvider.future);
   final john = books.firstWhere((b) => b.usfm == 'JHN');
   for (final (id, name, words) in const [
     (1, 'KJV', 'only begotten Son'),
     (59, 'ESV', 'his only Son'),
     (114, 'NKJV', 'only begotten Son'),
+    (116, 'NLT', 'his one and only Son'),
   ]) {
     if (!onOffer.any((v) => v.id == id)) {
       j.note('DATA: the Kharis API does not serve $name yet');

@@ -56,7 +56,7 @@ class BibleFilm {
   final String? copyright;
 }
 
-/// KJV, ESV and NKJV text, audio and Gospel films, from Bible Brain through
+/// KJV, ESV, NKJV and NLT text, audio and Gospel films, from Bible Brain through
 /// the Kharis API. The Bible Brain key stays on the server.
 class KharisBibleApi {
   KharisBibleApi({required this._dio, String baseUrl = AppURL.baseUrl})
@@ -67,7 +67,12 @@ class KharisBibleApi {
 
   /// The API's version codes by YouVersion id. The app names every version
   /// by its YouVersion id, so a saved choice survives a change of source.
-  static const codes = <int, String>{1: 'KJV', 59: 'ESV', 114: 'NKJV'};
+  static const codes = <int, String>{
+    1: 'KJV',
+    59: 'ESV',
+    114: 'NKJV',
+    116: 'NLT',
+  };
 
   static bool serves(int bibleId) => codes.containsKey(bibleId);
 

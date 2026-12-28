@@ -4,8 +4,8 @@ import 'package:kharis_app/core/constants/bible_books.dart';
 import 'package:kharis_app/features/home/data/kharis_bible_api.dart';
 
 /// Fetches Bible passage text and version metadata: NIV, ASV, AMP and
-/// NASB 2020 from the YouVersion Platform API, and KJV, ESV and NKJV from
-/// the Kharis API ([KharisBibleApi]).
+/// NASB 2020 from the YouVersion Platform API, and KJV, ESV, NKJV and NLT
+/// from the Kharis API ([KharisBibleApi]).
 ///
 /// The YouVersion key is injected at build time via --dart-define (never committed):
 ///   flutter build web --dart-define-from-file=env.json
@@ -33,8 +33,9 @@ class BibleRepository {
   static const defaultBibleId = 111;
   static const defaultBibleAbbreviation = 'NIV';
 
-  /// Translations the church has approved (26 Oct 2026), by YouVersion id.
-  /// Only these are ever offered. The Kharis API serves KJV, ESV and NKJV.
+  /// Translations the church has approved (28 Dec 2026), by YouVersion id.
+  /// Only these are ever offered. The Kharis API serves KJV, ESV, NKJV
+  /// and NLT.
   /// Ids licensed to neither source (AMPC 8, MSG 97, RSV 2020) appear on
   /// their own once YouVersion licenses them.
   static const approvedBibleIds = <int>{
@@ -45,6 +46,7 @@ class BibleRepository {
     1, // KJV
     59, // ESV
     114, // NKJV
+    116, // NLT
     8, // AMPC
     97, // MSG
     2020, // RSV
