@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kharis_app/features/friends/data/friend_models.dart';
 import 'package:kharis_app/features/friends/data/nudges.dart';
+import 'package:kharis_app/features/friends/presentation/screens/friend_screen.dart';
 import 'package:kharis_app/features/friends/presentation/widgets/nudge_inbox_actions.dart';
 import 'package:kharis_app/features/friends/presentation/widgets/nudge_widgets.dart';
 import 'package:kharis_app/features/friends/providers/friends_notes.dart';
@@ -103,6 +104,20 @@ void main() {
         'reading-3',
       ]);
       expect(ids(read: true, listened: true), isEmpty);
+    });
+
+    test('one tap picks the phrase for what is left', () {
+      FriendProgress p({required bool read, required bool listened}) =>
+          FriendProgress(
+            friendId: 'f',
+            read: read,
+            listened: listened,
+            canNudge: true,
+          );
+      expect(nudgePresetFor(p(read: false, listened: false))!.id, 'both-1');
+      expect(nudgePresetFor(p(read: false, listened: true))!.id, 'reading-1');
+      expect(nudgePresetFor(p(read: true, listened: false))!.id, 'message-1');
+      expect(nudgePresetFor(p(read: true, listened: true)), isNull);
     });
 
     test('progress from the API', () {
@@ -315,7 +330,7 @@ void main() {
 
     setUp(() => api = _Api());
 
-    testWidgets('Nudge offers only what is left, sends one, then says so', (
+    testWidgets('one tap sends the set phrase for what is left, then says so', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -334,13 +349,14 @@ void main() {
         find.text("Hasn't listened to the latest message"),
         findsOneWidget,
       );
+      expect(
+        find.text(
+          'Sends \u201cHave you listened to the latest message yet? 🎧\u201d',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('friend-nudge')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('nudge-preset-reading-1')), findsNothing);
-      expect(find.byKey(const Key('nudge-preset-message-1')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('nudge-preset-message-1')));
       await tester.pumpAndSettle();
       expect(api.sent, [('f-ade', 'message-1')]);
       expect(find.text('Nudged Ade'), findsOneWidget);
@@ -364,7 +380,7 @@ void main() {
       expect(find.byKey(const Key('friend-nudge')), findsNothing);
     });
 
-    testWidgets('a refusal is shown in the sheet', (tester) async {
+    testWidgets('a refusal is shown', (tester) async {
       api.refuse = DioException(
         requestOptions: RequestOptions(),
         response: Response(
@@ -389,9 +405,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('friend-nudge')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('nudge-preset-reading-1')));
-      await tester.pumpAndSettle();
       expect(find.text('They have already had a nudge today'), findsOneWidget);
+      expect(find.byKey(const Key('friend-nudge')), findsOneWidget);
     });
   });
 
@@ -451,4 +466,38 @@ void main() {
     expect(item.copyWith(isRead: true).payload['kind'], 'reading');
     expect(InboxItem.fromApi({'id': 'x'})!.payload, isEmpty);
   });
+
+  testWidgets(
+    "a friend's page: their day and one-tap Nudge, no encouragement",
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            friendsModeProvider.overrideWithValue(FriendsMode.sample),
+            cacheServiceProvider.overrideWithValue(FakeCacheService()),
+          ],
+          child: MaterialApp(
+            theme: KharisTheme.light(),
+            home: const FriendScreen(friendId: 'sample-esther'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('friend-today')), findsOneWidget);
+      expect(find.text("Hasn't read today's passage"), findsOneWidget);
+      expect(
+        find.text("Hasn't listened to the latest message"),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('friend-note')), findsNothing);
+      expect(find.text('Shared'), findsNothing);
+      expect(find.textContaining('encouragement'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('friend-nudge')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('was not really nudged'), findsOneWidget);
+      expect(find.byKey(const Key('friend-nudged')), findsOneWidget);
+    },
+  );
 }

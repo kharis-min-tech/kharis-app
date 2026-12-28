@@ -14,6 +14,7 @@ import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/providers/streaks_provider.dart';
 
 import '../data/nudges.dart';
+import '../data/sample_friends.dart' show kSampleProgress;
 import 'friends_providers.dart';
 import 'friends_sync.dart';
 
@@ -52,8 +53,9 @@ final nudgeOptionsProvider =
     });
 
 /// How each friend's day is going, for those who can be nudged (they share
-/// their progress and allow nudges). Live only; empty otherwise, so no
-/// nudge button shows.
+/// their progress and allow nudges). From the API when live; sample days
+/// for the sample friends in debug builds; empty otherwise, so no nudge
+/// button shows.
 final friendProgressProvider =
     AsyncNotifierProvider<FriendProgressNotifier, Map<String, FriendProgress>>(
       FriendProgressNotifier.new,
@@ -63,7 +65,15 @@ class FriendProgressNotifier
     extends AsyncNotifier<Map<String, FriendProgress>> {
   @override
   Future<Map<String, FriendProgress>> build() async {
-    if (ref.watch(friendsModeProvider) != FriendsMode.live) return const {};
+    final mode = ref.watch(friendsModeProvider);
+    if (mode == FriendsMode.sample) {
+      return {
+        for (final p in kSampleProgress)
+          if (ref.watch(friendByIdProvider(p.friendId))?.isFriend == true)
+            p.friendId: p,
+      };
+    }
+    if (mode != FriendsMode.live) return const {};
     final data = NudgesApi.data(await ref.watch(nudgesApiProvider).progress());
     return {
       for (final p in [
@@ -78,7 +88,12 @@ class FriendProgressNotifier
   /// today. Throws the API's refusal (they already had one today, already
   /// did it, or do not take nudges).
   Future<void> nudge(String friendId, String preset) async {
-    await ref.read(nudgesApiProvider).send(friendId: friendId, preset: preset);
+    // Sample friends are not real: nothing is sent.
+    if (ref.read(friendsModeProvider) != FriendsMode.sample) {
+      await ref
+          .read(nudgesApiProvider)
+          .send(friendId: friendId, preset: preset);
+    }
     final current = state.valueOrNull ?? const {};
     final progress = current[friendId];
     if (progress == null) return;

@@ -85,6 +85,24 @@ List<NudgePreset> presetsFor(
       p,
 ];
 
+/// The set phrase a one-tap nudge sends, for what [progress] has left: the
+/// reading and the message together, or just the one left. Null when both
+/// are done.
+NudgePreset? nudgePresetFor(
+  FriendProgress progress, {
+  List<NudgePreset> presets = kNudgePresets,
+}) {
+  final kind = !progress.read && !progress.listened
+      ? NudgeKind.both
+      : !progress.read
+      ? NudgeKind.reading
+      : !progress.listened
+      ? NudgeKind.message
+      : null;
+  if (kind == null) return null;
+  return presets.where((p) => p.kind == kind).firstOrNull;
+}
+
 /// A friend's day, as far as nudges go.
 @immutable
 class FriendProgress {

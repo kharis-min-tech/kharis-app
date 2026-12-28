@@ -409,7 +409,7 @@ class _FriendRow extends ConsumerWidget {
               label: 'Nudge',
               variant: KButtonVariant.text,
               onPressed: () => unawaited(
-                showNudgeSheet(context, friend: friend, progress: progress!),
+                sendNudge(context, ref, friend: friend, progress: progress!),
               ),
             )
           : const SampleTag(),

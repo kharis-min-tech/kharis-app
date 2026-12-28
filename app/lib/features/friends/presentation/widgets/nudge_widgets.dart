@@ -8,22 +8,73 @@ import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/friend_models.dart';
 import '../../data/nudges.dart';
+import '../../providers/friends_providers.dart';
 import '../../providers/nudges_providers.dart';
+
+/// Nudges [friend] in one tap with the set phrase for what is left today,
+/// and says so. Shared by their page and the Friends list.
+Future<void> sendNudge(
+  BuildContext context,
+  WidgetRef ref, {
+  required Friend friend,
+  required FriendProgress progress,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final preset = nudgePresetFor(progress);
+  if (preset == null) return;
+  try {
+    await ref.read(friendProgressProvider.notifier).nudge(friend.id, preset.id);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          ref.read(friendsSampleDataProvider)
+              ? 'Sample data: ${friend.firstName} was not really nudged'
+              : 'Nudged ${friend.firstName}',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  } catch (error) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(ApiError.describe(error)),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+}
 
 /// A friend's day on their page: today's reading and the latest message,
 /// done or not, and Nudge while something is left and they have not had a
-/// nudge today. Nothing for a friend who does not share their progress or
-/// take nudges.
-class FriendTodayCard extends ConsumerWidget {
+/// nudge today. Nudge sends the set phrase at once. A friend who does not
+/// share their progress or take nudges just says so.
+class FriendTodayCard extends ConsumerStatefulWidget {
   const FriendTodayCard({super.key, required this.friend});
 
   final Friend friend;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final progress = ref.watch(friendProgressProvider).valueOrNull?[friend.id];
-    if (progress == null) return const SizedBox.shrink();
+  ConsumerState<FriendTodayCard> createState() => _FriendTodayCardState();
+}
+
+class _FriendTodayCardState extends ConsumerState<FriendTodayCard> {
+  bool _sending = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final friend = widget.friend;
+    final async = ref.watch(friendProgressProvider);
+    final progress = async.valueOrNull?[friend.id];
     final k = context.k;
+    if (progress == null) {
+      if (!async.hasValue) return const SizedBox.shrink();
+      return Text(
+        "${friend.firstName} doesn't share their progress.",
+        key: const Key('friend-today-private'),
+        style: KharisText.caption.copyWith(color: k.muted),
+      );
+    }
+    final preset = nudgePresetFor(progress);
 
     Widget line(String label, bool done, Key key) => Row(
       key: key,
@@ -61,7 +112,7 @@ class FriendTodayCard extends ConsumerWidget {
             progress.listened,
             const Key('friend-today-listened'),
           ),
-          if (progress.canNudge) ...[
+          if (progress.canNudge && preset != null) ...[
             const SizedBox(height: KSpace.x3),
             KButton(
               key: const Key('friend-nudge'),
@@ -69,9 +120,24 @@ class FriendTodayCard extends ConsumerWidget {
               icon: KIcons.bell,
               variant: KButtonVariant.tonal,
               expand: true,
-              onPressed: () => unawaited(
-                showNudgeSheet(context, friend: friend, progress: progress),
-              ),
+              loading: _sending,
+              onPressed: () async {
+                setState(() => _sending = true);
+                await sendNudge(
+                  context,
+                  ref,
+                  friend: friend,
+                  progress: progress,
+                );
+                if (mounted) setState(() => _sending = false);
+              },
+            ),
+            const SizedBox(height: KSpace.xs),
+            Text(
+              'Sends “${preset.text}”',
+              key: const Key('friend-nudge-phrase'),
+              textAlign: TextAlign.center,
+              style: KharisText.caption.copyWith(color: k.muted),
             ),
           ] else if (progress.nudgedByMe) ...[
             const SizedBox(height: KSpace.md),
@@ -80,101 +146,16 @@ class FriendTodayCard extends ConsumerWidget {
               key: const Key('friend-nudged'),
               style: KharisText.caption.copyWith(color: k.muted),
             ),
+          ] else if (!progress.read || !progress.listened) ...[
+            const SizedBox(height: KSpace.md),
+            Text(
+              '${friend.firstName} has had a nudge today.',
+              key: const Key('friend-nudged-already'),
+              style: KharisText.caption.copyWith(color: k.muted),
+            ),
           ],
         ],
       ),
-    );
-  }
-}
-
-/// Picks what the nudge says: only what is left for them today.
-Future<void> showNudgeSheet(
-  BuildContext context, {
-  required Friend friend,
-  required FriendProgress progress,
-}) => showKBottomSheet<void>(
-  context: context,
-  title: 'Nudge ${friend.firstName}',
-  builder: (_) => _NudgeSheet(friend: friend, progress: progress),
-);
-
-class _NudgeSheet extends ConsumerStatefulWidget {
-  const _NudgeSheet({required this.friend, required this.progress});
-
-  final Friend friend;
-  final FriendProgress progress;
-
-  @override
-  ConsumerState<_NudgeSheet> createState() => _NudgeSheetState();
-}
-
-class _NudgeSheetState extends ConsumerState<_NudgeSheet> {
-  String? _sending;
-  String? _error;
-
-  Future<void> _send(NudgePreset preset) async {
-    setState(() {
-      _sending = preset.id;
-      _error = null;
-    });
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref
-          .read(friendProgressProvider.notifier)
-          .nudge(widget.friend.id, preset.id);
-      if (!mounted) return;
-      Navigator.of(context).pop();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Nudged ${widget.friend.firstName}'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _sending = null;
-        _error = ApiError.describe(error);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final k = context.k;
-    final options =
-        ref.watch(nudgeOptionsProvider).valueOrNull?.presets ?? kNudgePresets;
-    final presets = presetsFor(
-      options,
-      read: widget.progress.read,
-      listened: widget.progress.listened,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${widget.friend.firstName} gets one nudge a day, between 8am and '
-          '9pm where they are. Sent later, it waits for the morning.',
-          style: KharisText.body.copyWith(color: k.muted),
-        ),
-        const SizedBox(height: KSpace.x3),
-        for (final preset in presets) ...[
-          KOptionCard(
-            key: Key('nudge-preset-${preset.id}'),
-            title: preset.text,
-            selected: _sending == preset.id,
-            onTap: _sending == null ? () => unawaited(_send(preset)) : null,
-          ),
-          const SizedBox(height: KSpace.md),
-        ],
-        if (_error != null)
-          Text(
-            _error!,
-            key: const Key('nudge-error'),
-            style: KharisText.caption.copyWith(color: k.muted),
-          ),
-      ],
     );
   }
 }

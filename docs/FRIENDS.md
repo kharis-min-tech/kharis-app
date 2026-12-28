@@ -30,6 +30,28 @@ people and release builds keep the "Coming soon" tile.
    `17 * * * *` refreshes suggestions, `*/15 * * * *` delivers held nudges.
 4. **Ship the app.** Friends switches itself on once the API answers.
 
+## Guests
+
+Friends needs an account. A guest who taps Friends is asked to create an
+account or log in. Guests get no suggestions, see no one else's notes and
+have no Send to friends; their own notes work as before.
+
+## Invites
+
+Friends and Find friends end with the member's invite link, to share or
+copy; there is no code to type. The link is `https://kharis-app-47c49.web.app/f/<code>`:
+
+- **App installed:** it opens the app (universal link / App Link), which
+  offers "Send friend request". Signed out, the invite is kept and offered
+  once they have an account.
+- **No app:** the browser shows a page pointing to Google Play on Android
+  and the App Store on iPhone. The App Store link needs the app's id in
+  `AppLinks.appStoreUrl`; until then the iPhone page says to search for
+  "Kharis Church".
+
+Redeploy the web app so `/.well-known/apple-app-site-association` includes
+`/f/*`.
+
 ## People You May Know
 
 Worked out in Postgres (`refresh_friend_suggestions`), ahead of time, so it
@@ -67,8 +89,9 @@ anyone hidden. **Remove** the first time only takes the card off the list (it
 could be an accident); from the second time it is hidden for 15 days. A
 declined request or an ended friendship keeps both apart for 30 days.
 
-Cards say why: "Friends with Ade and 2 others", "From your contacts", "New at
-Kharis London", or the branch. They show on Home under Moments and on Friends,
+Cards say why: up to three mutual friends by name ("Friends with Ade, Esther
+and Grace"), a number past three ("5 mutual friends"), "From your contacts",
+"New at Kharis London", or the branch. They show on Home under Moments and on Friends,
 and keep loading as you scroll.
 
 ## Contacts
@@ -106,8 +129,9 @@ member's account (`/api/notes`) as well as on the phone, so they follow them to
 a new phone. The phone stays where notes are written, so it works offline.
 A note is private until shared: with **all friends** or with **chosen
 friends**, from Share on the notepad or on a verse note. Friends see shared
-notes on the message's seek bar, as a bubble on the verse, and in Friends.
-Deleting a note removes it for them too.
+notes on the message's seek bar, as a bubble on the verse, and in Friends,
+newest first, the rest scrolling after four. Deleting a note removes it for
+them too.
 
 ## Nudges
 
@@ -117,9 +141,14 @@ progress, allow nudges and have not done it yet. The app tells the API when the
 member does either (`POST /api/activity/today`), on their own date in their own
 time zone.
 
+- Each friend's page shows whether they have read today's passage and
+  listened to the latest message.
+- **Nudge** is one tap: it sends the set phrase for what is left (the
+  reading, the message, or both), shown under the button. There is no
+  free text and no encouragement messages.
 - One nudge received a day.
-- What it says is one of a few fixed presets (`presets.js` in the backend,
-  mirrored in `nudges.dart` in the app).
+- The phrases are fixed presets (`presets.js` in the backend, mirrored in
+  `nudges.dart` in the app).
 - Between 8am and 9pm in the friend's time zone it arrives at once as a phone
   notification and in their inbox; otherwise it waits for 8am.
 - The friend replies in one tap ("Thanks for the nudge! 🙏", "On it! 👍"); the
@@ -129,9 +158,11 @@ time zone.
 
 ## Sample data
 
-Until the friends backend is live, debug builds show sample people. Every
-sample name ends in "Sample", Friends and Find friends show a "Sample data"
-banner, and sample people carry a Sample tag. Release builds never see them.
+Until the friends backend is live, debug builds show sample people to
+signed-in members. Every sample name ends in "Sample", Friends and Find
+friends show a "Sample data" banner, and sample people carry a Sample tag.
+Sample friends have a sample day, and nudging them sends nothing. Release
+builds never see them.
 Once the backend is live the app uses real data and the samples can be deleted
 (`sample_friends.dart`).
 
@@ -176,7 +207,7 @@ Full shapes are in `/api-docs`.
 ## Still to do
 
 - Muting nudges in the app (the API is ready).
-- Sample nudges for debug builds.
+- The App Store id for invite links (`AppLinks.appStoreUrl`).
 - Deciding whether suggestions also show right after onboarding.
 - The privacy policy: church membership is special-category data under UK
   GDPR, and search, suggestions and contacts show who is a member.
