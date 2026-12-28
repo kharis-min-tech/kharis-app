@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/core/constants/app_links.dart';
 import 'package:kharis_app/features/bible/presentation/bible_routes.dart';
+import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
+import 'package:kharis_app/features/notes/data/notepad.dart';
 import 'package:kharis_app/features/plans/data/reading_plans.dart';
 import 'package:kharis_app/shared/network/network_request.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
@@ -21,6 +23,7 @@ import '../data/friend_discovery.dart';
 import '../data/friend_models.dart';
 import '../data/friends_api.dart';
 import '../data/friends_repository.dart';
+import 'friends_notes.dart';
 import '../data/sample_friends.dart';
 
 /// How Friends works on this phone right now.
@@ -299,6 +302,42 @@ final friendMessageNotesProvider =
       ref,
       messageId,
     ) {
+      if (ref.watch(friendsModeProvider) == FriendsMode.live) {
+        final shared =
+            ref
+                .watch(
+                  sharedNotesProvider((
+                    messageId: messageId,
+                    book: null,
+                    chapter: null,
+                    friendId: null,
+                  )),
+                )
+                .valueOrNull ??
+            const [];
+        return [
+          for (final (:friend, :note) in shared)
+            for (final moment in notepadMoments([
+              Note(
+                id: note.id,
+                sermonId: note.messageId,
+                positionMs: note.positionMs,
+                body: note.body,
+                createdAt: note.createdAt ?? note.updatedAt,
+                updatedAt: note.updatedAt,
+              ),
+            ]))
+              if (moment.text.isNotEmpty)
+                (
+                  friend,
+                  FriendMessageNote(
+                    friendId: friend.id,
+                    at: moment.position,
+                    text: moment.text,
+                  ),
+                ),
+        ];
+      }
       if (!ref.watch(friendsEnabledProvider) ||
           !ref.watch(friendsSampleDataProvider)) {
         return const [];
@@ -318,6 +357,27 @@ final friendVerseNotesProvider =
       Map<int, List<(Friend, String)>>,
       ({String book, int chapter})
     >((ref, chapter) {
+      if (ref.watch(friendsModeProvider) == FriendsMode.live) {
+        final shared =
+            ref
+                .watch(
+                  sharedNotesProvider((
+                    messageId: null,
+                    book: chapter.book,
+                    chapter: chapter.chapter,
+                    friendId: null,
+                  )),
+                )
+                .valueOrNull ??
+            const [];
+        final byVerse = <int, List<(Friend, String)>>{};
+        for (final (:friend, :note) in shared) {
+          if (note.verse case final verse?) {
+            (byVerse[verse] ??= []).add((friend, note.body));
+          }
+        }
+        return byVerse;
+      }
       if (!ref.watch(friendsEnabledProvider) ||
           !ref.watch(friendsSampleDataProvider)) {
         return const {};
@@ -367,6 +427,21 @@ final friendNotesProvider = Provider.family<List<FriendNoteItem>, String?>((
   ref,
   friendId,
 ) {
+  if (ref.watch(friendsModeProvider) == FriendsMode.live) {
+    return liveFriendNoteItems(
+      ref
+              .watch(
+                sharedNotesProvider((
+                  messageId: null,
+                  book: null,
+                  chapter: null,
+                  friendId: friendId,
+                )),
+              )
+              .valueOrNull ??
+          const [],
+    );
+  }
   if (!ref.watch(friendsEnabledProvider) ||
       !ref.watch(friendsSampleDataProvider)) {
     return const [];
@@ -436,3 +511,54 @@ final friendsPlansProvider = Provider<List<(ReadingPlan, List<Friend>)>>((ref) {
       if (readingPlanById(key) case final plan?) (plan, value),
   ];
 });
+
+/// Friends' shared notes as Friends lists them, newest first: a verse note
+/// opens the verse, a message note opens the message at its first moment.
+List<FriendNoteItem> liveFriendNoteItems(List<SharedNote> shared) {
+  final items = <FriendNoteItem>[];
+  for (final (:friend, :note) in shared) {
+    if (note.kind == 'verse' &&
+        note.book != null &&
+        note.chapter != null &&
+        note.verse != null) {
+      final at = VerseRef(note.book!, note.chapter!, note.verse!);
+      items.add(
+        FriendNoteItem(
+          friend: friend,
+          title: at.reference,
+          text: note.body,
+          path: bibleReaderPath(at.location, openVerse: true),
+          isVerse: true,
+          at: note.updatedAt.toLocal(),
+        ),
+      );
+    } else if (note.messageId case final messageId?) {
+      final moments = notepadMoments([
+        Note(
+          id: note.id,
+          sermonId: messageId,
+          positionMs: note.positionMs,
+          body: note.body,
+          createdAt: note.createdAt ?? note.updatedAt,
+          updatedAt: note.updatedAt,
+        ),
+      ]);
+      final first = moments.firstOrNull;
+      final link = AppLinks.message(messageId, at: first?.position);
+      items.add(
+        FriendNoteItem(
+          friend: friend,
+          title: note.messageTitle ?? 'A message',
+          text: first?.text.isNotEmpty == true ? first!.text : note.body,
+          path: Uri(
+            path: link.path,
+            query: link.query.isEmpty ? null : link.query,
+          ).toString(),
+          isVerse: false,
+          at: note.updatedAt.toLocal(),
+        ),
+      );
+    }
+  }
+  return items..sort((a, b) => b.at.compareTo(a.at));
+}

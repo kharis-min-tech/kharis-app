@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/nudge_inbox_actions.dart';
 import 'package:kharis_app/core/services/notification_service.dart';
 import 'package:kharis_app/features/calendar/data/event_repository.dart';
 import 'package:kharis_app/features/calendar/presentation/widgets/event_card.dart';
@@ -373,6 +374,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   item.body,
                   style: KharisText.body.copyWith(color: sheet.k.text),
                 ),
+              ],
+              // A nudge: reply in one tap, or go and do it.
+              if (item.type == 'nudge') ...[
+                const SizedBox(height: KSpace.x3),
+                NudgeInboxActions(item: item),
               ],
               // A friend request or an accepted one: straight to Friends.
               if (item.type == 'friend_request' ||

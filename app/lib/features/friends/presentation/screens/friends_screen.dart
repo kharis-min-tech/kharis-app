@@ -12,11 +12,13 @@ import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/friend_models.dart';
 import '../../providers/friends_providers.dart';
+import '../../providers/nudges_providers.dart';
 import '../friend_routes.dart';
 import '../widgets/add_friend_sheet.dart';
 import '../widgets/friend_notes.dart';
 import '../widgets/friend_plans.dart';
 import '../widgets/friends_sign_in.dart';
+import '../widgets/nudge_widgets.dart';
 import '../widgets/sample_data_banner.dart';
 import '../widgets/suggested_for_you.dart';
 
@@ -88,7 +90,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: KSize.maxContentWidth),
             child: RefreshIndicator(
-              onRefresh: repository.refresh,
+              onRefresh: () async {
+                ref.invalidate(friendProgressProvider);
+                await repository.refresh();
+              },
               child: ListView(
                 padding: const EdgeInsets.only(
                   top: KSpace.md,
@@ -387,6 +392,7 @@ class _FriendRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unseen = ref.watch(unseenFromProvider(friend.id));
+    final progress = ref.watch(friendProgressProvider).valueOrNull?[friend.id];
     final plans = [
       for (final id in friend.planIds)
         if (readingPlanById(id) case final plan?) plan.title,
@@ -395,9 +401,18 @@ class _FriendRow extends ConsumerWidget {
       title: friend.name,
       meta: plans.isNotEmpty ? 'Reading ${plans.join(', ')}' : friend.campus,
       leading: KAvatar(initial: friend.initial, imageUrl: friend.imageUrl),
-      trailing: unseen == 0
-          ? const SampleTag()
-          : KBadge('$unseen new', variant: KBadgeVariant.newItem),
+      trailing: unseen > 0
+          ? KBadge('$unseen new', variant: KBadgeVariant.newItem)
+          : progress?.canNudge == true
+          ? KButton(
+              key: Key('friends-nudge-${friend.id}'),
+              label: 'Nudge',
+              variant: KButtonVariant.text,
+              onPressed: () => unawaited(
+                sendNudge(context, ref, friend: friend, progress: progress!),
+              ),
+            )
+          : const SampleTag(),
       showChevron: true,
       onTap: onTap,
     );

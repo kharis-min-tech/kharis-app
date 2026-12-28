@@ -6,22 +6,19 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:kharis_app/features/plans/data/reading_plans.dart';
-import 'package:kharis_app/features/plans/providers/plan_providers.dart';
-import 'package:kharis_app/shared/providers/clock_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/friend_models.dart';
 import '../../providers/friends_providers.dart';
-import '../friend_routes.dart';
+import '../widgets/nudge_widgets.dart';
 import '../widgets/friend_notes.dart';
 import '../widgets/friend_plans.dart';
 import '../widgets/send_to_friends_sheet.dart';
-import '../widgets/share_card.dart';
 
-/// One friend (`/friends/:id`): who they are, a few words to send them, the
-/// plans they are on, an invitation to a plan, and everything the two have
-/// shared, newest first. A request shows Accept and Decline (or Cancel)
-/// instead.
+/// One friend (`/friends/:id`): who they are, whether they have done
+/// today's reading and listened to the latest message (with Nudge while
+/// they have not), the plans they are on, an invitation to a plan, and
+/// their notes. A request shows Accept and Decline (or Cancel) instead.
 class FriendScreen extends ConsumerStatefulWidget {
   const FriendScreen({super.key, required this.friendId});
 
@@ -32,8 +29,6 @@ class FriendScreen extends ConsumerStatefulWidget {
 }
 
 class _FriendScreenState extends ConsumerState<FriendScreen> {
-  final _note = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -45,24 +40,6 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
         );
       }
     });
-  }
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  void _sendNote() {
-    final text = _note.text.trim();
-    if (text.isEmpty) return;
-    unawaited(
-      ref.read(friendsRepositoryProvider).share({
-        widget.friendId,
-      }, ShareDraft.note(text)),
-    );
-    _note.clear();
-    FocusScope.of(context).unfocus();
   }
 
   Future<void> _invite() async {
@@ -134,10 +111,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
 
     final k = context.k;
     final repository = ref.read(friendsRepositoryProvider);
-    final shares = ref.watch(sharesWithProvider(friend.id)).reversed.toList();
-    final myPlans = ref.watch(planProgressProvider);
     final notes = ref.watch(friendNotesProvider(friend.id));
-    final now = ref.watch(clockProvider)();
     final plans = [for (final id in friend.planIds) ?readingPlanById(id)];
 
     return Scaffold(
@@ -220,13 +194,8 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
                           ),
                         ],
                         FriendStatus.friend => [
-                          KComposer(
-                            key: const Key('friend-note'),
-                            hint: 'Send ${friend.firstName} encouragement',
-                            controller: _note,
-                            onSend: _sendNote,
-                          ),
-                          const SizedBox(height: KSpace.md),
+                          FriendTodayCard(friend: friend),
+                          const SizedBox(height: KSpace.x3),
                           KButton(
                             key: const Key('friend-invite-plan'),
                             label: 'Invite to a plan',
@@ -251,48 +220,6 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
                             ),
                             FriendNotesFeed(notes: notes, showWho: false),
                           ],
-                          const SizedBox(height: KSpace.section),
-                          const KSectionHeader(title: 'Shared'),
-                          if (shares.isEmpty)
-                            Text(
-                              'Nothing yet. Send a verse from the Bible, a '
-                              'message from the player, or invite '
-                              '${friend.firstName} to a plan.',
-                              key: const Key('friend-shared-empty'),
-                              style: KharisText.body.copyWith(color: k.muted),
-                            )
-                          else
-                            for (final (i, s) in shares.indexed) ...[
-                              if (i > 0) const SizedBox(height: KSpace.md),
-                              ShareCard(
-                                key: Key('friend-share-${s.id}'),
-                                share: s,
-                                senderName: s.fromMe ? 'You' : friend.firstName,
-                                when: friendsTimeLabel(s.sentAt, now),
-                                onOpen: () => openShare(context, s),
-                                onLike: s.fromMe
-                                    ? null
-                                    : (liked) => repository.setLiked(
-                                        s.id,
-                                        liked: liked,
-                                      ),
-                                onPlan:
-                                    s.target != null &&
-                                    myPlans.containsKey(s.target),
-                                onJoinPlan:
-                                    s.target == null ||
-                                        readingPlanById(s.target!) == null
-                                    ? null
-                                    : () {
-                                        ref
-                                            .read(
-                                              planProgressRepositoryProvider,
-                                            )
-                                            .start(s.target!);
-                                        openShare(context, s);
-                                      },
-                              ),
-                            ],
                           const SizedBox(height: KSpace.section),
                           KButton(
                             key: const Key('friend-remove'),

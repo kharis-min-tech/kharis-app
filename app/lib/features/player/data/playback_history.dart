@@ -75,9 +75,13 @@ class Finished extends ListeningProgress {
 class PlaybackHistory {
   /// [onListened] hears every position saved for a message: the position
   /// saved before it and the new one (the messages streak counts the stretch
-  /// between them as listening).
-  PlaybackHistory(this._cache, {this.onListened, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  /// between them as listening). [onHeard] hears the same, with the message.
+  PlaybackHistory(
+    this._cache, {
+    this.onListened,
+    this.onHeard,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   final CacheService _cache;
 
@@ -85,6 +89,10 @@ class PlaybackHistory {
   final DateTime Function() _clock;
 
   final void Function(Duration previous, Duration position)? onListened;
+
+  /// Friends' nudges count listening to the latest message only.
+  final void Function(Sermon sermon, Duration previous, Duration position)?
+  onHeard;
 
   /// Preference key of the snapshot list (read by `sermonByIdProvider`).
   static const String snapshotsKey = 'recent_sermon_snapshots';
@@ -123,6 +131,7 @@ class PlaybackHistory {
     if (!_isLive(sermon)) {
       final before = savedPosition(sermon);
       onListened?.call(before, position);
+      onHeard?.call(sermon, before, position);
       // Saving the same place again (the app reopening on it) is not
       // listening: it must not hide how long the break was.
       if ((position - before).abs() >= const Duration(seconds: 1)) {

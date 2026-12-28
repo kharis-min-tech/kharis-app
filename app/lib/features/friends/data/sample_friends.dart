@@ -1,4 +1,5 @@
 import 'friend_models.dart';
+import 'nudges.dart';
 import 'friends_repository.dart';
 
 // SAMPLE DATA. Not real people: every name ends in "Sample", and Friends
@@ -243,5 +244,22 @@ const List<FriendCandidate> kSampleSuggestions = [
     name: 'Lydia Sample',
     branch: 'Kharis London',
     reason: SuggestionReason.contacts,
+  ),
+];
+
+/// Sample days for the sample friends, until the friends backend is live:
+/// Ade has read but not listened, Esther has done neither. Not real people.
+const List<FriendProgress> kSampleProgress = [
+  FriendProgress(
+    friendId: 'sample-ade',
+    read: true,
+    listened: false,
+    canNudge: true,
+  ),
+  FriendProgress(
+    friendId: 'sample-esther',
+    read: false,
+    listened: false,
+    canNudge: true,
   ),
 ];
