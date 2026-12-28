@@ -15,6 +15,15 @@ import '../data/friend_models.dart';
 /// Friends, pushed from More.
 const String kFriendsPath = '/friends';
 
+/// Find friends: search, contacts and suggestions.
+const String kFindFriendsPath = '$kFriendsPath/find';
+
+/// Who can find the member, and sharing their progress.
+const String kFriendsPrivacyPath = '$kFriendsPath/privacy';
+
+/// The same, as the last step of setting up the app.
+const String kFriendsPrivacySetupPath = '/friends-privacy';
+
 /// One friend, or a request.
 String friendPath(String friendId) =>
     '$kFriendsPath/${Uri.encodeComponent(friendId)}';

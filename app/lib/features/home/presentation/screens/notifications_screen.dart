@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
 import 'package:kharis_app/core/services/notification_service.dart';
 import 'package:kharis_app/features/calendar/data/event_repository.dart';
 import 'package:kharis_app/features/calendar/presentation/widgets/event_card.dart';
@@ -371,6 +372,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 Text(
                   item.body,
                   style: KharisText.body.copyWith(color: sheet.k.text),
+                ),
+              ],
+              // A friend request or an accepted one: straight to Friends.
+              if (item.type == 'friend_request' ||
+                  item.type == 'friend_accepted') ...[
+                const SizedBox(height: KSpace.x3),
+                KButton(
+                  key: const Key('inbox-open-friends'),
+                  label: 'Open Friends',
+                  icon: KIcons.users,
+                  expand: true,
+                  onPressed: () {
+                    Navigator.of(sheet).pop();
+                    unawaited(context.push(kFriendsPath));
+                  },
                 ),
               ],
             ],

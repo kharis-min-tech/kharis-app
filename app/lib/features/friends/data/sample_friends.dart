@@ -1,21 +1,48 @@
 import 'friend_models.dart';
 import 'friends_repository.dart';
 
-// Sample people for debug builds, so Friends can be tried before the
-// friends backend exists. Release builds never see them.
+// SAMPLE DATA. Not real people: every name ends in "Sample", and Friends
+// and Notes show a "Sample data" banner while these are on screen. Debug
+// builds only, until the friends backend is live; release builds never see
+// them.
 
 /// People the stand-in finds by code: try `KH-GRACE1` or `KH-SAMUEL`.
 const Map<String, FriendProfile> kSampleDirectory = {
   'KH-GRACE1': FriendProfile(
     id: 'sample-grace',
-    name: 'Grace Mensah',
+    name: 'Grace Sample',
     campus: 'Kharis London',
     planIds: {'psalms-30'},
   ),
   'KH-SAMUEL': FriendProfile(
     id: 'sample-samuel',
-    name: 'Samuel Okafor',
+    name: 'Samuel Sample',
     campus: 'Kharis Chatham',
+  ),
+  'KH-RUTHSA': FriendProfile(
+    id: 'sample-ruth',
+    name: 'Ruth Sample',
+    campus: 'Kharis London',
+  ),
+  'KH-JOSEPH': FriendProfile(
+    id: 'sample-joseph',
+    name: 'Joseph Sample',
+    campus: 'Kharis London',
+  ),
+  'KH-MARYSA': FriendProfile(
+    id: 'sample-mary',
+    name: 'Mary Sample',
+    campus: 'Kharis Phase 2',
+  ),
+  'KH-PETERS': FriendProfile(
+    id: 'sample-peter',
+    name: 'Peter Sample',
+    campus: 'Kharis London',
+  ),
+  'KH-LYDIAS': FriendProfile(
+    id: 'sample-lydia',
+    name: 'Lydia Sample',
+    campus: 'Kharis London',
   ),
 };
 
@@ -28,7 +55,7 @@ void seedSampleFriends(LocalFriendsRepository repository, DateTime now) {
     friends: [
       Friend(
         id: 'sample-ade',
-        name: 'Ade Bello',
+        name: 'Ade Sample',
         campus: 'Kharis London',
         status: FriendStatus.friend,
         since: ago(days: 40),
@@ -36,7 +63,7 @@ void seedSampleFriends(LocalFriendsRepository repository, DateTime now) {
       ),
       Friend(
         id: 'sample-esther',
-        name: 'Esther Asante',
+        name: 'Esther Sample',
         campus: 'Kharis London',
         status: FriendStatus.friend,
         since: ago(days: 12),
@@ -44,7 +71,7 @@ void seedSampleFriends(LocalFriendsRepository repository, DateTime now) {
       ),
       Friend(
         id: 'sample-david',
-        name: 'David Owusu',
+        name: 'David Sample',
         campus: 'Kharis Phase 2',
         status: FriendStatus.incoming,
         since: ago(hours: 5),
@@ -167,3 +194,54 @@ const Map<int, (String, int)> kSampleVerseNoteChapters = {
   9: ('PHP', 4),
   16: ('JHN', 3),
 };
+
+/// Sample People You May Know, for debug builds until the friends backend
+/// is live. Not real people.
+const List<FriendCandidate> kSampleSuggestions = [
+  FriendCandidate(
+    id: 'sample-grace',
+    name: 'Grace Sample',
+    branch: 'Kharis London',
+    reason: SuggestionReason.mutual,
+    mutualCount: 2,
+    mutualNames: ['Ade', 'Esther'],
+  ),
+  FriendCandidate(
+    id: 'sample-samuel',
+    name: 'Samuel Sample',
+    branch: 'Kharis Chatham',
+    reason: SuggestionReason.contacts,
+  ),
+  FriendCandidate(
+    id: 'sample-ruth',
+    name: 'Ruth Sample',
+    branch: 'Kharis London',
+    reason: SuggestionReason.newHere,
+  ),
+  FriendCandidate(
+    id: 'sample-joseph',
+    name: 'Joseph Sample',
+    branch: 'Kharis London',
+    reason: SuggestionReason.mutual,
+    mutualCount: 1,
+    mutualNames: ['Ade'],
+  ),
+  FriendCandidate(
+    id: 'sample-mary',
+    name: 'Mary Sample',
+    branch: 'Kharis Phase 2',
+    reason: SuggestionReason.explore,
+  ),
+  FriendCandidate(
+    id: 'sample-peter',
+    name: 'Peter Sample',
+    branch: 'Kharis London',
+    reason: SuggestionReason.branch,
+  ),
+  FriendCandidate(
+    id: 'sample-lydia',
+    name: 'Lydia Sample',
+    branch: 'Kharis London',
+    reason: SuggestionReason.contacts,
+  ),
+];

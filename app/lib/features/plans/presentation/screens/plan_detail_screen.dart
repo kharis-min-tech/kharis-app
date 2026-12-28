@@ -135,7 +135,10 @@ class PlanDetailScreen extends ConsumerWidget {
                                   key: Key('plan-friend-${f.id}'),
                                   title: f.name,
                                   meta: 'On this plan',
-                                  leading: KAvatar(initial: f.initial),
+                                  leading: KAvatar(
+                                    initial: f.initial,
+                                    imageUrl: f.imageUrl,
+                                  ),
                                   showChevron: true,
                                   onTap: () =>
                                       unawaited(context.push(friendPath(f.id))),

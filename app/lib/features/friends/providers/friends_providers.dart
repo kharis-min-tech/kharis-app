@@ -1,38 +1,181 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/core/constants/app_links.dart';
 import 'package:kharis_app/features/bible/presentation/bible_routes.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/plans/data/reading_plans.dart';
+import 'package:kharis_app/shared/network/network_request.dart';
+import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/providers/cache_provider.dart';
 import 'package:kharis_app/shared/providers/clock_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/providers/verse_marks_provider.dart';
 
+import '../data/api_friends_repository.dart';
+import '../data/friend_discovery.dart';
 import '../data/friend_models.dart';
+import '../data/friends_api.dart';
 import '../data/friends_repository.dart';
 import '../data/sample_friends.dart';
 
-/// Whether Friends opens. Off in release builds until the friends backend
-/// exists: More keeps its "Coming soon" tile there.
-final friendsEnabledProvider = Provider<bool>((ref) => kDebugMode);
+/// How Friends works on this phone right now.
+enum FriendsMode {
+  /// The friends backend is live and the member is signed in: everything
+  /// comes from the Kharis API.
+  live,
 
-/// Whether a fresh stand-in starts with sample friends (debug builds).
-final friendsSampleDataProvider = Provider<bool>((ref) => kDebugMode);
+  /// A debug build while the friends backend is not live: sample people,
+  /// labelled as sample data.
+  sample,
 
-/// The member's friends. On this device only for now; see
-/// [LocalFriendsRepository].
+  /// The backend is live but no one is signed in (a guest): Friends asks
+  /// them to create an account.
+  signedOut,
+
+  /// A release build while the backend is not live: More keeps its "Coming
+  /// soon" tile.
+  off,
+}
+
+/// Set by tests (see test/flutter_test_config.dart) so no test reaches the
+/// network to find out whether the friends backend is live.
+@visibleForTesting
+FriendsMode? debugFriendsModeOverride;
+
+/// The signed-in member's id; null for guests and while signed out.
+final friendsMemberIdProvider = Provider<String?>((ref) {
+  return ref.watch(
+    currentUserProvider.select((a) {
+      final user = a.valueOrNull;
+      return user == null || user.role == 'guest' || user.email.isEmpty
+          ? null
+          : user.id;
+    }),
+  );
+});
+
+final friendsApiProvider = Provider<FriendsApi>((ref) => FriendsApi());
+
+/// Whether the friends backend is deployed, asked without the session token
+/// (`GET friends`: 401 means it is there, 404 that it is not), so the answer
+/// can never end anyone's session. Offline, the last answer stands.
+final friendsBackendLiveProvider = FutureProvider<bool>((ref) async {
+  final cache = ref.watch(cacheServiceProvider);
+  const key = 'friends_backend_live';
+  final last = cache.getPreference<Object?>(key, null) == true;
+  final live = await probeFriendsBackend(
+    HttpService(baseUrl: AppURL.baseUrl),
+    fallback: last,
+  );
+  if (live != last) cache.cachePreference(key, live);
+  return live;
+});
+
+/// See [friendsBackendLiveProvider].
+Future<bool> probeFriendsBackend(
+  HttpService http, {
+  required bool fallback,
+}) async {
+  try {
+    await http.getRequest('friends');
+    return true;
+  } on DioException catch (error) {
+    return switch (error.response?.statusCode) {
+      401 || 403 => true,
+      404 => false,
+      _ => fallback,
+    };
+  } catch (_) {
+    return fallback;
+  }
+}
+
+/// See [FriendsMode].
+final friendsModeProvider = Provider<FriendsMode>((ref) {
+  if (debugFriendsModeOverride case final mode?) return mode;
+  final live =
+      ref.watch(friendsBackendLiveProvider).valueOrNull ??
+      ref
+              .watch(cacheServiceProvider)
+              .getPreference<Object?>('friends_backend_live', null) ==
+          true;
+  if (live) {
+    return ref.watch(friendsMemberIdProvider) == null
+        ? FriendsMode.signedOut
+        : FriendsMode.live;
+  }
+  return kDebugMode ? FriendsMode.sample : FriendsMode.off;
+});
+
+/// Whether Friends opens: More's tile, Send to friends, and People You May
+/// Know on Home.
+final friendsEnabledProvider = Provider<bool>(
+  (ref) => ref.watch(friendsModeProvider) != FriendsMode.off,
+);
+
+/// Whether Friends shows sample people (labelled), not real ones.
+final friendsSampleDataProvider = Provider<bool>(
+  (ref) => ref.watch(friendsModeProvider) == FriendsMode.sample,
+);
+
+/// Where setting up the app goes next: once per account, for a member who
+/// is signed in while Friends is on, the "Finding friends" step; otherwise
+/// Home.
+final setupNextPathProvider = Provider<String>((ref) {
+  final member = ref.watch(friendsMemberIdProvider);
+  final mode = ref.watch(friendsModeProvider);
+  if (member == null ||
+      mode == FriendsMode.off ||
+      mode == FriendsMode.signedOut) {
+    return '/home';
+  }
+  final asked = ref
+      .watch(cacheServiceProvider)
+      .getPreference<Object?>(friendsPrivacyAskedKey(member), null);
+  return asked == true ? '/home' : '/friends-privacy';
+});
+
+/// Preference set once [member] has seen the "Finding friends" step.
+String friendsPrivacyAskedKey(String member) => 'friends_privacy_asked.$member';
+
+/// The member's friends: the Kharis API's when live, sample people in debug
+/// builds until then.
 final friendsRepositoryProvider = Provider<FriendsRepository>((ref) {
-  final sample = ref.watch(friendsSampleDataProvider);
+  final mode = ref.watch(friendsModeProvider);
+  final member = ref.watch(friendsMemberIdProvider);
+  final cache = ref.watch(cacheServiceProvider);
+  if (mode == FriendsMode.live && member != null) {
+    final repository = ApiFriendsRepository(
+      ref.watch(friendsApiProvider),
+      cache,
+      memberId: member,
+    );
+    unawaited(repository.refresh());
+    return repository;
+  }
+  final sample = mode == FriendsMode.sample;
   final clock = ref.watch(clockProvider);
   final repository = LocalFriendsRepository(
-    ref.watch(cacheServiceProvider),
+    cache,
     directory: sample ? kSampleDirectory : const {},
     clock: clock,
   );
   if (sample && repository.isEmpty) seedSampleFriends(repository, clock());
   return repository;
+});
+
+/// Finding people: the Kharis API's when live, sample people otherwise.
+final friendDiscoveryProvider = Provider<FriendDiscovery>((ref) {
+  return switch (ref.watch(friendsModeProvider)) {
+    FriendsMode.live => ApiFriendDiscovery(ref.watch(friendsApiProvider)),
+    FriendsMode.sample => SampleFriendDiscovery(kSampleSuggestions),
+    FriendsMode.signedOut || FriendsMode.off => SampleFriendDiscovery(const []),
+  };
 });
 
 /// The friends repository, for providers that read it: watching this

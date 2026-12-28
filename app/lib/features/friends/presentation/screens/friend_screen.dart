@@ -163,7 +163,11 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
                     children: [
                       Row(
                         children: [
-                          KAvatar(initial: friend.initial, size: KSize.artwork),
+                          KAvatar(
+                            initial: friend.initial,
+                            imageUrl: friend.imageUrl,
+                            size: KSize.artwork,
+                          ),
                           const SizedBox(width: KSpace.xl),
                           Expanded(
                             child: Text(
