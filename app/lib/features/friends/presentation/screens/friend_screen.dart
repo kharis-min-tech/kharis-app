@@ -12,7 +12,9 @@ import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/friend_models.dart';
 import '../../providers/friends_providers.dart';
+import '../../providers/nudges_providers.dart';
 import '../friend_routes.dart';
+import '../widgets/nudge_widgets.dart';
 import '../widgets/friend_notes.dart';
 import '../widgets/friend_plans.dart';
 import '../widgets/send_to_friends_sheet.dart';
@@ -220,6 +222,12 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
                           ),
                         ],
                         FriendStatus.friend => [
+                          FriendTodayCard(friend: friend),
+                          if (ref
+                                  .watch(friendProgressProvider)
+                                  .valueOrNull?[friend.id] !=
+                              null)
+                            const SizedBox(height: KSpace.x3),
                           KComposer(
                             key: const Key('friend-note'),
                             hint: 'Send ${friend.firstName} encouragement',

@@ -95,6 +95,24 @@ class FriendsPrivacyScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    KListRow(
+                      key: const Key('friends-allow-nudges'),
+                      title: 'Let friends nudge me',
+                      meta: settings.shareProgress
+                          ? 'At most one nudge a day, between 8am and 9pm'
+                          : 'Needs your progress shared',
+                      trailing: KSwitch(
+                        value: settings.allowNudges && settings.shareProgress,
+                        semanticLabel: 'Let friends nudge me',
+                        onChanged: settings.shareProgress
+                            ? (value) => _save(
+                                context,
+                                ref,
+                                settings.copyWith(allowNudges: value),
+                              )
+                            : null,
+                      ),
+                    ),
                   ],
                 ),
               ],

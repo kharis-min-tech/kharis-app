@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:kharis_app/features/friends/data/friend_models.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/note_sharing_sheet.dart';
 import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_notes.dart';
 import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/related_messages_provider.dart';
@@ -322,6 +324,20 @@ class _VerseSheetState extends ConsumerState<VerseSheet> {
                   label: 'Save note',
                   onPressed: _saveNote,
                 ),
+                if (hasNote && ref.watch(friendsEnabledProvider))
+                  KButton(
+                    key: const Key('verse-note-share'),
+                    label: 'Share note',
+                    icon: KIcons.users,
+                    variant: KButtonVariant.outline,
+                    onPressed: () => unawaited(
+                      showNoteSharingSheet(
+                        context,
+                        noteId: verseNoteId(verse),
+                        what: 'your note on ${widget.reference}',
+                      ),
+                    ),
+                  ),
                 if (hasNote)
                   KButton(
                     key: const Key('verse-note-delete'),

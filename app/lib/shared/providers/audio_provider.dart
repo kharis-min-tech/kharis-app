@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:kharis_app/features/friends/providers/nudges_providers.dart'
+    show latestListenTrackerProvider;
 
 import '../models/sermon.dart';
 import '../../features/player/data/audio_player_service.dart';
@@ -21,6 +23,7 @@ final playbackHistoryProvider = Provider<PlaybackHistory>((ref) {
   return PlaybackHistory(
     ref.watch(cacheServiceProvider),
     onListened: ref.watch(streakRepositoryProvider).recordListening,
+    onHeard: ref.watch(latestListenTrackerProvider).record,
   );
 });
 
