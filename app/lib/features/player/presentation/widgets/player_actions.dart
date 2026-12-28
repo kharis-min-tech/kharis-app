@@ -143,7 +143,7 @@ class PlayerActions extends ConsumerWidget {
                 position: positionOf?.call(),
               ),
             );
-            if (ref.read(friendsEnabledProvider)) {
+            if (ref.read(friendsActiveProvider)) {
               unawaited(
                 _showShareSheet(
                   context,

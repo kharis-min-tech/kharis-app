@@ -864,7 +864,7 @@ void main() {
   // ── Hosting and verification files ──────────────────────────────────────────
 
   group('association files', () {
-    test('apple-app-site-association: team app id and the three paths', () {
+    test('apple-app-site-association: team app id and the four paths', () {
       final json =
           jsonDecode(
                 File(
@@ -876,10 +876,11 @@ void main() {
       final entry = details.single as Map;
       expect(entry['appIDs'], ['Z9TTRH45X3.com.kharis.church']);
       expect(entry['appID'], 'Z9TTRH45X3.com.kharis.church');
-      expect(entry['paths'], ['/m/*', '/e/*', '/a/*']);
+      // Messages, events, announcements and friend invites.
+      expect(entry['paths'], ['/m/*', '/e/*', '/a/*', '/f/*']);
       expect(
         [for (final c in entry['components'] as List) (c as Map)['/']],
-        ['/m/*', '/e/*', '/a/*'],
+        ['/m/*', '/e/*', '/a/*', '/f/*'],
       );
       // The team id is the one the iOS target signs with.
       final pbxproj = File(
@@ -947,7 +948,7 @@ void main() {
         manifest,
         contains('<data android:host="kharis-app-47c49.web.app"/>'),
       );
-      for (final prefix in ['/m/', '/e/', '/a/']) {
+      for (final prefix in ['/m/', '/e/', '/a/', '/f/']) {
         expect(manifest, contains('android:pathPrefix="$prefix"'));
       }
     });

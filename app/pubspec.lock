@@ -654,6 +654,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.4.1"
+  flutter_contacts:
+    dependency: "direct main"
+    description:
+      name: flutter_contacts
+      sha256: a423111f02cc368661d408895dc676eac7b928df0cc1ec63553f31c1cc195ebf
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.6.4"
   flutter_driver:
     dependency: transitive
     description: flutter
@@ -856,6 +864,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_timezone:
+    dependency: "direct main"
+    description:
+      name: flutter_timezone
+      sha256: "7830bc64bef0b003468fc1f58fc3f3faf54817f8cd6e68fa818b306560410d68"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.1.1"
   flutter_web_plugins:
     dependency: "direct main"
     description: flutter

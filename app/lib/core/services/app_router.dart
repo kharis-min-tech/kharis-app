@@ -9,7 +9,9 @@ import '../../features/calendar/presentation/screens/event_detail_screen.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../../features/friends/presentation/friend_routes.dart';
+import '../../features/friends/presentation/screens/find_friends_screen.dart';
 import '../../features/friends/presentation/screens/friend_screen.dart';
+import '../../features/friends/presentation/screens/friends_privacy_screen.dart';
 import '../../features/friends/presentation/screens/friends_screen.dart';
 import '../../features/giving/presentation/screens/giving_screen.dart';
 import '../../features/home/presentation/screens/branch_screen.dart';
@@ -96,6 +98,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/branch-selection',
         builder: (context, state) =>
             const SetupFrame(child: BranchSelectionScreen()),
+      ),
+      // Who can find them, the last step for someone signed in.
+      GoRoute(
+        path: kFriendsPrivacySetupPath,
+        builder: (context, state) =>
+            const SetupFrame(child: FriendsPrivacyScreen(setup: true)),
       ),
 
       // ── Auth ──────────────────────────────────────────────────────────────
@@ -250,6 +258,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         kFriendsPath,
         (state) => FriendsScreen(inviteCode: state.uri.queryParameters['code']),
         routes: [
+          // Before ':id', which would otherwise take them.
+          _navPage('find', (state) => const FindFriendsScreen()),
+          _navPage('privacy', (state) => const FriendsPrivacyScreen()),
           _navPage(
             ':id',
             (state) => FriendScreen(friendId: state.pathParameters['id']!),

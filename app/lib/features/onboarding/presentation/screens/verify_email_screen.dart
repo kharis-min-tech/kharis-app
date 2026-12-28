@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/onboarding/data/auth_repository.dart';
 import 'package:kharis_app/shared/providers/auth_provider.dart';
 import 'package:kharis_app/shared/widgets/resend_code_button.dart';
@@ -44,7 +45,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/home');
+      // A new account: "Finding friends" once, then Home.
+      context.go(ref.read(setupNextPathProvider));
     }
   }
 
@@ -76,7 +78,9 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     setState(() => _error = null);
     try {
       await ref.read(apiAuthRepositoryProvider).resendVerification();
-      if (mounted) _say('We sent a new code. The previous one no longer works.');
+      if (mounted) {
+        _say('We sent a new code. The previous one no longer works.');
+      }
       return true;
     } on EmailAlreadyVerifiedException catch (e) {
       if (mounted) {

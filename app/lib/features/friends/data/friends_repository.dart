@@ -11,10 +11,10 @@ import 'friend_models.dart';
 /// what friends have been reading.
 ///
 /// Reads are synchronous snapshots; [changes] ticks after every change, so a
-/// provider can rebuild. Writes return futures because a server will answer
-/// them. [LocalFriendsRepository] keeps everything on this device until the
-/// friends backend exists; a server-backed repository replaces it behind
-/// `friendsRepositoryProvider` without the screens changing.
+/// provider can rebuild. Writes return futures because the server answers
+/// them. `ApiFriendsRepository` is the Kharis API's; [LocalFriendsRepository]
+/// keeps sample friends on this device for debug builds until the friends
+/// backend is live.
 abstract class FriendsRepository {
   /// Ticks whenever anything here changes.
   ValueListenable<int> get changes;
@@ -34,6 +34,13 @@ abstract class FriendsRepository {
 
   /// Sends a friend request to whoever has [code].
   Future<AddFriendResult> sendRequest(String code);
+
+  /// Sends a friend request to [userId], found in search, contacts or
+  /// suggestions.
+  Future<AddFriendResult> requestUser(String userId);
+
+  /// Loads the latest from the server. Nothing to do on this device only.
+  Future<void> refresh();
 
   /// Accepts [friendId]'s request.
   Future<void> accept(String friendId);
@@ -101,8 +108,9 @@ class LocalFriendsRepository implements FriendsRepository {
   /// Profiles by code, in place of a server lookup.
   final Map<String, FriendProfile> directory;
 
-  /// Preference key of everything here, as one JSON object.
-  static const String key = 'friends_local';
+  /// Preference key of everything here, as one JSON object. Renamed with
+  /// the sample people, so phones holding the old ones seed again.
+  static const String key = 'friends_sample';
 
   final ValueNotifier<int> _changes = ValueNotifier(0);
 
@@ -160,6 +168,19 @@ class LocalFriendsRepository implements FriendsRepository {
     _save();
     return AddFriendResult.sent;
   }
+
+  @override
+  Future<AddFriendResult> requestUser(String userId) async {
+    final profile = directory.values.where((p) => p.id == userId).firstOrNull;
+    if (profile == null) return AddFriendResult.notFound;
+    for (final entry in directory.entries) {
+      if (entry.value.id == userId) return sendRequest(entry.key);
+    }
+    return AddFriendResult.notFound;
+  }
+
+  @override
+  Future<void> refresh() async {}
 
   @override
   Future<void> accept(String friendId) async {

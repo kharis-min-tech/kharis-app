@@ -10,7 +10,7 @@ import 'package:kharis_app/ui/components/components.dart';
 /// The universal / App Link for the shared path the browser landed on, and
 /// on Android an `intent:` URL for the same link that Chrome hands straight
 /// to the installed app (falling back to the Play Store when it is not).
-@visibleForTesting
+/// Also used by Friends' invite page.
 Uri openInAppUri(Uri landed, TargetPlatform platform) {
   final link = Uri(
     scheme: 'https',
