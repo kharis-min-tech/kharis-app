@@ -104,6 +104,59 @@ class FriendProgressNotifier
   }
 }
 
+/// Friends whose nudges the member muted. They are never told: their
+/// nudges look sent to them and simply never arrive. From the API when
+/// live; kept on this phone for sample friends.
+final nudgeMutesProvider =
+    AsyncNotifierProvider<NudgeMutesNotifier, Set<String>>(
+      NudgeMutesNotifier.new,
+    );
+
+class NudgeMutesNotifier extends AsyncNotifier<Set<String>> {
+  static const _sampleKey = 'nudge_mutes_sample';
+
+  @override
+  Future<Set<String>> build() async {
+    final mode = ref.watch(friendsModeProvider);
+    if (mode == FriendsMode.live) {
+      final data = NudgesApi.data(await ref.watch(nudgesApiProvider).mutes());
+      return {
+        ...?(data is Map ? data['userIds'] as List? : null)
+            ?.whereType<String>(),
+      };
+    }
+    if (mode == FriendsMode.sample) {
+      final saved = ref
+          .watch(cacheServiceProvider)
+          .getPreference<Object?>(_sampleKey, null);
+      return {...?(saved is List ? saved.whereType<String>() : null)};
+    }
+    return const {};
+  }
+
+  /// Mutes or unmutes [friendId]'s nudges. Shows at once; put back if the
+  /// API refuses.
+  Future<void> setMuted(String friendId, {required bool muted}) async {
+    final before = state.valueOrNull ?? const <String>{};
+    final next = {...before};
+    muted ? next.add(friendId) : next.remove(friendId);
+    state = AsyncData(next);
+    if (ref.read(friendsModeProvider) == FriendsMode.sample) {
+      ref
+          .read(cacheServiceProvider)
+          .cachePreference(_sampleKey, next.toList()..sort());
+      return;
+    }
+    try {
+      final api = ref.read(nudgesApiProvider);
+      await (muted ? api.mute(friendId) : api.unmute(friendId));
+    } catch (_) {
+      state = AsyncData(before);
+      rethrow;
+    }
+  }
+}
+
 /// Sends a one-tap reply to nudge [nudgeId]. The friend sees it in their
 /// inbox, not as a phone notification.
 final nudgeReplierProvider =

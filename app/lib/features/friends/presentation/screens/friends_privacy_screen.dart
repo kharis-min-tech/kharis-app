@@ -10,10 +10,12 @@ import 'package:kharis_app/shared/providers/cache_provider.dart';
 import '../../data/friend_models.dart';
 import '../../providers/friends_providers.dart';
 import '../../providers/friends_sync.dart';
+import '../widgets/suggested_for_you.dart';
 
 /// Who can find the member in search, suggestions and contacts, and whether
 /// friends see their progress (`/friends/privacy`). With [setup] it is the
-/// last step of setting up the app: findability only, then Home.
+/// last step of setting up the app, once after creating an account:
+/// findability, then the first People You May Know, then Home.
 class FriendsPrivacyScreen extends ConsumerWidget {
   const FriendsPrivacyScreen({super.key, this.setup = false});
 
@@ -151,6 +153,22 @@ class FriendsPrivacyScreen extends ConsumerWidget {
                         const SizedBox(height: KSpace.x3),
                       ],
                       body,
+                    ],
+                  ),
+                ),
+                // A new member's first People You May Know, before Home.
+                if (setup)
+                  const SuggestedForYou(
+                    padding: EdgeInsets.only(top: KSpace.section),
+                    showSeeAll: false,
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KSpace.gutter,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       if (setup) ...[
                         const SizedBox(height: KSpace.section),
                         KButton(

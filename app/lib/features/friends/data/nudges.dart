@@ -189,4 +189,13 @@ class NudgesApi {
     'nudges/${Uri.encodeComponent(nudgeId)}/reply',
     data: {'reply': reply},
   );
+
+  /// `{userIds}`: friends whose nudges the member muted.
+  Future<Response> mutes() => _http.getRequest('nudges/mutes');
+
+  Future<Response> mute(String userId) =>
+      _http.put('nudges/mutes/${Uri.encodeComponent(userId)}');
+
+  Future<Response> unmute(String userId) =>
+      _http.delete('nudges/mutes/${Uri.encodeComponent(userId)}');
 }

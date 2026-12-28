@@ -327,7 +327,14 @@ void main() {
       await tester.pumpWidget(host(const FriendsPrivacyScreen(setup: true)));
       await tester.pumpAndSettle();
       expect(find.text('Share my progress with friends'), findsNothing);
+      // Below Suggested for you.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('friends-privacy-continue')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byKey(const Key('friends-privacy-continue')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
     });
   });
 
