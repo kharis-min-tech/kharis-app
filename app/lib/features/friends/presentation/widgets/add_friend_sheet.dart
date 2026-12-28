@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:kharis_app/shared/network/api_error.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 import '../../data/friend_models.dart';
@@ -20,158 +19,171 @@ final friendInviteShareProvider = Provider<Future<void> Function(String text)>(
       (text) => SharePlus.instance.share(ShareParams(text: text)),
 );
 
-/// Opens Add friends, with [code] filled in when an invite link brought the
-/// member here.
-Future<void> showAddFriendSheet(BuildContext context, {String? code}) =>
+/// A friend's invite link brought the member here: send them a request.
+Future<void> showInviteSheet(BuildContext context, {required String code}) =>
     showKBottomSheet<void>(
       context: context,
-      title: 'Add friends',
-      builder: (_) => AddFriendSheet(initialCode: code),
+      title: 'Add your friend',
+      builder: (_) => InviteSheet(code: code),
     );
 
-/// The member's own code to share or copy, and a field for a friend's code.
-class AddFriendSheet extends ConsumerStatefulWidget {
-  const AddFriendSheet({super.key, this.initialCode});
+/// "A friend invited you": one button sends them a friend request.
+class InviteSheet extends ConsumerStatefulWidget {
+  const InviteSheet({super.key, required this.code});
 
-  final String? initialCode;
+  final String code;
 
   @override
-  ConsumerState<AddFriendSheet> createState() => _AddFriendSheetState();
+  ConsumerState<InviteSheet> createState() => _InviteSheetState();
 }
 
-class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
-  late final _code = TextEditingController(text: widget.initialCode);
+class _InviteSheetState extends ConsumerState<InviteSheet> {
   bool _sending = false;
-
-  /// What just happened, read out and shown under the field.
   String? _status;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
+  bool _done = false;
 
   Future<void> _send() async {
-    if (_code.text.trim().isEmpty) {
-      setState(() => _status = "Enter your friend's code");
-      return;
-    }
     setState(() => _sending = true);
-    final result = await ref
-        .read(friendsRepositoryProvider)
-        .sendRequest(_code.text);
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      _status = switch (result) {
-        AddFriendResult.sent => 'Request sent',
-        AddFriendResult.accepted => 'You are now friends',
-        AddFriendResult.already => 'You are already friends or have a request',
-        AddFriendResult.self => 'That is your own code',
-        AddFriendResult.notFound => 'No one has that code. Check and try again',
-      };
-      if (result == AddFriendResult.sent ||
-          result == AddFriendResult.accepted) {
-        _code.clear();
-      }
-    });
-  }
-
-  Future<void> _copy(String code) async {
-    await Clipboard.setData(ClipboardData(text: code));
-    if (mounted) setState(() => _status = 'Code copied');
+    try {
+      final result = await ref
+          .read(friendsRepositoryProvider)
+          .sendRequest(widget.code);
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _done = result != AddFriendResult.notFound;
+        _status = switch (result) {
+          AddFriendResult.sent =>
+            'Request sent. You will be friends once '
+                'they accept.',
+          AddFriendResult.accepted => 'You are now friends',
+          AddFriendResult.already =>
+            'You are already friends, or a request '
+                'is waiting',
+          AddFriendResult.self => 'That is your own invite link',
+          AddFriendResult.notFound =>
+            'This invite link no longer works. Ask '
+                'your friend for a new one.',
+        };
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _status = ApiError.describe(error);
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final k = context.k;
-    final myCode = ref.watch(friendsRepositoryProvider).myCode;
     final status = _status;
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.only(
-        // The keyboard inset can read below zero mid-animation on iOS.
-        bottom: math.max(0, MediaQuery.viewInsetsOf(context).bottom),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Friends see the plans you are on and can send you verses, plans '
-            'and messages.',
-            style: KharisText.body.copyWith(color: k.muted),
-          ),
-          const SizedBox(height: KSpace.x3),
-          KCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const KOverline('Your code'),
-                const SizedBox(height: KSpace.xs),
-                SelectableText(
-                  myCode,
-                  key: const Key('add-friend-my-code'),
-                  style: KharisText.headline.copyWith(color: k.text),
-                ),
-                const SizedBox(height: KSpace.md),
-                Wrap(
-                  spacing: KSpace.md,
-                  runSpacing: KSpace.md,
-                  children: [
-                    KButton(
-                      key: const Key('add-friend-invite'),
-                      label: 'Invite',
-                      icon: KIcons.share,
-                      onPressed: () => unawaited(
-                        ref.read(friendInviteShareProvider)(
-                          friendInviteText(myCode),
-                        ),
-                      ),
-                    ),
-                    KButton(
-                      key: const Key('add-friend-copy'),
-                      label: 'Copy',
-                      icon: KIcons.copy,
-                      variant: KButtonVariant.outline,
-                      onPressed: () => _copy(myCode),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: KSpace.x3),
-          KTextField(
-            key: const Key('add-friend-code'),
-            label: "Friend's code",
-            hint: 'KH-ABC123',
-            controller: _code,
-            textCapitalization: TextCapitalization.characters,
-            textInputAction: TextInputAction.send,
-            onFieldSubmitted: (_) => _send(),
-          ),
-          const SizedBox(height: KSpace.md),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'A friend invited you to read the Bible together on Kharis.',
+          style: KharisText.body.copyWith(color: k.muted),
+        ),
+        const SizedBox(height: KSpace.x3),
+        if (!_done)
           KButton(
-            key: const Key('add-friend-send'),
-            label: 'Send request',
+            key: const Key('invite-send'),
+            label: 'Send friend request',
             icon: KIcons.plus,
             expand: true,
             loading: _sending,
             onPressed: _send,
+          )
+        else
+          KButton(
+            key: const Key('invite-done'),
+            label: 'Done',
+            expand: true,
+            onPressed: () => Navigator.of(context).pop(),
           ),
-          if (status != null) ...[
-            const SizedBox(height: KSpace.md),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                status,
-                key: const Key('add-friend-status'),
-                style: KharisText.caption.copyWith(color: k.muted),
-              ),
+        if (status != null) ...[
+          const SizedBox(height: KSpace.md),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              status,
+              key: const Key('invite-status'),
+              style: KharisText.caption.copyWith(color: k.muted),
             ),
-          ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// "Invite friends": the member's invite link, to share or copy. Anyone who
+/// opens it can send them a friend request; without the app, the link takes
+/// them to the App Store or Google Play first.
+class InviteFriendsCard extends ConsumerStatefulWidget {
+  const InviteFriendsCard({super.key});
+
+  @override
+  ConsumerState<InviteFriendsCard> createState() => _InviteFriendsCardState();
+}
+
+class _InviteFriendsCardState extends ConsumerState<InviteFriendsCard> {
+  bool _copied = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final code = ref.watch(friendsRepositoryProvider).myCode;
+    final link = code.isEmpty ? null : friendInviteLink(code);
+    return KCard(
+      key: const Key('friends-invite-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Invite friends',
+            style: KharisText.itemTitle.copyWith(color: k.text),
+          ),
+          const SizedBox(height: KSpace.xs),
+          Text(
+            'Send your link by text, WhatsApp or any app. Whoever opens it can '
+            'add you as a friend.',
+            style: KharisText.meta.copyWith(color: k.muted),
+          ),
+          const SizedBox(height: KSpace.x3),
+          Wrap(
+            spacing: KSpace.md,
+            runSpacing: KSpace.md,
+            children: [
+              KButton(
+                key: const Key('friends-invite-share'),
+                label: 'Share invite link',
+                icon: KIcons.share,
+                onPressed: link == null
+                    ? null
+                    : () => unawaited(
+                        ref.read(friendInviteShareProvider)(
+                          friendInviteText(code),
+                        ),
+                      ),
+              ),
+              KButton(
+                key: const Key('friends-invite-copy'),
+                label: _copied ? 'Copied' : 'Copy link',
+                icon: _copied ? KIcons.check : KIcons.copy,
+                variant: KButtonVariant.outline,
+                onPressed: link == null
+                    ? null
+                    : () async {
+                        await Clipboard.setData(ClipboardData(text: '$link'));
+                        if (mounted) setState(() => _copied = true);
+                      },
+              ),
+            ],
+          ),
         ],
       ),
     );

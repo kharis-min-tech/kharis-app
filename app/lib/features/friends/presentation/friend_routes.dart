@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +12,7 @@ import 'package:kharis_app/features/plans/data/reading_plans.dart';
 import 'package:kharis_app/features/plans/presentation/plan_routes.dart';
 
 import '../data/friend_models.dart';
+import 'screens/invite_landing_screen.dart';
 
 /// Friends, pushed from More.
 const String kFriendsPath = '/friends';
@@ -38,16 +40,22 @@ Uri friendInviteLink(String code) =>
 
 /// What the OS share sheet hands out to invite someone.
 String friendInviteText(String code) =>
-    'Add me as a friend on the Kharis app so we can read the Bible together. '
-    'My code is $code.\n${friendInviteLink(code)}';
+    'Add me as a friend on the Kharis app so we can read the Bible '
+    'together: ${friendInviteLink(code)}';
 
-/// `/f/:code` lands on Friends with the code filled in.
+/// `/f/:code`: in the app, Friends offers to send the request (or, signed
+/// out, to create an account or log in first). In a browser, the app is
+/// not installed: a page points to the App Store or Google Play.
 final GoRoute friendInviteRoute = GoRoute(
   path: '/$kInviteSegment/:code',
-  redirect: (context, state) => Uri(
-    path: kFriendsPath,
-    queryParameters: {'code': state.pathParameters['code']!},
-  ).toString(),
+  redirect: (context, state) => kIsWeb
+      ? null
+      : Uri(
+          path: kFriendsPath,
+          queryParameters: {'code': state.pathParameters['code']!},
+        ).toString(),
+  builder: (context, state) =>
+      InviteLandingScreen(code: state.pathParameters['code']!),
 );
 
 /// Opens what [share] points at: the verse in the reader, the plan, or the

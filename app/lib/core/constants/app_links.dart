@@ -15,6 +15,7 @@
 ///   one resume points and notes use); `v=1` asks for the video.
 /// - `/e/<eventId>`: an event.
 /// - `/a/<newsId>`: an announcement.
+/// - `/f/<friendCode>`: a friend's invite (Friends' `friend_routes.dart`).
 abstract final class AppLinks {
   /// The one host every shared link uses.
   static const String host = 'kharis-app-47c49.web.app';
@@ -25,6 +26,10 @@ abstract final class AppLinks {
   /// The app's Play Store listing.
   static const String playStoreUrl =
       'https://play.google.com/store/apps/details?id=$androidPackage';
+
+  /// The app's App Store listing, `https://apps.apple.com/app/id…`. Null
+  /// until its id is known: iOS pages then say to search the App Store.
+  static const String? appStoreUrl = null;
 
   /// First path segment of each deep-link kind.
   static const String messageSegment = 'm';

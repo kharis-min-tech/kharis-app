@@ -257,7 +257,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
                             KSectionHeader(
                               title: '${friend.firstName}\u2019s notes',
                             ),
-                            FriendNotesList(notes: notes),
+                            FriendNotesFeed(notes: notes, showWho: false),
                           ],
                           const SizedBox(height: KSpace.section),
                           const KSectionHeader(title: 'Shared'),

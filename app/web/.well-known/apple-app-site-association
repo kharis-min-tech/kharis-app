@@ -7,10 +7,11 @@
         "components": [
           { "/": "/m/*", "comment": "Messages" },
           { "/": "/e/*", "comment": "Events" },
-          { "/": "/a/*", "comment": "Announcements" }
+          { "/": "/a/*", "comment": "Announcements" },
+          { "/": "/f/*", "comment": "Friend invites" }
         ],
         "appID": "Z9TTRH45X3.com.kharis.church",
-        "paths": ["/m/*", "/e/*", "/a/*"]
+        "paths": ["/m/*", "/e/*", "/a/*", "/f/*"]
       }
     ]
   }

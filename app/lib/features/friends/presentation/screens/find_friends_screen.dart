@@ -10,7 +10,6 @@ import '../../data/device_contacts.dart';
 import '../../data/friend_models.dart';
 import '../../providers/friends_providers.dart';
 import '../../providers/friends_sync.dart';
-import '../friend_routes.dart';
 import '../widgets/add_friend_sheet.dart';
 import '../widgets/sample_data_banner.dart';
 import '../widgets/suggested_for_you.dart';
@@ -235,36 +234,9 @@ class _FindFriendsScreenState extends ConsumerState<FindFriendsScreen> {
                   const SizedBox(height: KSpace.section),
                   const SuggestedForYou(showSeeAll: false),
                   const SizedBox(height: KSpace.section),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KSpace.gutter,
-                    ),
-                    child: KListGroup(
-                      children: [
-                        KListRow(
-                          key: const Key('find-friends-code'),
-                          title: 'Add by code',
-                          meta: 'Type the code a friend gave you',
-                          leading: const KIcon(KIcons.plus),
-                          showChevron: true,
-                          onTap: () => unawaited(showAddFriendSheet(context)),
-                        ),
-                        KListRow(
-                          key: const Key('find-friends-invite'),
-                          title: 'Invite to Kharis',
-                          meta: 'By text, WhatsApp or any app',
-                          leading: const KIcon(KIcons.share),
-                          showChevron: true,
-                          onTap: () => unawaited(
-                            ref.read(friendInviteShareProvider)(
-                              friendInviteText(
-                                ref.read(friendsRepositoryProvider).myCode,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: KSpace.gutter),
+                    child: InviteFriendsCard(),
                   ),
                 ],
               ],
