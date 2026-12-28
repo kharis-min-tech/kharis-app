@@ -33,8 +33,8 @@ enum FriendsMode {
   /// labelled as sample data.
   sample,
 
-  /// The backend is live but no one is signed in (a guest): Friends asks
-  /// them to create an account.
+  /// No one is signed in (a guest): Friends asks them to create an account
+  /// or log in. No suggestions, and no one else's notes.
   signedOut,
 
   /// A release build while the backend is not live: More keeps its "Coming
@@ -104,12 +104,9 @@ final friendsModeProvider = Provider<FriendsMode>((ref) {
               .watch(cacheServiceProvider)
               .getPreference<Object?>('friends_backend_live', null) ==
           true;
-  if (live) {
-    return ref.watch(friendsMemberIdProvider) == null
-        ? FriendsMode.signedOut
-        : FriendsMode.live;
-  }
-  return kDebugMode ? FriendsMode.sample : FriendsMode.off;
+  if (!live && !kDebugMode) return FriendsMode.off;
+  if (ref.watch(friendsMemberIdProvider) == null) return FriendsMode.signedOut;
+  return live ? FriendsMode.live : FriendsMode.sample;
 });
 
 /// Whether Friends opens: More's tile, Send to friends, and People You May
@@ -117,6 +114,18 @@ final friendsModeProvider = Provider<FriendsMode>((ref) {
 final friendsEnabledProvider = Provider<bool>(
   (ref) => ref.watch(friendsModeProvider) != FriendsMode.off,
 );
+
+/// Whether a signed-in member has Friends: Send to friends, sharing notes,
+/// suggestions, and friends' notes. False for guests.
+final friendsActiveProvider = Provider<bool>((ref) {
+  if (!ref.watch(friendsEnabledProvider)) return false;
+  final mode = ref.watch(friendsModeProvider);
+  return mode == FriendsMode.live || mode == FriendsMode.sample;
+});
+
+/// An invite code from a link opened while signed out, kept until the
+/// member has an account and opens Friends.
+const String kPendingInviteKey = 'friends_pending_invite';
 
 /// Whether Friends shows sample people (labelled), not real ones.
 final friendsSampleDataProvider = Provider<bool>(
@@ -333,9 +342,13 @@ class FriendNoteItem {
     required this.text,
     required this.path,
     required this.isVerse,
+    required this.at,
   });
 
   final Friend friend;
+
+  /// When it was written or last edited: newest are listed first.
+  final DateTime at;
 
   /// "John 3:16", or the message's title and the moment: "Faith · 3:10".
   final String title;
@@ -346,9 +359,10 @@ class FriendNoteItem {
   final bool isVerse;
 }
 
-/// Every note friends wrote on verses and messages, or only [friendId]'s.
-/// Sample notes until the friends backend exists: the verse notes sit in
-/// [kSampleVerseNoteChapters], the message notes on the newest message.
+/// Every note friends wrote on verses and messages, or only [friendId]'s,
+/// newest first. Sample notes until the friends backend exists: the verse
+/// notes sit in [kSampleVerseNoteChapters], the message notes on the newest
+/// message.
 final friendNotesProvider = Provider.family<List<FriendNoteItem>, String?>((
   ref,
   friendId,
@@ -361,6 +375,9 @@ final friendNotesProvider = Provider.family<List<FriendNoteItem>, String?>((
   bool wanted(String id) =>
       friends.containsKey(id) && (friendId == null || id == friendId);
   final items = <FriendNoteItem>[];
+  // Sample notes have no dates of their own: a few hours apart, from now.
+  final now = ref.watch(clockProvider)();
+  DateTime next() => now.subtract(Duration(hours: 5 * items.length + 1));
 
   for (final MapEntry(key: verse, value: notes) in kSampleVerseNotes.entries) {
     final at = kSampleVerseNoteChapters[verse];
@@ -375,6 +392,7 @@ final friendNotesProvider = Provider.family<List<FriendNoteItem>, String?>((
           text: text,
           path: bibleReaderPath(ref0.location, openVerse: true),
           isVerse: true,
+          at: next(),
         ),
       );
     }
@@ -397,11 +415,12 @@ final friendNotesProvider = Provider.family<List<FriendNoteItem>, String?>((
             query: link.query.isEmpty ? null : link.query,
           ).toString(),
           isVerse: false,
+          at: next(),
         ),
       );
     }
   }
-  return items;
+  return items..sort((a, b) => b.at.compareTo(a.at));
 });
 
 /// Every plan and challenge a friend is on, with the friends on each.

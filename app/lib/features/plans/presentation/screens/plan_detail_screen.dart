@@ -41,7 +41,7 @@ class PlanDetailScreen extends ConsumerWidget {
     final progress = ref.watch(planProgressProvider)[plan.id];
     final next = progress?.nextDay(plan.length);
     final finished = next != null && next >= plan.length;
-    final friendsOn = ref.watch(friendsEnabledProvider)
+    final friendsOn = ref.watch(friendsActiveProvider)
         ? ref.watch(friendsOnPlanProvider(plan.id))
         : null;
     void read(int day) =>

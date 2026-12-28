@@ -321,10 +321,27 @@ void main() {
       expect(
         c(
           SuggestionReason.mutual,
-          mutual: 5,
+          mutual: 3,
+          names: ['Ade', 'Esther', 'Grace'],
+        ).reasonText,
+        'Friends with Ade, Esther and Grace',
+      );
+      expect(
+        c(
+          SuggestionReason.mutual,
+          mutual: 3,
           names: ['Ade', 'Esther'],
         ).reasonText,
-        'Friends with Ade and 4 others',
+        'Friends with Ade, Esther and 1 other',
+      );
+      // Past three, a number instead of names.
+      expect(
+        c(
+          SuggestionReason.mutual,
+          mutual: 4,
+          names: ['Ade', 'Esther', 'Grace'],
+        ).reasonText,
+        '4 mutual friends',
       );
       expect(
         c(SuggestionReason.mutual, mutual: 3).reasonText,

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:kharis_app/features/plans/data/reading_plans.dart';
 import 'package:kharis_app/features/plans/presentation/plan_routes.dart';
+import 'package:kharis_app/shared/providers/cache_provider.dart';
 import 'package:kharis_app/shared/providers/clock_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
@@ -15,6 +16,7 @@ import '../friend_routes.dart';
 import '../widgets/add_friend_sheet.dart';
 import '../widgets/friend_notes.dart';
 import '../widgets/friend_plans.dart';
+import '../widgets/friends_sign_in.dart';
 import '../widgets/sample_data_banner.dart';
 import '../widgets/suggested_for_you.dart';
 
@@ -35,18 +37,34 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   void initState() {
     super.initState();
-    final code = widget.inviteCode;
-    if (code != null && code.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(showAddFriendSheet(context, code: code));
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openInvite());
+  }
+
+  /// A friend's invite link, now or from before the member had an account:
+  /// offer to send the request. Signed out, the code is kept for later.
+  void _openInvite() {
+    if (!mounted) return;
+    final cache = ref.read(cacheServiceProvider);
+    final fromLink = widget.inviteCode;
+    final saved = cache.getPreference<Object?>(kPendingInviteKey, null);
+    final code = fromLink != null && fromLink.isNotEmpty
+        ? fromLink
+        : saved is String && saved.isNotEmpty
+        ? saved
+        : null;
+    if (code == null) return;
+    if (!ref.read(friendsActiveProvider)) {
+      cache.cachePreference(kPendingInviteKey, code);
+      return;
     }
+    cache.cachePreference(kPendingInviteKey, null);
+    unawaited(showInviteSheet(context, code: code));
   }
 
   @override
   Widget build(BuildContext context) {
     if (ref.watch(friendsModeProvider) == FriendsMode.signedOut) {
-      return const _SignedOut();
+      return _SignedOut(invited: widget.inviteCode?.isNotEmpty == true);
     }
     final repository = ref.read(friendsRepositoryProvider);
     final incoming = ref.watch(incomingRequestsProvider);
@@ -184,11 +202,11 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                         if (notes.isNotEmpty) ...[
                           const SizedBox(height: KSpace.section),
                           const KSectionHeader(title: 'Notes from friends'),
+                          FriendNotesFeed(notes: notes),
                         ],
                       ],
                     ),
                   ),
-                  if (notes.isNotEmpty) FriendNotesStrip(notes: notes),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: KSpace.gutter,
@@ -261,6 +279,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                             onPressed: add,
                           ),
                         ],
+                        const SizedBox(height: KSpace.section),
+                        const InviteFriendsCard(),
                       ],
                     ),
                   ),
@@ -384,9 +404,12 @@ class _FriendRow extends ConsumerWidget {
   }
 }
 
-/// Friends for a guest: what it is, and Create an account.
+/// Friends for a guest: what it is, and Create an account or Log in.
+/// [invited] when a friend's invite link brought them here.
 class _SignedOut extends StatelessWidget {
-  const _SignedOut();
+  const _SignedOut({required this.invited});
+
+  final bool invited;
 
   @override
   Widget build(BuildContext context) {
@@ -402,18 +425,21 @@ class _SignedOut extends StatelessWidget {
             const KScreenHeader(title: 'Friends'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: KSpace.gutter),
-              child: KEmptyState(
+              child: Column(
                 key: const Key('friends-signed-out'),
-                icon: KIcons.users,
-                title: 'Read the Bible with friends',
-                hint:
-                    'Create an account to add friends, see the plans they are '
-                    'on and send each other verses, messages and notes.',
-                action: KButton(
-                  key: const Key('friends-create-account'),
-                  label: 'Create an account',
-                  onPressed: () => unawaited(context.push('/register')),
-                ),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: KSpace.section),
+                  const Center(child: KIconTile(KIcons.users)),
+                  const SizedBox(height: KSpace.x3),
+                  Text(
+                    'Read the Bible with friends',
+                    textAlign: TextAlign.center,
+                    style: KharisText.section.copyWith(color: context.k.text),
+                  ),
+                  const SizedBox(height: KSpace.md),
+                  FriendsSignInPrompt(invited: invited),
+                ],
               ),
             ),
           ],

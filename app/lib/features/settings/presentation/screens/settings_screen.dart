@@ -12,6 +12,7 @@ import 'package:kharis_app/core/utils/service_time.dart' show startMinutes;
 import 'package:kharis_app/features/feedback/data/app_feedback_repository.dart';
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
 import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
+import 'package:kharis_app/features/friends/presentation/widgets/friends_sign_in.dart';
 import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/friends/providers/friends_sync.dart';
 import 'package:kharis_app/features/home/presentation/widgets/campus_card.dart';
@@ -285,7 +286,16 @@ class _Tiles extends ConsumerWidget {
         // Friends opens once it is switched on (debug builds until the
         // friends backend exists); until then the tile holds its place and
         // says so when tapped.
-        if (ref.watch(friendsEnabledProvider))
+        if (ref.watch(friendsModeProvider) == FriendsMode.signedOut)
+          // A guest: Friends needs an account.
+          KMoreTile(
+            key: const Key('more-tile-friends'),
+            icon: KIcons.users,
+            title: 'Friends',
+            meta: 'Sign in to add friends',
+            onTap: () => showFriendsSignIn(context),
+          )
+        else if (ref.watch(friendsEnabledProvider))
           KMoreTile(
             key: const Key('more-tile-friends'),
             icon: KIcons.users,

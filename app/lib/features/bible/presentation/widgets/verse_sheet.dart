@@ -265,7 +265,7 @@ class _VerseSheetState extends ConsumerState<VerseSheet> {
                 onPressed: () =>
                     unawaited(ref.read(verseShareProvider)(_shareText)),
               ),
-              if (ref.watch(friendsEnabledProvider))
+              if (ref.watch(friendsActiveProvider))
                 KButton(
                   key: const Key('verse-send-friends'),
                   label: 'Send to friends',

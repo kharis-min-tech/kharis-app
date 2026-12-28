@@ -473,7 +473,7 @@ class FriendCandidate {
   final SuggestionReason? reason;
   final int mutualCount;
 
-  /// Up to two mutual friends' first names.
+  /// Up to three mutual friends' first names.
   final List<String> mutualNames;
 
   String get initial => name.trim().isEmpty ? '?' : name.trim()[0];
@@ -482,13 +482,19 @@ class FriendCandidate {
   /// "From your contacts", or their branch.
   String get reasonText {
     switch (reason) {
-      case SuggestionReason.mutual when mutualNames.isNotEmpty:
-        final others = mutualCount - mutualNames.length;
-        if (others > 0) {
-          return 'Friends with ${mutualNames.first} and '
-              '${mutualCount - 1} ${mutualCount - 1 == 1 ? 'other' : 'others'}';
-        }
-        return 'Friends with ${mutualNames.join(' and ')}';
+      // Names for up to three mutual friends; past that, how many.
+      case SuggestionReason.mutual
+          when mutualCount <= 3 && mutualNames.isNotEmpty:
+        final names = mutualNames.take(mutualCount).toList();
+        final others = mutualCount - names.length;
+        final parts = [
+          ...names,
+          if (others > 0) '$others ${others == 1 ? 'other' : 'others'}',
+        ];
+        final joined = parts.length == 1
+            ? parts.single
+            : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+        return 'Friends with $joined';
       case SuggestionReason.mutual:
         return mutualCount == 1
             ? '1 mutual friend'
