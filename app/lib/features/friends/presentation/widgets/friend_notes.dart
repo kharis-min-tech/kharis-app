@@ -15,95 +15,69 @@ void openFriendNote(BuildContext context, FriendNoteItem note) {
   }
 }
 
-/// Friends' notes on verses and messages as a row of post-its to swipe
-/// through, each with who wrote it and what it is on. Tapping one opens it.
-class FriendNotesStrip extends StatelessWidget {
-  const FriendNotesStrip({super.key, required this.notes});
+/// How many notes show before the rest scroll.
+const int kFriendNotesShown = 4;
+
+/// Friends' notes on verses and messages, newest at the top: who wrote it,
+/// what it is on, and the start of the note. Past [kFriendNotesShown] the
+/// rest scroll inside the list. Tapping one opens it. [showWho] leaves out
+/// the friend's name on their own page.
+class FriendNotesFeed extends StatefulWidget {
+  const FriendNotesFeed({super.key, required this.notes, this.showWho = true});
 
   final List<FriendNoteItem> notes;
-
-  static const double _width = 220;
+  final bool showWho;
 
   @override
-  Widget build(BuildContext context) {
-    final lines = MediaQuery.textScalerOf(context).scale(10) > 11.5 ? 2 : 3;
-    return SizedBox(
-      height: MediaQuery.textScalerOf(context).scale(150) + 24,
-      child: ListView.separated(
-        key: const Key('friends-notes-strip'),
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        padding: const EdgeInsets.symmetric(
-          horizontal: KSpace.gutter,
-          vertical: KSpace.md,
-        ),
-        itemCount: notes.length,
-        separatorBuilder: (_, _) => const SizedBox(width: KSpace.x3),
-        itemBuilder: (context, i) {
-          final note = notes[i];
-          return Align(
-            alignment: Alignment.topCenter,
-            child: KPostItNote(
-              key: Key('friends-note-$i'),
-              alt: true,
-              width: _width,
-              maxLines: lines,
-              angle: i.isEven ? -0.025 : 0.025,
-              label: '${note.friend.firstName} · ${note.title}',
-              text: note.text,
-              onTap: () => openFriendNote(context, note),
-            ),
-          );
-        },
-      ),
-    );
-  }
+  State<FriendNotesFeed> createState() => _FriendNotesFeedState();
 }
 
-/// One friend's notes on verses and messages, one under another: each a
-/// post-it hung from a pencil line, leaning left and right in turn.
-class FriendNotesList extends StatelessWidget {
-  const FriendNotesList({super.key, required this.notes});
+class _FriendNotesFeedState extends State<FriendNotesFeed> {
+  /// The list's own: the scrollbar always shows, so it needs one.
+  final _scroll = ScrollController();
 
-  final List<FriendNoteItem> notes;
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final k = context.k;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final notes = widget.notes;
+    final showWho = widget.showWho;
+    final rows = KListGroup(
+      key: const Key('friends-notes'),
       children: [
-        for (final (i, note) in notes.indexed) ...[
-          SizedBox(
-            height: 24,
-            child: IgnorePointer(
-              child: CustomPaint(
-                painter: KSketchLinePainter(
-                  from: Offset(i.isEven ? 30 : 120, 0),
-                  to: Offset(i.isEven ? 70 : 90, 22),
-                  color: k.muted.withValues(alpha: 0.4),
-                  seed: i + 3,
-                ),
-              ),
-            ),
+        for (final (i, note) in notes.indexed)
+          KListRow(
+            key: Key('friends-note-$i'),
+            title: showWho
+                ? '${note.friend.firstName} \u00b7 ${note.title}'
+                : '${note.isVerse ? 'Verse' : 'Message'} \u00b7 ${note.title}',
+            meta: note.text,
+            leading: showWho
+                ? KAvatar(
+                    initial: note.friend.initial,
+                    imageUrl: note.friend.imageUrl,
+                  )
+                : KIconTile(note.isVerse ? KIcons.bookOpen : KIcons.messages),
+            showChevron: true,
+            onTap: () => openFriendNote(context, note),
           ),
-          Align(
-            alignment: i.isEven
-                ? AlignmentDirectional.centerStart
-                : AlignmentDirectional.centerEnd,
-            child: KPostItNote(
-              key: Key('friend-note-$i'),
-              alt: true,
-              width: 260,
-              maxLines: 3,
-              angle: i.isEven ? -0.02 : 0.02,
-              label: '${note.isVerse ? 'Verse' : 'Message'} · ${note.title}',
-              text: note.text,
-              onTap: () => openFriendNote(context, note),
-            ),
-          ),
-        ],
       ],
+    );
+    if (notes.length <= kFriendNotesShown) return rows;
+    // Four rows and the top of a fifth, so it is plain there is more.
+    final row = MediaQuery.textScalerOf(context).scale(72);
+    return ConstrainedBox(
+      key: const Key('friends-notes-scroll'),
+      constraints: BoxConstraints(maxHeight: row * (kFriendNotesShown + 0.5)),
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(controller: _scroll, child: rows),
+      ),
     );
   }
 }

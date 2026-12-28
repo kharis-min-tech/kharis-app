@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/features/friends/presentation/widgets/note_sharing_sheet.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/data/note_repository.dart';
 import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/notes/data/notepad.dart';
@@ -162,6 +165,27 @@ class SermonNotesSheet extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: KSpace.md),
+                // The notepad, with friends: once there is one.
+                if (ref.watch(friendsEnabledProvider))
+                  if (ref
+                          .watch(sermonNotesProvider(key))
+                          .where((n) => n.positionMs == null)
+                          .firstOrNull
+                      case final notepad?) ...[
+                    KTextLink(
+                      key: const Key('sermon-notes-share'),
+                      label: 'Share',
+                      semanticLabel: 'Share these notes with friends',
+                      onTap: () => unawaited(
+                        showNoteSharingSheet(
+                          context,
+                          noteId: notepad.id,
+                          what: 'your notes on ${sermon.title}',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: KSpace.x3),
+                  ],
                 // Closing saves (the notepad flushes as it goes).
                 KTextLink(
                   label: 'Done',

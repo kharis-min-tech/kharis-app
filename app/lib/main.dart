@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:kharis_app/features/friends/providers/friends_notes.dart';
+import 'package:kharis_app/features/friends/providers/friends_sync.dart';
+import 'package:kharis_app/features/friends/providers/nudges_providers.dart';
 import 'package:kharis_app/shared/widgets/reduce_motion_scope.dart';
 import 'package:kharis_app/core/configs/app_startup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -192,6 +195,12 @@ class KharisApp extends ConsumerWidget {
     ref.watch(playbackSnapshotRefreshProvider);
     // The few hints a new listener gets, at the moment each is useful.
     ref.watch(firstHintMomentsProvider);
+    // Friends: the member is here (and in which time zone), and their plan
+    // progress, while the friends backend is live.
+    ref.watch(friendsSyncProvider);
+    // Notes on the member's account, and what they did today for nudges.
+    ref.watch(noteServerSyncProvider);
+    ref.watch(nudgeActivityProvider);
     return ScreenUtilInit(
       designSize: const Size(375, 812),
       builder: (BuildContext context, child) => MaterialApp.router(

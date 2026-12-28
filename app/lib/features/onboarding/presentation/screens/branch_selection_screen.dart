@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kharis_app/ui/components/components.dart';
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/onboarding/presentation/widgets/branch_tile.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
 import 'package:kharis_app/shared/providers/admin_provider.dart';
@@ -178,7 +179,7 @@ class _BranchSelectionScreenState extends ConsumerState<BranchSelectionScreen> {
         role: onboardingRepo.selectedRole ?? 'member',
       );
     }
-    if (context.mounted) context.go('/home');
+    if (context.mounted) context.go(ref.read(setupNextPathProvider));
   }
 
   /// Persists the chosen campus through the one shared path, so prefs, the
@@ -216,7 +217,8 @@ class _BranchSelectionScreenState extends ConsumerState<BranchSelectionScreen> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/home');
+      // First run: "Finding friends" once for someone signed in, then Home.
+      context.go(ref.read(setupNextPathProvider));
     }
   }
 

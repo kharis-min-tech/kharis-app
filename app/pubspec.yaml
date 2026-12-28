@@ -93,6 +93,8 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   image_picker: ^1.2.4
   flutter_image_compress: ^2.5.1
+  flutter_contacts: ^2.6.4
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:

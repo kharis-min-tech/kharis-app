@@ -18,12 +18,17 @@ class InboxItem {
     required this.isRead,
     required this.createdAt,
     this.type,
+    this.payload = const {},
   });
 
   final String id;
   final String title;
   final String body;
   final String? type;
+
+  /// What the message is about, by [type]: a nudge's `nudgeId` and `kind`,
+  /// a friend request's `userId`.
+  final Map<String, Object?> payload;
   final bool isRead;
   final DateTime createdAt;
 
@@ -48,10 +53,14 @@ class InboxItem {
       title: text(['title']) ?? 'Kharis',
       body: text(['body', 'message']) ?? '',
       type: text(['type']),
+      payload: raw['payload'] is Map
+          ? Map<String, Object?>.from(raw['payload'] as Map)
+          : const {},
       isRead: read == true || read == 1 || read == '1' || read == 'true',
       createdAt:
-          DateTime.tryParse(text(['created_at', 'createdAt']) ?? '')
-              ?.toLocal() ??
+          DateTime.tryParse(
+            text(['created_at', 'createdAt']) ?? '',
+          )?.toLocal() ??
           DateTime.now(),
     );
   }
@@ -61,6 +70,7 @@ class InboxItem {
     title: title,
     body: body,
     type: type,
+    payload: payload,
     isRead: isRead ?? this.isRead,
     createdAt: createdAt,
   );

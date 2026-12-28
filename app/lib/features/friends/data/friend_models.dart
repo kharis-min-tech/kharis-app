@@ -22,11 +22,15 @@ class Friend {
     required this.since,
     this.campus,
     this.planIds = const {},
+    this.imageUrl,
   });
 
   final String id;
   final String name;
   final FriendStatus status;
+
+  /// Their profile photo, when they have one.
+  final String? imageUrl;
 
   /// When they became friends, or when the request was sent.
   final DateTime since;
@@ -52,6 +56,7 @@ class Friend {
     since: since ?? this.since,
     campus: campus,
     planIds: planIds,
+    imageUrl: imageUrl,
   );
 
   Map<String, Object?> toJson() => {
@@ -61,6 +66,7 @@ class Friend {
     'since': since.toIso8601String(),
     if (campus != null) 'campus': campus,
     'planIds': planIds.toList()..sort(),
+    if (imageUrl != null) 'imageUrl': imageUrl,
   };
 
   static Friend? fromJson(Object? json) {
@@ -80,6 +86,7 @@ class Friend {
         since: parsed,
         campus: json['campus'] as String?,
         planIds: {...?(json['planIds'] as List?)?.whereType<String>()},
+        imageUrl: json['imageUrl'] as String?,
       );
     }
     return null;
@@ -93,6 +100,7 @@ class Friend {
       other.status == status &&
       other.since == since &&
       other.campus == campus &&
+      other.imageUrl == imageUrl &&
       setEquals(other.planIds, planIds);
 
   @override
@@ -102,6 +110,7 @@ class Friend {
     status,
     since,
     campus,
+    imageUrl,
     Object.hashAllUnordered(planIds),
   );
 }
@@ -392,4 +401,235 @@ enum AddFriendResult {
 
   /// No one has that code.
   notFound,
+}
+
+/// Where someone the member might add stands with them.
+enum PersonRelation {
+  none,
+  friend,
+
+  /// The member sent them a request.
+  outgoing,
+
+  /// They sent the member a request.
+  incoming;
+
+  static PersonRelation parse(Object? value) =>
+      values.asNameMap()[value] ?? PersonRelation.none;
+}
+
+/// Why someone is in People You May Know.
+enum SuggestionReason {
+  /// Friends with the member's friends.
+  mutual,
+
+  /// In the member's contacts, or knows the same people.
+  contacts,
+
+  /// Joined the member's branch in the last two weeks.
+  newHere,
+
+  /// At the member's branch.
+  branch,
+
+  /// Someone from another branch, for variety.
+  explore;
+
+  static SuggestionReason parse(Object? value) => switch (value) {
+    'mutual' => mutual,
+    'contacts' => contacts,
+    'new' => newHere,
+    'branch' => branch,
+    _ => explore,
+  };
+}
+
+/// Another member found in search, contacts or suggestions: someone the
+/// member could add.
+@immutable
+class FriendCandidate {
+  const FriendCandidate({
+    required this.id,
+    required this.name,
+    this.branch,
+    this.imageUrl,
+    this.relation = PersonRelation.none,
+    this.reason,
+    this.mutualCount = 0,
+    this.mutualNames = const [],
+  });
+
+  final String id;
+
+  /// First and last name.
+  final String name;
+
+  /// "Kharis London".
+  final String? branch;
+  final String? imageUrl;
+  final PersonRelation relation;
+
+  /// Only for suggestions.
+  final SuggestionReason? reason;
+  final int mutualCount;
+
+  /// Up to three mutual friends' first names.
+  final List<String> mutualNames;
+
+  String get initial => name.trim().isEmpty ? '?' : name.trim()[0];
+
+  /// The line under a suggestion's name: mutual friends on Kharis,
+  /// "From your contacts", or their branch.
+  String get reasonText {
+    switch (reason) {
+      // Names for up to three mutual friends; past that, how many.
+      case SuggestionReason.mutual
+          when mutualCount <= 3 && mutualNames.isNotEmpty:
+        final names = mutualNames.take(mutualCount).toList();
+        final others = mutualCount - names.length;
+        final parts = [
+          ...names,
+          if (others > 0) '$others ${others == 1 ? 'other' : 'others'}',
+        ];
+        final joined = parts.length == 1
+            ? parts.single
+            : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+        return 'Friends with $joined';
+      case SuggestionReason.mutual:
+        return mutualCount == 1
+            ? '1 mutual friend'
+            : '$mutualCount mutual friends';
+      case SuggestionReason.contacts:
+        return 'From your contacts';
+      case SuggestionReason.newHere:
+        return branch == null ? 'New at Kharis' : 'New at $branch';
+      case SuggestionReason.branch:
+      case SuggestionReason.explore:
+      case null:
+        return branch ?? 'Suggested for you';
+    }
+  }
+
+  FriendCandidate copyWith({PersonRelation? relation}) => FriendCandidate(
+    id: id,
+    name: name,
+    branch: branch,
+    imageUrl: imageUrl,
+    relation: relation ?? this.relation,
+    reason: reason,
+    mutualCount: mutualCount,
+    mutualNames: mutualNames,
+  );
+
+  /// A person from the API: `{id, name, imageUrl, branch, relation?,
+  /// reason?, mutualCount?, mutualNames?}`. Null without an id and a name.
+  static FriendCandidate? fromApi(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    final name = json['name'];
+    if (id is! String || name is! String || id.isEmpty) return null;
+    final reason = json['reason'];
+    return FriendCandidate(
+      id: id,
+      name: name,
+      branch: json['branch'] as String?,
+      imageUrl: json['imageUrl'] as String?,
+      relation: PersonRelation.parse(json['relation']),
+      reason: reason == null ? null : SuggestionReason.parse(reason),
+      mutualCount: (json['mutualCount'] as num?)?.toInt() ?? 0,
+      mutualNames: [...?(json['mutualNames'] as List?)?.whereType<String>()],
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FriendCandidate &&
+      other.id == id &&
+      other.relation == relation &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(id, relation, name);
+}
+
+/// One page of suggestions or search results. [nextCursor] is null at the
+/// end.
+@immutable
+class CandidatePage {
+  const CandidatePage(this.items, this.nextCursor);
+
+  final List<FriendCandidate> items;
+  final String? nextCursor;
+
+  static const empty = CandidatePage([], null);
+}
+
+/// Who can find the member in search, suggestions and contacts. A friend
+/// code works whatever this is.
+enum Findability {
+  everyone('everyone', 'Everyone', 'Anyone at Kharis can find you'),
+  branch('branch', 'My branch', 'Only people at your branch can find you'),
+  noOne('no_one', 'No one', 'Only people you give your code to can add you');
+
+  const Findability(this.api, this.label, this.hint);
+
+  /// Its name on the API.
+  final String api;
+  final String label;
+  final String hint;
+
+  static Findability parse(Object? value) =>
+      values.where((f) => f.api == value).firstOrNull ?? Findability.everyone;
+}
+
+/// The member's Friends settings.
+@immutable
+class FriendsSettings {
+  const FriendsSettings({
+    this.findability = Findability.everyone,
+    this.shareProgress = true,
+    this.allowNudges = true,
+  });
+
+  final Findability findability;
+
+  /// Friends see the member's plans and whether today's reading and message
+  /// are done.
+  final bool shareProgress;
+  final bool allowNudges;
+
+  FriendsSettings copyWith({
+    Findability? findability,
+    bool? shareProgress,
+    bool? allowNudges,
+  }) => FriendsSettings(
+    findability: findability ?? this.findability,
+    shareProgress: shareProgress ?? this.shareProgress,
+    allowNudges: allowNudges ?? this.allowNudges,
+  );
+
+  static FriendsSettings fromApi(Object? json) {
+    if (json is! Map) return const FriendsSettings();
+    return FriendsSettings(
+      findability: Findability.parse(json['findability']),
+      shareProgress: json['shareProgress'] != false,
+      allowNudges: json['allowNudges'] != false,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'findability': findability.api,
+    'shareProgress': shareProgress,
+    'allowNudges': allowNudges,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FriendsSettings &&
+      other.findability == findability &&
+      other.shareProgress == shareProgress &&
+      other.allowNudges == allowNudges;
+
+  @override
+  int get hashCode => Object.hash(findability, shareProgress, allowNudges);
 }

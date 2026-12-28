@@ -200,7 +200,7 @@ class _PickRow extends StatelessWidget {
       child: KListRow(
         title: friend.name,
         meta: friend.campus,
-        leading: KAvatar(initial: friend.initial),
+        leading: KAvatar(initial: friend.initial, imageUrl: friend.imageUrl),
         trailing: KIcon(
           picked ? KIcons.check : KIcons.plus,
           size: KSize.iconMd,

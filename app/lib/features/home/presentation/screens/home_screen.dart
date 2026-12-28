@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/features/friends/presentation/widgets/suggested_for_you.dart';
 import 'package:kharis_app/shared/models/campus_config.dart';
 import 'package:kharis_app/shared/providers/campus_config_provider.dart';
 import 'package:kharis_app/shared/providers/moments_provider.dart';
@@ -198,6 +199,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     ],
                                   ],
                                   const HomeMoments(
+                                    padding: EdgeInsets.only(
+                                      top: KSpace.sectionTop,
+                                    ),
+                                  ),
+                                  // People You May Know; nothing while
+                                  // Friends is off or for guests.
+                                  const SuggestedForYou(
                                     padding: EdgeInsets.only(
                                       top: KSpace.sectionTop,
                                     ),
