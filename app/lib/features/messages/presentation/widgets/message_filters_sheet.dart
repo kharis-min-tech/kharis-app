@@ -409,7 +409,8 @@ class CountChip extends StatelessWidget {
       child: Opacity(
         opacity: onPressed == null ? KRatio.disabled : 1,
         child: Material(
-          color: selected ? k.inverse : Colors.transparent,
+          // Clear, not absent: the ripple keeps its Material when a filter toggles.
+          color: k.inverse.withValues(alpha: selected ? 1 : 0),
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: const BorderRadius.all(Radius.circular(KRadius.chip)),
