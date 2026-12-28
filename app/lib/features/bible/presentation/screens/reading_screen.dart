@@ -1,12 +1,18 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:kharis_app/core/constants/bible_books.dart';
+import 'package:kharis_app/features/bible/presentation/bible_listening_provider.dart';
 import 'package:kharis_app/features/bible/presentation/bible_routes.dart';
 import 'package:kharis_app/features/bible/presentation/reader_layout_provider.dart';
+import 'package:kharis_app/features/bible/presentation/screens/bible_film_screen.dart';
+import 'package:kharis_app/features/bible/presentation/widgets/listen_bar.dart';
 import 'package:kharis_app/features/bible/presentation/widgets/passage_picker.dart';
 import 'package:kharis_app/features/bible/presentation/widgets/reference_search.dart';
 import 'package:kharis_app/features/bible/presentation/widgets/study_sheet.dart';
@@ -16,6 +22,7 @@ import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/home/data/bible_reference.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
 import 'package:kharis_app/features/home/data/daily_content_repository.dart';
+import 'package:kharis_app/features/home/data/kharis_bible_api.dart';
 import 'package:kharis_app/features/player/presentation/playback_launcher.dart';
 import 'package:kharis_app/shared/providers/bible_provider.dart';
 import 'package:kharis_app/shared/providers/last_read_provider.dart';
@@ -104,6 +111,8 @@ class _ReadingScreenState extends ConsumerState<ReadingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Holds the listening open while chapters come and go inside the reader.
+    ref.listen(bibleListeningProvider, (_, _) {});
     final browsing = _browsing;
     final Widget body;
     if (browsing != null) {
@@ -248,9 +257,12 @@ typedef _Today = ({
 
 /// The toolbar above the page, and the page scrolling under it.
 class _ReaderFrame extends StatelessWidget {
-  const _ReaderFrame({required this.toolbar, required this.child});
+  const _ReaderFrame({required this.toolbar, required this.child, this.bar});
 
   final Widget toolbar;
+
+  /// Held between the toolbar and the page: the listening controls.
+  final Widget? bar;
   final Widget child;
 
   @override
@@ -267,6 +279,16 @@ class _ReaderFrame extends StatelessWidget {
           ),
           child: toolbar,
         ),
+        if (bar case final bar?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KSpace.readerGutter,
+              0,
+              KSpace.readerGutter,
+              KSpace.md,
+            ),
+            child: bar,
+          ),
         Expanded(child: child),
       ],
     );
@@ -380,6 +402,113 @@ class _PassageView extends ConsumerStatefulWidget {
 class _PassageViewState extends ConsumerState<_PassageView> {
   final _verseKey = GlobalKey();
 
+  /// On the verse being read aloud.
+  final _listenKey = GlobalKey();
+
+  /// Whether the page keeps the verse being read in view. Off once the
+  /// member scrolls for themselves, until they next tap Listen or Play.
+  bool _follow = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Listening carries on into the chapter just opened.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final open = ref.read(bibleListeningProvider);
+      final version = ref.read(selectedBibleProvider);
+      if (open == null || open.isFor(widget.location, version.id)) return;
+      _carryOn(open, version);
+    });
+  }
+
+  bool _canListen(BibleVersion? media) {
+    final book = kCanonBooks
+        .where((b) => b.usfm == widget.location.usfm)
+        .firstOrNull;
+    return book != null && (media?.audio.contains(book.testament) ?? false);
+  }
+
+  void _carryOn(BibleListening open, BibleVersion version) {
+    final controller = ref.read(bibleListeningProvider.notifier);
+    if (open.carriesOn &&
+        _canListen(ref.read(bibleVersionMediaProvider(version.id)))) {
+      unawaited(controller.play(widget.location, version));
+    } else {
+      unawaited(controller.stop());
+    }
+  }
+
+  void _listen(BibleVersion version) {
+    _follow = true;
+    final controller = ref.read(bibleListeningProvider.notifier);
+    final open = ref.read(bibleListeningProvider);
+    if (open != null && open.isFor(widget.location, version.id)) {
+      unawaited(controller.toggle());
+    } else {
+      unawaited(controller.play(widget.location, version));
+    }
+  }
+
+  void _onListening(BibleListening? previous, BibleListening? next) {
+    if (next == null) return;
+    final version = ref.read(selectedBibleProvider);
+    if (!next.isFor(widget.location, version.id)) return;
+    if (next.status == ListeningStatus.playing &&
+        previous?.status == ListeningStatus.paused) {
+      _follow = true;
+    }
+    if (next.status == ListeningStatus.finished &&
+        previous?.status != ListeningStatus.finished) {
+      _nextChapter();
+    } else if (next.verse != previous?.verse && _follow) {
+      _showVerseBeingRead();
+    }
+  }
+
+  /// The end of a chapter: the next part of today's reading, or the next
+  /// chapter; today's reading ends with its last part.
+  void _nextChapter() {
+    final today = widget.today;
+    if (today != null) {
+      if (!today.isLast) today.onPart(today.selected + 1);
+      return;
+    }
+    final version = ref.read(selectedBibleProvider);
+    final index =
+        ref.read(bibleIndexProvider(version.id)).valueOrNull ??
+        BibleIndex.bundled();
+    final next = index.next(widget.location);
+    if (next != null) widget.onNavigate(next);
+  }
+
+  void _showVerseBeingRead() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _listenKey.currentContext;
+      if (target == null || !target.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.3,
+          duration: MediaQuery.disableAnimationsOf(target)
+              ? Duration.zero
+              : KMotion.fast,
+        ),
+      );
+    });
+  }
+
+  void _watch(List<BibleFilm> films, String title) {
+    unawaited(
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => BibleFilmScreen(title: title, films: films),
+        ),
+      ),
+    );
+  }
+
   /// The verse selection already scrolled to, so rebuilds do not jump again.
   BibleLocation? _revealed;
 
@@ -489,6 +618,39 @@ class _PassageViewState extends ConsumerState<_PassageView> {
     final today = widget.today;
     final onToday = widget.onToday;
 
+    ref
+      ..listen<BibleListening?>(bibleListeningProvider, _onListening)
+      ..listen(selectedBibleProvider, (previous, next) {
+        final open = ref.read(bibleListeningProvider);
+        if (open != null && previous?.id != next.id) _carryOn(open, next);
+      });
+    final canListen = _canListen(
+      ref.watch(bibleVersionMediaProvider(version.id)),
+    );
+    // The bar rebuilds itself each second; the page only on these.
+    final (:open, :playing, :verse) = ref.watch(
+      bibleListeningProvider.select((l) {
+        final open = l != null && l.isFor(location, version.id);
+        return (
+          open: open,
+          playing: open && l.status == ListeningStatus.playing,
+          verse: open ? l.verse : null,
+        );
+      }),
+    );
+    // Browsers other than Safari cannot play the film streams.
+    final films = kIsWeb
+        ? const <BibleFilm>[]
+        : ref
+                  .watch(
+                    bibleFilmsProvider((
+                      chapter: location.wholeChapter,
+                      bibleId: version.id,
+                    )),
+                  )
+                  .valueOrNull ??
+              const <BibleFilm>[];
+
     final top = <Widget>[
       if (today != null && today.parts.length > 1) ...[
         KChipRow(
@@ -528,6 +690,34 @@ class _PassageViewState extends ConsumerState<_PassageView> {
                 style: KharisText.pageTitle.copyWith(color: k.text),
               ),
             ),
+            if (canListen || films.isNotEmpty) ...[
+              const SizedBox(height: KSpace.lg),
+              Wrap(
+                spacing: KSpace.md,
+                runSpacing: KSpace.md,
+                children: [
+                  if (canListen)
+                    KButton(
+                      key: const Key('bible-listen'),
+                      label: playing ? 'Pause' : 'Listen',
+                      icon: playing ? KIcons.pause : KIcons.play,
+                      variant: KButtonVariant.outline,
+                      onPressed: () => _listen(version),
+                    ),
+                  if (films.isNotEmpty)
+                    KButton(
+                      key: const Key('bible-watch'),
+                      label: 'Watch',
+                      icon: KIcons.video,
+                      variant: KButtonVariant.outline,
+                      onPressed: () => _watch(
+                        films,
+                        '$chapterLabel \u00b7 ${version.abbreviation}',
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -545,12 +735,19 @@ class _PassageViewState extends ConsumerState<_PassageView> {
         next: next,
         onNavigate: widget.onNavigate,
       ),
-      child: SingleChildScrollView(
-        key: PageStorageKey('bible-${location.passageId}'),
-        padding: const EdgeInsets.only(bottom: KSize.readerBottomPad),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [...top, ...children],
+      bar: open ? ListenBar(title: chapterLabel) : null,
+      child: NotificationListener<UserScrollNotification>(
+        onNotification: (scroll) {
+          if (scroll.direction != ScrollDirection.idle) _follow = false;
+          return false;
+        },
+        child: SingleChildScrollView(
+          key: PageStorageKey('bible-${location.passageId}'),
+          padding: const EdgeInsets.only(bottom: KSize.readerBottomPad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...top, ...children],
+          ),
         ),
       ),
     );
@@ -634,6 +831,8 @@ class _PassageViewState extends ConsumerState<_PassageView> {
                   .keys
                   .toSet(),
               verseKey: _verseKey,
+              listenKey: _listenKey,
+              listenVerse: verse,
               onVerse: _openVerse,
               onFootnote: _openFootnote,
             );
@@ -733,6 +932,8 @@ class _PassageBody extends StatelessWidget {
     required this.related,
     this.friendNoted = const {},
     required this.verseKey,
+    required this.listenKey,
+    this.listenVerse,
     required this.onVerse,
     required this.onFootnote,
   });
@@ -746,6 +947,10 @@ class _PassageBody extends StatelessWidget {
   /// Verses friends wrote notes on.
   final Set<int> friendNoted;
   final GlobalKey verseKey;
+
+  /// The verse being read aloud, marked and carrying [listenKey].
+  final int? listenVerse;
+  final GlobalKey listenKey;
   final void Function(int verse, String text) onVerse;
   final void Function(String letter, String note) onFootnote;
 
@@ -790,7 +995,9 @@ class _PassageBody extends StatelessWidget {
     final start = location.verseStart;
     final end = location.verseEnd ?? start;
     bool marked(int? verse) =>
-        start != null && verse != null && verse >= start && verse <= end!;
+        verse != null &&
+        (verse == listenVerse ||
+            (start != null && verse >= start && verse <= end!));
 
     var noteCount = 0;
     int? verse;
@@ -800,20 +1007,22 @@ class _PassageBody extends StatelessWidget {
     var groupIndent = 0;
     var groupDense = false;
     var groupReveals = false;
+    var groupListens = false;
 
     void flush() {
       final parts = group;
       if (parts == null || parts.isEmpty) return;
-      final block = KVerse(
+      Widget block = KVerse(
         parts: parts,
         indent: groupIndent,
         dense: groupDense,
       );
-      children.add(
-        groupReveals ? KeyedSubtree(key: verseKey, child: block) : block,
-      );
+      if (groupReveals) block = KeyedSubtree(key: verseKey, child: block);
+      if (groupListens) block = KeyedSubtree(key: listenKey, child: block);
+      children.add(block);
       group = null;
       groupReveals = false;
+      groupListens = false;
     }
 
     for (final (b, block) in blocks.indexed) {
@@ -883,6 +1092,7 @@ class _PassageBody extends StatelessWidget {
           revealPlaced = true;
           groupReveals = true;
         }
+        if (number != null && number == listenVerse) groupListens = true;
         final current = verse;
         final isLast = current != null && lastPiece[current] == (b, s);
         final text = seg.text.isEmpty

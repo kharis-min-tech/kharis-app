@@ -12,6 +12,7 @@
 #   E2E_DEVICE  device id (default: iOS F7F25682-5CB9-4E69-B116-46F898FF044D,
 #               Android: the first emulator, booting AVD $E2E_AVD if none)
 #   E2E_AVD     Android AVD to boot when no emulator runs (Pixel_10_Pro_XL)
+#   KHARIS_API_URL  a local Kharis API to use instead of the live one
 #   E2E_SEED    seed for the run's random choices (default: today, YYYYMMDD)
 #
 # The test talks to this script through its log:
@@ -123,6 +124,7 @@ run_batch() {
     --dart-define=JOURNEYS="$1" \
     --dart-define=E2E_SEED="$SEED" \
     --dart-define=PUBSPEC_VERSION="$PUBSPEC_VERSION" \
+    ${KHARIS_API_URL:+--dart-define=KHARIS_API_URL="$KHARIS_API_URL"} \
     --timeout none 2>&1 |
     tee -a "$LOG" |
     while IFS= read -r line; do

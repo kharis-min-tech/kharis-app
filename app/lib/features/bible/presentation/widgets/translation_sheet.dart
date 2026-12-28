@@ -17,11 +17,27 @@ Future<void> showTranslationSheet(BuildContext context) =>
       builder: (_) => const TranslationSheet(),
     );
 
-class TranslationSheet extends ConsumerWidget {
+class TranslationSheet extends ConsumerStatefulWidget {
   const TranslationSheet({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TranslationSheet> createState() => _TranslationSheetState();
+}
+
+class _TranslationSheetState extends ConsumerState<TranslationSheet> {
+  @override
+  void initState() {
+    super.initState();
+    // Some versions were missing last time because their source did not
+    // answer: ask again, showing the known ones meanwhile.
+    if (!ref.read(bibleRepositoryProvider).versionsIncomplete) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(biblesProvider);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final selected = ref.watch(selectedBibleProvider);
 
     return ref
@@ -52,7 +68,7 @@ class TranslationSheet extends ConsumerWidget {
                     key: Key('bible-version-${b.id}'),
                     bible: b,
                     selected: b.id == selected.id,
-                    onTap: () => _choose(context, ref, b),
+                    onTap: () => _choose(b),
                   ),
               ],
             ),
@@ -60,7 +76,7 @@ class TranslationSheet extends ConsumerWidget {
         );
   }
 
-  void _choose(BuildContext context, WidgetRef ref, BibleVersion bible) {
+  void _choose(BibleVersion bible) {
     unawaited(ref.read(selectedBibleProvider.notifier).select(bible));
     Navigator.of(context).pop();
   }

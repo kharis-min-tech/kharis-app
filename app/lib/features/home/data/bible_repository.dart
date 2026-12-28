@@ -1,25 +1,21 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:kharis_app/core/constants/bible_books.dart';
-import 'package:kharis_app/features/home/data/bundled_bible.dart';
+import 'package:kharis_app/features/home/data/kharis_bible_api.dart';
 
-/// Fetches Bible passage text and version metadata from the YouVersion
-/// Platform API.
+/// Fetches Bible passage text and version metadata: NIV, ASV, AMP and
+/// NASB 2020 from the YouVersion Platform API, and KJV, ESV and NKJV from
+/// the Kharis API ([KharisBibleApi]).
 ///
-/// The app key is injected at build time via --dart-define (never committed):
+/// The YouVersion key is injected at build time via --dart-define (never committed):
 ///   flutter build web --dart-define-from-file=env.json
 /// License set (June 2026): 20 English versions incl. NIV11 (111),
 /// AMP (1588), NASB2020 (2692), BSB (3034), ASV (12).
-///
-/// The public-domain KJV ([BundledBible.kjv]) ships with the app and is
-/// served from the bundle, offline, unless YouVersion lists it for the key.
 class BibleRepository {
-  /// [appKey] defaults to the build-time `YOUVERSION_API_KEY` define;
-  /// [bundled] to [BundledBible.kjv].
-  BibleRepository({Dio? dio, String? appKey, BundledBible? bundled})
+  /// [appKey] defaults to the build-time `YOUVERSION_API_KEY` define.
+  BibleRepository({Dio? dio, String? appKey})
     : _dio = dio ?? Dio(_dioOptions),
-      _key = appKey ?? _appKey,
-      _bundled = bundled ?? BundledBible.kjv;
+      _key = appKey ?? _appKey;
 
   /// Bounds every request so a stalled connection ends in the reader's
   /// error view with Retry instead of a spinner that never resolves.
@@ -38,36 +34,32 @@ class BibleRepository {
   static const defaultBibleAbbreviation = 'NIV';
 
   /// Translations the church has approved (26 Oct 2026), by YouVersion id.
-  /// Only these are ever offered. KJV (1) is bundled with the app (public
-  /// domain), so it is always offered; YouVersion serves it instead if it
-  /// ever licenses it. Ids not yet licensed for this app key (NKJV 114,
-  /// ESV 59, AMPC 8, MSG 97, RSV 2020) appear on their own once YouVersion
-  /// licenses them.
+  /// Only these are ever offered. The Kharis API serves KJV, ESV and NKJV.
+  /// Ids licensed to neither source (AMPC 8, MSG 97, RSV 2020) appear on
+  /// their own once YouVersion licenses them.
   static const approvedBibleIds = <int>{
     111, // NIV 2011
     12, // ASV
     1588, // AMP
     2692, // NASB 2020
     1, // KJV
-    114, // NKJV
     59, // ESV
+    114, // NKJV
     8, // AMPC
     97, // MSG
     2020, // RSV
   };
   final Dio _dio;
-  final BundledBible _bundled;
-
-  /// Whether the last versions list from YouVersion included the bundled
-  /// version's id. Until a list arrives the bundle serves it (offline first).
-  bool _bundledOnYouVersion = false;
+  late final KharisBibleApi _kharis = KharisBibleApi(dio: _dio);
 
   final _passageCache = <String, BiblePassage>{};
   final _booksCache = <int, List<BibleBook>>{};
   List<BibleVersion>? _biblesCache;
 
-  bool _servesBundled(int bibleId) =>
-      bibleId == _bundled.id && !_bundledOnYouVersion;
+  /// Whether the last list lacked the Kharis API's versions because it did
+  /// not answer, so it is worth asking again.
+  bool get versionsIncomplete => _versionsIncomplete;
+  bool _versionsIncomplete = false;
 
   Options get _options {
     if (_key.isEmpty) {
@@ -81,10 +73,15 @@ class BibleRepository {
     );
   }
 
-  /// Lists the church-approved Bible versions licensed for this app key,
-  /// plus the bundled KJV when YouVersion does not list it.
+  /// Lists the church-approved Bible versions: those licensed to the
+  /// YouVersion key, then those the Kharis API serves. While the Kharis API
+  /// does not answer, the rest are still offered.
   Future<List<BibleVersion>> getBibles() async {
     if (_biblesCache != null) return _biblesCache!;
+    final kharis = _kharis.getVersions().then<List<BibleVersion>?>(
+      (versions) => versions,
+      onError: (Object _) => null,
+    );
     final response = await _dio.get<Map<String, dynamic>>(
       '$_base/bibles',
       queryParameters: {'language_ranges[]': 'en', 'page_size': 99},
@@ -95,34 +92,23 @@ class BibleRepository {
     // An empty answer (an error-shaped 200) is a failure, not a fact to keep
     // for the session: Retry must ask again.
     if (data.isEmpty) throw StateError('No Bible versions returned');
+    final fromKharis = await kharis;
     final versions = [
       for (final b in data)
-        if (approvedBibleIds.contains((b['id'] as num).toInt()))
+        if ((b['id'] as num).toInt() case final id
+            when approvedBibleIds.contains(id) && !KharisBibleApi.serves(id))
           BibleVersion(
-            id: (b['id'] as num).toInt(),
+            id: id,
             abbreviation:
                 (b['localized_abbreviation'] ?? b['abbreviation'] ?? '?')
                     as String,
             title: (b['localized_title'] ?? b['title'] ?? '') as String,
           ),
+      ...?fromKharis,
     ];
-    final onYouVersion = versions.any((v) => v.id == _bundled.id);
-    if (onYouVersion != _bundledOnYouVersion) {
-      // The source for that id changed: drop what the other one served.
-      _booksCache.remove(_bundled.id);
-      _passageCache.removeWhere((key, _) => key.startsWith('${_bundled.id}/'));
-      _bundledOnYouVersion = onYouVersion;
-    }
-    _biblesCache = [
-      ...versions,
-      if (!onYouVersion)
-        BibleVersion(
-          id: _bundled.id,
-          abbreviation: _bundled.abbreviation,
-          title: _bundled.title,
-        ),
-    ];
-    return _biblesCache!;
+    _versionsIncomplete = fromKharis == null;
+    if (!_versionsIncomplete) _biblesCache = versions;
+    return versions;
   }
 
   /// Books of [bibleId] that belong to the 66-book Protestant canon, in
@@ -133,8 +119,10 @@ class BibleRepository {
   Future<List<BibleBook>> getBooks(int bibleId) async {
     final cached = _booksCache[bibleId];
     if (cached != null) return cached;
-    if (_servesBundled(bibleId)) {
-      return _booksCache[bibleId] = await _bundledBooks();
+    if (KharisBibleApi.serves(bibleId)) {
+      final books = await _withRetry(() => _kharis.getBooks(bibleId));
+      if (books.isEmpty) throw StateError('No books for Bible $bibleId');
+      return _booksCache[bibleId] = books;
     }
 
     final response = await _withRetry(
@@ -186,8 +174,8 @@ class BibleRepository {
     return _booksCache[bibleId] = books;
   }
 
-  /// Fetches a passage (chapter or verse) by USFM id, e.g. 'PSA.23',
-  /// parsed into structured blocks with verse numbers.
+  /// Fetches a chapter by USFM id, e.g. 'PSA.23', parsed into structured
+  /// blocks with verse numbers.
   Future<BiblePassage> getPassage(
     String usfmId, {
     int bibleId = defaultBibleId,
@@ -196,8 +184,14 @@ class BibleRepository {
     final cacheKey = '$bibleId/$usfmId';
     final cached = _passageCache[cacheKey];
     if (cached != null) return cached;
-    if (_servesBundled(bibleId)) {
-      return _passageCache[cacheKey] = await _bundledPassage(usfmId);
+    if (KharisBibleApi.serves(bibleId)) {
+      final chapter = await _withRetry(
+        () => _kharis.getChapter(usfmId, bibleId),
+      );
+      if (chapter.blocks.isEmpty) {
+        throw StateError('Empty passage content for $usfmId');
+      }
+      return _passageCache[cacheKey] = chapter;
     }
 
     final response = await _withRetry(
@@ -244,73 +238,20 @@ class BibleRepository {
   @visibleForTesting
   static Duration retryDelay = const Duration(milliseconds: 800);
 
-  // ── Bundled version ─────────────────────────────────────────────────────────
+  // ── Audio and film ──────────────────────────────────────────────────────────
 
-  Future<List<BibleBook>> _bundledBooks() async {
-    final text = await _bundled.load();
-    return [
-      for (final canon in kCanonBooks)
-        if (text[canon.usfm] case final chapters?)
-          BibleBook(
-            usfm: canon.usfm,
-            title: canon.name,
-            testament: canon.testament,
-            chapters: [for (var c = 1; c <= chapters.length; c++) c],
-            verseCounts: {
-              for (final (i, verses) in chapters.indexed) i + 1: verses.length,
-            },
-          ),
-    ];
-  }
+  /// [chapter] read aloud. Not cached: its link expires.
+  Future<BibleAudio> getAudio(
+    BibleLocation chapter, {
+    required int bibleId,
+    required BibleAudioStyle style,
+  }) => _withRetry(() => _kharis.getAudio(chapter, bibleId, style));
 
-  /// `JHN.3`, `JHN.3.16`, `JHN.3.16-18` or `JHN.3.16-JHN.3.18`, the passage
-  /// ids the YouVersion passages endpoint takes.
-  static final _passageIdRe = RegExp(
-    r'^([1-3A-Z]{3})\.(\d+)(?:\.(\d+)(?:-(?:\1\.\2\.)?(\d+))?)?$',
-  );
-
-  /// One `p` block of numbered verse segments, shaped like a parsed
-  /// YouVersion chapter. An id outside the text fails like the API's 404.
-  Future<BiblePassage> _bundledPassage(String usfmId) async {
-    final text = await _bundled.load();
-    final m = _passageIdRe.firstMatch(usfmId);
-    final canon = _canonByUsfm[m?[1]]?.book;
-    final chapters = text[m?[1]];
-    final chapter = int.parse(m?[2] ?? '0');
-    if (m == null ||
-        canon == null ||
-        chapters == null ||
-        chapter < 1 ||
-        chapter > chapters.length) {
-      throw StateError('No passage $usfmId in ${_bundled.abbreviation}');
-    }
-    final verses = chapters[chapter - 1];
-    final first = int.tryParse(m[3] ?? '') ?? 1;
-    final last =
-        int.tryParse(m[4] ?? '') ?? (m[3] == null ? verses.length : first);
-    if (first < 1 || last < first || last > verses.length) {
-      throw StateError('No passage $usfmId in ${_bundled.abbreviation}');
-    }
-    final range = m[3] == null
-        ? ''
-        : first == last
-        ? ':$first'
-        : ':$first-$last';
-    return BiblePassage(
-      reference: '${canon.name} $chapter$range',
-      blocks: [
-        PassageBlock(
-          styleClass: 'p',
-          segments: [
-            for (var v = first; v <= last; v++)
-              PassageSegment(verse: v, text: verses[v - 1]),
-          ],
-        ),
-      ],
-      copyright: _bundled.copyright,
-      bibleAbbreviation: _bundled.abbreviation,
-    );
-  }
+  /// The film clips of [chapter], in verse order. Not cached, as above.
+  Future<List<BibleFilm>> getFilms(
+    BibleLocation chapter, {
+    required int bibleId,
+  }) => _withRetry(() => _kharis.getFilms(chapter, bibleId));
 
   // ── HTML parsing ────────────────────────────────────────────────────────────
   //
@@ -445,11 +386,19 @@ class BibleVersion {
     required this.id,
     required this.abbreviation,
     required this.title,
+    this.audio = const {},
+    this.hasFilms = false,
   });
 
   final int id;
   final String abbreviation;
   final String title;
+
+  /// The testaments that can be listened to.
+  final Set<Testament> audio;
+
+  /// Whether the Gospels have films.
+  final bool hasFilms;
 }
 
 class BiblePassage {
