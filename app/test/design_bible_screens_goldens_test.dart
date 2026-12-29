@@ -43,8 +43,6 @@ const _words = [
 ];
 
 class _Bible extends BibleRepository {
-  _Bible() : super(appKey: 'test');
-
   @override
   Future<List<BibleVersion>> getBibles() async => const [
     BibleVersion(id: 1, abbreviation: 'KJV', title: 'King James Version'),

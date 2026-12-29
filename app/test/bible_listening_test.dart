@@ -35,8 +35,6 @@ const _kjv = BibleVersion(
 const _niv = BibleVersion(id: 111, abbreviation: 'NIV', title: 'NIV');
 
 class _Repository extends BibleRepository {
-  _Repository() : super(appKey: 'test');
-
   /// `KJV/JHN.3/drama`, in the order asked for.
   final audioRequests = <String>[];
   bool audioFails = false;

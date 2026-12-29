@@ -198,6 +198,7 @@ Future<void> _pump(
         latestSermonsProvider.overrideWith((ref) => const <Sermon>[]),
         cacheServiceProvider.overrideWithValue(FakeCacheService()),
         momentsProvider.overrideWith((ref) async => const <Moment>[]),
+        bibleRepositoryProvider.overrideWithValue(_OfflineBible()),
       ],
       child: MaterialApp.router(
         theme: KharisTheme.light(),
@@ -215,6 +216,23 @@ Future<void> _frames(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 150));
   }
+}
+
+/// No Bible source answers.
+class _OfflineBible extends BibleRepository {
+  @override
+  Future<List<BibleVersion>> getBibles() async => throw StateError('offline');
+
+  @override
+  Future<List<BibleBook>> getBooks(int bibleId) async =>
+      throw StateError('offline');
+
+  @override
+  Future<BiblePassage> getPassage(
+    String usfmId, {
+    int bibleId = BibleRepository.defaultBibleId,
+    String abbreviation = BibleRepository.defaultBibleAbbreviation,
+  }) async => throw StateError('offline');
 }
 
 void main() {
@@ -651,6 +669,7 @@ void main() {
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             cacheServiceProvider.overrideWithValue(FakeCacheService()),
+            bibleRepositoryProvider.overrideWithValue(_OfflineBible()),
             dailyContentProvider.overrideWith((ref) async* {
               await Future<void>.delayed(const Duration(milliseconds: 100));
               yield _reading;

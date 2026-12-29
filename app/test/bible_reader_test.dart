@@ -70,8 +70,6 @@ String _error(String input, [BibleIndex? index]) {
 
 /// Answers from memory and records what the reader asked for.
 class _FakeBibleRepository extends BibleRepository {
-  _FakeBibleRepository() : super(appKey: 'test');
-
   final passageRequests = <String>[];
   bool offline = false;
 
@@ -560,7 +558,7 @@ void main() {
               Response(
                 requestOptions: options,
                 data: <String, dynamic>{
-                  if (options.queryParameters['language_ranges[]'] == 'en')
+                  if (options.queryParameters['language'] == 'en')
                     'data': [
                       for (final id in [3034, 111, 42, 130, 2692, 113, 9999])
                         {'id': id, 'abbreviation': '$id', 'title': '$id'},
@@ -570,10 +568,7 @@ void main() {
             ),
           ),
         );
-      final versions = await BibleRepository(
-        dio: dio,
-        appKey: 'test',
-      ).getBibles();
+      final versions = await BibleRepository(dio: dio).getBibles();
       expect(versions.map((v) => v.id), [111, 2692, 3034, 113]);
     });
   });
@@ -591,7 +586,7 @@ void main() {
               '{"id":"MAT","title":"Matthew","canon":"new_testament",'
               '"chapters":[{"id":"1","verses":[{"id":"25"}]}]}]}';
         });
-      final repo = BibleRepository(dio: dio, appKey: 'test');
+      final repo = BibleRepository(dio: dio);
 
       final books = await repo.getBooks(206);
       expect(books.map((b) => b.usfm), ['GEN', 'MAT']);
@@ -628,10 +623,7 @@ void main() {
               '{"id":"GEN","title":"Genesis","canon":"old_testament",'
               '"chapters":[{"id":"1"}]}]}',
         );
-      final books = await BibleRepository(
-        dio: dio,
-        appKey: 'test',
-      ).getBooks(206);
+      final books = await BibleRepository(dio: dio).getBooks(206);
       expect(books.map((b) => b.usfm), [
         'GEN',
         'MAL',

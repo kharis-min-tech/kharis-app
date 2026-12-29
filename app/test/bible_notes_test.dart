@@ -44,13 +44,13 @@ void main() {
       '<span class="yv-v" v="2"></span><span class="yv-vlbl">2</span>because '
       'through Christ Jesus the law of the Spirit</div></div>',
     );
-    final repo = BibleRepository(
-      dio: Dio()..httpClientAdapter = adapter,
-      appKey: 'test',
-    );
+    final repo = BibleRepository(dio: Dio()..httpClientAdapter = adapter);
     final passage = await repo.getPassage('ROM.8');
 
-    expect(adapter.asked!.queryParameters['include_notes'], 'true');
+    expect(
+      adapter.asked!.path,
+      '/api/bible/youversion/bibles/111/passages/ROM.8',
+    );
     final segments = passage.blocks.single.segments;
     expect(segments.map((s) => s.verse), [1, 2]);
     expect(
