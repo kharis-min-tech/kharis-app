@@ -2,15 +2,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:kharis_app/core/constants/bible_books.dart';
 import 'package:kharis_app/features/home/data/kharis_bible_api.dart';
+import 'package:kharis_app/features/home/data/youversion_cache.dart';
 
-/// Fetches Bible passage text and version metadata: NIV, ASV, AMP and
-/// NASB 2020 from the YouVersion Platform API, and KJV, ESV, NKJV and NLT
-/// from the Kharis API ([KharisBibleApi]).
+/// Fetches Bible passage text and version metadata. The YouVersion Platform
+/// API serves most versions; the Kharis API ([KharisBibleApi]) serves KJV,
+/// ESV, NKJV, NLT and Ga, and the audio and films of the rest.
 ///
 /// The YouVersion key is injected at build time via --dart-define (never committed):
 ///   flutter build web --dart-define-from-file=env.json
-/// License set (June 2026): 20 English versions incl. NIV11 (111),
-/// AMP (1588), NASB2020 (2692), BSB (3034), ASV (12).
 class BibleRepository {
   /// [appKey] defaults to the build-time `YOUVERSION_API_KEY` define.
   BibleRepository({Dio? dio, String? appKey})
@@ -33,12 +32,10 @@ class BibleRepository {
   static const defaultBibleId = 111;
   static const defaultBibleAbbreviation = 'NIV';
 
-  /// Translations the church has approved (28 Dec 2026), by YouVersion id.
-  /// Only these are ever offered. The Kharis API serves KJV, ESV, NKJV
-  /// and NLT.
-  /// Ids licensed to neither source (AMPC 8, MSG 97, RSV 2020) appear on
-  /// their own once YouVersion licenses them.
-  static const approvedBibleIds = <int>{
+  /// The church's own list of translations (28 Dec 2026), by YouVersion id.
+  /// AMPC, MSG and RSV are licensed to neither source; they appear on their
+  /// own once YouVersion licenses them.
+  static const churchBibleIds = <int>{
     111, // NIV 2011
     12, // ASV
     1588, // AMP
@@ -51,15 +48,50 @@ class BibleRepository {
     97, // MSG
     2020, // RSV
   };
+
+  /// Every translation the app may offer. Only versions our keys license are
+  /// here. Left out on purpose: the Catholic Public Domain (42) and Orthodox
+  /// Jewish (130) versions number psalms and chapters differently, so daily
+  /// readings and saved verses would open the wrong place; the Contemporary
+  /// English Version needs written permission from its publisher.
+  static const approvedBibleIds = <int>{
+    ...churchBibleIds,
+    3034, // Berean Standard
+    206, // World English
+    110, // NIrV
+    113, // NIV, British spelling
+    100, // NASB 1995
+    1849, // The Passion Translation (part of the Old Testament)
+    2079, // EasyEnglish
+    1932, // Free Bible Version
+    2660, // Literal Standard
+    2163, // Geneva
+    1209, // World Messianic
+    1207, // World Messianic, British spelling
+    2530, // Plain English (parts)
+    3427, // Text-Critical English New Testament
+    2094, // Asante Twi
+    1631, // Akuapem Twi
+    KharisBibleApi.gaBibleId, // Ga New Testament
+    1613, // Ewe
+    911, // Yoruba
+    1624, // Igbo
+    1614, // Hausa
+  };
+
+  /// The YouVersion languages on offer.
+  static const _languages = ['en', 'ak', 'ee', 'yo', 'ig', 'ha'];
+
   final Dio _dio;
   late final KharisBibleApi _kharis = KharisBibleApi(dio: _dio);
 
   final _passageCache = <String, BiblePassage>{};
   final _booksCache = <int, List<BibleBook>>{};
+  final _notices = <int, String>{};
   List<BibleVersion>? _biblesCache;
 
-  /// Whether the last list lacked the Kharis API's versions because it did
-  /// not answer, so it is worth asking again.
+  /// Whether the last list lacked something because a source did not answer,
+  /// so it is worth asking again.
   bool get versionsIncomplete => _versionsIncomplete;
   bool _versionsIncomplete = false;
 
@@ -75,40 +107,40 @@ class BibleRepository {
     );
   }
 
-  /// Lists the church-approved Bible versions: those licensed to the
-  /// YouVersion key, then those the Kharis API serves. While the Kharis API
-  /// does not answer, the rest are still offered.
+  /// Lists the approved Bible versions our keys license: English first, then
+  /// the other languages, each with the audio and films the Kharis API has.
+  /// Only the English list must load; while another source does not answer,
+  /// the rest are still offered.
   Future<List<BibleVersion>> getBibles() async {
     if (_biblesCache != null) return _biblesCache!;
-    final kharis = _kharis.getVersions().then<List<BibleVersion>?>(
-      (versions) => versions,
-      onError: (Object _) => null,
-    );
-    final response = await _dio.get<Map<String, dynamic>>(
-      '$_base/bibles',
-      queryParameters: {'language_ranges[]': 'en', 'page_size': 99},
-      options: _options,
-    );
-    final data = (response.data?['data'] as List? ?? const [])
-        .cast<Map<String, dynamic>>();
+    Future<List<BibleVersion>?> orNull(Future<List<BibleVersion>> list) =>
+        list.then<List<BibleVersion>?>((v) => v, onError: (Object _) => null);
+
+    final kharisRequest = orNull(_kharis.getVersions());
+    final otherRequests = [
+      for (final tag in _languages)
+        if (tag != 'en') orNull(_youVersionBibles(tag)),
+    ];
+    final english = await _youVersionBibles('en');
     // An empty answer (an error-shaped 200) is a failure, not a fact to keep
     // for the session: Retry must ask again.
-    if (data.isEmpty) throw StateError('No Bible versions returned');
-    final fromKharis = await kharis;
-    final versions = [
-      for (final b in data)
-        if ((b['id'] as num).toInt() case final id
-            when approvedBibleIds.contains(id) && !KharisBibleApi.serves(id))
-          BibleVersion(
-            id: id,
-            abbreviation:
-                (b['localized_abbreviation'] ?? b['abbreviation'] ?? '?')
-                    as String,
-            title: (b['localized_title'] ?? b['title'] ?? '') as String,
-          ),
-      ...?fromKharis,
+    if (english.isEmpty) throw StateError('No Bible versions returned');
+    final others = await Future.wait(otherRequests);
+    final kharis = await kharisRequest;
+
+    final media = {for (final v in kharis ?? const <BibleVersion>[]) v.id: v};
+    final found = [
+      for (final v in [...english, for (final list in others) ...?list])
+        if (!KharisBibleApi.serves(v.id)) v.withMediaOf(media[v.id]),
+      for (final v in media.values)
+        if (KharisBibleApi.serves(v.id)) v,
     ];
-    _versionsIncomplete = fromKharis == null;
+    final versions = [
+      for (final group in BibleVersionGroup.values)
+        for (final v in found)
+          if (v.group == group && approvedBibleIds.contains(v.id)) v,
+    ];
+    _versionsIncomplete = kharis == null || others.contains(null);
     if (!_versionsIncomplete) _biblesCache = versions;
     return versions;
   }
@@ -196,6 +228,7 @@ class BibleRepository {
       return _passageCache[cacheKey] = chapter;
     }
 
+    final noticeRequest = _notice(bibleId);
     final response = await _withRetry(
       () => _dio.get<Map<String, dynamic>>(
         '$_base/bibles/$bibleId/passages/$usfmId',
@@ -213,13 +246,14 @@ class BibleRepository {
     if (blocks.isEmpty) {
       throw StateError('Empty passage content for $usfmId');
     }
+    final notice = await noticeRequest;
     final passage = BiblePassage(
       reference: data['reference'] as String? ?? usfmId,
       blocks: blocks,
-      copyright: data['copyright'] as String?,
+      copyright: notice,
       bibleAbbreviation: abbreviation,
     );
-    _passageCache[cacheKey] = passage;
+    if (notice != null) _passageCache[cacheKey] = passage;
     return passage;
   }
 
@@ -388,6 +422,7 @@ class BibleVersion {
     required this.id,
     required this.abbreviation,
     required this.title,
+    this.group = BibleVersionGroup.english,
     this.audio = const {},
     this.hasFilms = false,
   });
@@ -396,11 +431,53 @@ class BibleVersion {
   final String abbreviation;
   final String title;
 
+  /// Where the translation switcher lists it.
+  final BibleVersionGroup group;
+
   /// The testaments that can be listened to.
   final Set<Testament> audio;
 
   /// Whether the Gospels have films.
   final bool hasFilms;
+
+  /// This version with the audio and films of [media], the same translation
+  /// as the Kharis API lists it.
+  BibleVersion withMediaOf(BibleVersion? media) => media == null
+      ? this
+      : BibleVersion(
+          id: id,
+          abbreviation: abbreviation,
+          title: title,
+          group: group,
+          audio: media.audio,
+          hasFilms: media.hasFilms,
+        );
+}
+
+/// The translation switcher's sections, in the order shown.
+enum BibleVersionGroup {
+  english('English'),
+  moreEnglish('More English'),
+  twi('Twi'),
+  ga('Ga'),
+  ewe('Ewe'),
+  yoruba('Yoruba'),
+  igbo('Igbo'),
+  hausa('Hausa');
+
+  const BibleVersionGroup(this.label);
+
+  final String label;
+
+  /// The section of Bible [id] in the language tagged [tag].
+  static BibleVersionGroup of(String tag, int id) => switch (tag) {
+    'ak' => twi,
+    'ee' => ewe,
+    'yo' => yoruba,
+    'ig' => igbo,
+    'ha' => hausa,
+    _ => BibleRepository.churchBibleIds.contains(id) ? english : moreEnglish,
+  };
 }
 
 class BiblePassage {

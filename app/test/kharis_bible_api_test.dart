@@ -18,7 +18,13 @@ class _Server {
       InterceptorsWrapper(
         onRequest: (options, handler) {
           requests.add(options);
-          final body = answers[options.uri.path];
+          // Each language is its own request: `/v1/bibles?ak`, or the bare
+          // path for English.
+          final language = options.queryParameters['language_ranges[]'];
+          final body =
+              answers[language == null || language == 'en'
+                  ? options.uri.path
+                  : '${options.uri.path}?$language'];
           if (body != null) {
             handler.resolve(Response(requestOptions: options, data: body));
             return;
@@ -74,12 +80,122 @@ const _versions = {
   ],
 };
 
+/// The languages the key has nothing for.
+const _noOthers = {
+  '/v1/bibles?ak': <String, Object?>{},
+  '/v1/bibles?ee': <String, Object?>{},
+  '/v1/bibles?yo': <String, Object?>{},
+  '/v1/bibles?ig': <String, Object?>{},
+  '/v1/bibles?ha': <String, Object?>{},
+};
+
 void main() {
   setUp(() => BibleRepository.retryDelay = Duration.zero);
+
+  test('groups the versions by language, with audio and films from the Kharis '
+      'API, and leaves out those numbered differently', () async {
+    final server = _Server({
+      ..._noOthers,
+      '/v1/bibles': {
+        'data': [
+          {'id': 42, 'abbreviation': 'CPDV', 'title': 'Catholic Public Domain'},
+          {'id': 130, 'abbreviation': 'TOJB2011', 'title': 'Orthodox Jewish'},
+          {'id': 3034, 'abbreviation': 'BSB', 'title': 'Berean Standard Bible'},
+          {'id': 111, 'abbreviation': 'NIV11', 'localized_abbreviation': 'NIV'},
+        ],
+      },
+      '/v1/bibles?yo': {
+        'data': [
+          {'id': 911, 'abbreviation': 'YCB', 'localized_abbreviation': 'BMYO'},
+        ],
+      },
+      '/api/bible/versions': {
+        'data': [
+          {'code': 'KJV', 'title': 'King James Version', 'text': true},
+          {
+            'code': 'GA',
+            'title': 'Ga New Testament (1977)',
+            'text': true,
+            'audio': {
+              'drama': ['NT'],
+            },
+          },
+          {'code': 'NIV', 'text': false, 'video': true},
+          {
+            'code': 'YORUBA',
+            'text': false,
+            'audio': {
+              'plain': ['OT', 'NT'],
+            },
+            'video': true,
+          },
+          // Its text is not on the YouVersion key here, so it is not offered.
+          {'code': 'HAUSA', 'text': false, 'video': false},
+        ],
+      },
+    });
+    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    final versions = await repo.getBibles();
+
+    expect(versions.map((v) => (v.group.label, v.abbreviation)), [
+      ('English', 'NIV'),
+      ('English', 'KJV'),
+      ('More English', 'BSB'),
+      ('Ga', 'GA'),
+      ('Yoruba', 'BMYO'),
+    ]);
+    expect(versions.first.hasFilms, isTrue);
+    expect(versions.first.audio, isEmpty);
+    expect(versions.last.audio, {Testament.old, Testament.newTestament});
+    expect(versions.last.hasFilms, isTrue);
+    expect(repo.versionsIncomplete, isFalse);
+  });
+
+  test('a language that does not answer leaves the rest on offer, and is asked '
+      'for again', () async {
+    final server = _Server({
+      ..._noOthers,
+      '/v1/bibles': _youVersion,
+      '/api/bible/versions': _versions,
+    })..answers.remove('/v1/bibles?ha');
+    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+
+    expect((await repo.getBibles()).map((v) => v.id), [111, 1, 114, 116]);
+    expect(repo.versionsIncomplete, isTrue);
+
+    server.answers['/v1/bibles?ha'] = {
+      'data': [
+        {'id': 1614, 'abbreviation': 'HCB', 'title': 'Hausa Contemporary'},
+      ],
+    };
+    expect((await repo.getBibles()).map((v) => v.id), [111, 1, 114, 116, 1614]);
+    expect(repo.versionsIncomplete, isFalse);
+  });
+
+  test('a YouVersion chapter carries its publisher\u2019s notice, asked for '
+      'again until it loads', () async {
+    final server = _Server({
+      '/v1/bibles/111/passages/JHN.3': {
+        'content':
+            '<div class="p"><span class="yv-vlbl">16</span>For God so</div>',
+        'reference': 'John 3',
+      },
+    });
+    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    expect((await repo.getPassage('JHN.3')).copyright, isNull);
+
+    server.answers['/v1/bibles/111'] = {'copyright': 'NIV\u00ae notice'};
+    expect((await repo.getPassage('JHN.3')).copyright, 'NIV\u00ae notice');
+
+    final asked = server.requests.length;
+    await repo.getPassage('JHN.3');
+    expect(server.requests, hasLength(asked), reason: 'kept once complete');
+  });
 
   test('lists the YouVersion versions, then the Kharis ones, once each, with '
       'what they offer', () async {
     final server = _Server({
+      ..._noOthers,
       '/v1/bibles': _youVersion,
       '/api/bible/versions': _versions,
     });
@@ -98,7 +214,7 @@ void main() {
 
   test('while the Kharis API is down the rest are offered, and it is asked '
       'again', () async {
-    final server = _Server({'/v1/bibles': _youVersion});
+    final server = _Server({..._noOthers, '/v1/bibles': _youVersion});
     final repo = BibleRepository(dio: server.dio, appKey: 'test');
 
     expect((await repo.getBibles()).map((v) => v.id), [111]);

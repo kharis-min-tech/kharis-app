@@ -551,24 +551,30 @@ void main() {
   });
 
   group('repository versions', () {
-    test('offers only the translations the church approved', () async {
+    test('offers the church\u2019s list first, then the rest, never one '
+        'numbered differently', () async {
       final dio = Dio()
-        ..httpClientAdapter = _JsonAdapter(
-          () =>
-              '{"data":['
-              '{"id":111,"abbreviation":"NIV11","title":"NIV"},'
-              '{"id":3034,"abbreviation":"BSB","title":"Berean"},'
-              '{"id":1849,"abbreviation":"TPT","title":"Passion"},'
-              '{"id":42,"abbreviation":"CPDV","title":"Catholic"},'
-              '{"id":2692,"abbreviation":"NASB2020","title":"NASB"},'
-              '{"id":100,"abbreviation":"NASB1995","title":"NASB 1995"},'
-              '{"id":113,"abbreviation":"NIVUK11","title":"NIV UK"}]}',
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.resolve(
+              Response(
+                requestOptions: options,
+                data: <String, dynamic>{
+                  if (options.queryParameters['language_ranges[]'] == 'en')
+                    'data': [
+                      for (final id in [3034, 111, 42, 130, 2692, 113, 9999])
+                        {'id': id, 'abbreviation': '$id', 'title': '$id'},
+                    ],
+                },
+              ),
+            ),
+          ),
         );
       final versions = await BibleRepository(
         dio: dio,
         appKey: 'test',
       ).getBibles();
-      expect(versions.map((v) => v.id), [111, 2692]);
+      expect(versions.map((v) => v.id), [111, 2692, 3034, 113]);
     });
   });
 
