@@ -13,7 +13,7 @@ import 'package:kharis_app/features/home/data/youversion_cache.dart';
 class BibleRepository {
   /// [appKey] defaults to the build-time `YOUVERSION_API_KEY` define.
   BibleRepository({Dio? dio, String? appKey})
-    : _dio = dio ?? Dio(_dioOptions),
+    : _dio = dio ?? (Dio(_dioOptions)..interceptors.add(YouVersionCache())),
       _key = appKey ?? _appKey;
 
   /// Bounds every request so a stalled connection ends in the reader's
@@ -143,6 +143,46 @@ class BibleRepository {
     _versionsIncomplete = kharis == null || others.contains(null);
     if (!_versionsIncomplete) _biblesCache = versions;
     return versions;
+  }
+
+  /// The versions of one language YouVersion licenses to our key.
+  Future<List<BibleVersion>> _youVersionBibles(String tag) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '$_base/bibles',
+      queryParameters: {'language_ranges[]': tag, 'page_size': 99},
+      options: _options,
+    );
+    return [
+      for (final b
+          in (response.data?['data'] as List? ?? const [])
+              .cast<Map<String, dynamic>>())
+        BibleVersion(
+          id: (b['id'] as num).toInt(),
+          abbreviation:
+              (b['localized_abbreviation'] ?? b['abbreviation'] ?? '?')
+                  as String,
+          title: (b['localized_title'] ?? b['title'] ?? '') as String,
+          group: BibleVersionGroup.of(tag, (b['id'] as num).toInt()),
+        ),
+    ];
+  }
+
+  /// The copyright notice of a YouVersion version, which its publishers
+  /// require beside the text; passages do not carry it. Null when it did not
+  /// load, so the next chapter asks again.
+  Future<String?> _notice(int bibleId) async {
+    final known = _notices[bibleId];
+    if (known != null) return known;
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '$_base/bibles/$bibleId',
+        options: _options,
+      );
+      return _notices[bibleId] = (response.data?['copyright'] as String? ?? '')
+          .trim();
+    } on Object {
+      return null;
+    }
   }
 
   /// Books of [bibleId] that belong to the 66-book Protestant canon, in

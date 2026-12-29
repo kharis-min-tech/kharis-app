@@ -130,12 +130,12 @@ Future<void> _listenTo(Journey j, String name) async {
   );
   if (timed) {
     j.check(
-    find
-        .byType(KVerse)
-        .evaluate()
-        .expand((e) => (e.widget as KVerse).parts)
-        .any((p) => p.marked && p.number == now()?.verse),
-    '$name marks verse ${now()?.verse} as it is read',
+      find
+          .byType(KVerse)
+          .evaluate()
+          .expand((e) => (e.widget as KVerse).parts)
+          .any((p) => p.marked && p.number == now()?.verse),
+      '$name marks verse ${now()?.verse} as it is read',
     );
   }
   await j.shot('listening-${name.toLowerCase()}');
