@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/home/data/bible_repository.dart';
+import '../../features/home/data/kharis_bible_api.dart';
 import 'onboarding_provider.dart';
 
 final bibleRepositoryProvider = Provider<BibleRepository>(
@@ -53,10 +54,39 @@ final selectedBibleProvider =
       (ref) => SelectedBibleController(ref.watch(sharedPreferencesProvider)),
     );
 
-/// Versions licensed for the app key.
+/// The approved versions on offer, from YouVersion and the Kharis API.
 final biblesProvider = FutureProvider<List<BibleVersion>>(
   (ref) => ref.watch(bibleRepositoryProvider).getBibles(),
 );
+
+/// What a version offers beyond its text (audio, films); null until the list
+/// has loaded or when the version is not in it.
+final bibleVersionMediaProvider = Provider.family<BibleVersion?, int>(
+  (ref, bibleId) => ref
+      .watch(biblesProvider)
+      .valueOrNull
+      ?.where((v) => v.id == bibleId)
+      .firstOrNull,
+);
+
+/// The film clips of a chapter; empty outside the Gospels and for versions
+/// without films.
+final bibleFilmsProvider = FutureProvider.autoDispose
+    .family<List<BibleFilm>, ({BibleLocation chapter, int bibleId})>((
+      ref,
+      key,
+    ) async {
+      const gospels = {'MAT', 'MRK', 'LUK', 'JHN'};
+      final media = ref.watch(bibleVersionMediaProvider(key.bibleId));
+      if (media == null ||
+          !media.hasFilms ||
+          !gospels.contains(key.chapter.usfm)) {
+        return const [];
+      }
+      return ref
+          .watch(bibleRepositoryProvider)
+          .getFilms(key.chapter, bibleId: key.bibleId);
+    });
 
 /// Books and chapters of a version. Falls back to the bundled 66-book table
 /// when the list cannot be fetched (offline), so browsing still works and

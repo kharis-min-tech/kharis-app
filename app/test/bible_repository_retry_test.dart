@@ -89,6 +89,12 @@ void main() {
       ..interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
+            if (options.uri.host != 'api.youversion.com') {
+              handler.resolve(
+                Response(requestOptions: options, data: {'data': <Object>[]}),
+              );
+              return;
+            }
             calls++;
             handler.resolve(
               Response(requestOptions: options, data: jsonDecode(body)),
@@ -100,7 +106,7 @@ void main() {
 
     await expectLater(repo.getBibles(), throwsA(isA<StateError>()));
     body = '{"data":[{"id":111,"abbreviation":"NIV","title":"NIV"}]}';
-    expect((await repo.getBibles()).map((v) => v.abbreviation), ['NIV', 'KJV']);
+    expect((await repo.getBibles()).map((v) => v.abbreviation), ['NIV']);
     expect(calls, 2);
   });
 }

@@ -101,8 +101,12 @@ class AppConstants {
 }
 
 class AppURL {
-  static const String baseUrl =
-      "https://kharis-app-backend.itadmin-a94.workers.dev/api/";
+  /// `--dart-define=KHARIS_API_URL=http://127.0.0.1:8787/api/` points the app
+  /// at a local copy of the backend.
+  static const String baseUrl = String.fromEnvironment(
+    'KHARIS_API_URL',
+    defaultValue: "https://kharis-app-backend.itadmin-a94.workers.dev/api/",
+  );
   static const String registerUser = "auth/register";
   static const String loginUser = "auth/login";
   static const String logoutUser = "auth/logout";
