@@ -37,6 +37,7 @@ void main() {
   late FakeJustAudioPlatform platform;
   late AudioPlayerService service;
   late KharisAudioHandler handler;
+  late int relinks;
 
   FakeAudioPlatformPlayer native() => platform.player!;
   PlaybackState state() => handler.playbackState.value;
@@ -53,7 +54,11 @@ void main() {
   setUp(() {
     platform = FakeJustAudioPlatform.install();
     service = AudioPlayerService(FakeCacheService());
-    handler = KharisAudioHandler(brandArtwork: brand)..attach(service);
+    relinks = 0;
+    handler = KharisAudioHandler(
+      brandArtwork: brand,
+      restoreButtons: () async => relinks++,
+    )..attach(service);
   });
 
   tearDown(() async {
@@ -132,6 +137,24 @@ void main() {
       expect(controls(), isNot(contains(MediaAction.skipToPrevious)));
       expect(controls(), isNot(contains(MediaAction.skipToNext)));
     }
+  });
+
+  test('the phone\'s buttons are reconnected each time a message loads or '
+      'starts playing, and not in between', () async {
+    await service.play(library[0], queue: library);
+    await settle();
+    expect(relinks, greaterThan(0));
+
+    final before = relinks;
+    await service.seek(const Duration(minutes: 1));
+    await service.pause();
+    await settle();
+    expect(relinks, before);
+
+    // Closed and opened again: the service behind the card may be a new one.
+    await service.resume();
+    await settle();
+    expect(relinks, before + 1);
   });
 
   test('Android: the Previous and Next buttons walk the queue', () async {

@@ -55,10 +55,11 @@ void main() {
   Future<_RestoringAudio> launch(
     WidgetTester tester, {
     required AsyncValue<Sermon?> lookup,
+    Sermon? saved,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final prefs = await SharedPreferences.getInstance();
-    final audio = _RestoringAudio();
+    final audio = _RestoringAudio()..saved = saved;
     final cache = FakeCacheService();
     PlaybackHistory(cache).recordPlay(lastPlayed);
 
@@ -128,5 +129,52 @@ void main() {
 
     expect(audio.restored.single.title, 'Grace Over Guilt (updated)');
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('comes back on the message the saved queue is on, not the last '
+      'one played', (tester) async {
+    const queued = Sermon(
+      id: 'queued',
+      title: 'Queued, never played',
+      speaker: 'Pastor A',
+      audioUrl: 'https://cdn.example/queued.mp3',
+    );
+    final audio = await launch(
+      tester,
+      lookup: const AsyncData(null),
+      saved: queued,
+    );
+    await tester.pump(const Duration(seconds: 7));
+
+    expect(audio.restored.map((s) => s.id), ['queued']);
+  });
+
+  testWidgets('closed from the notification while the app was away: the mini '
+      'player is back on return', (tester) async {
+    final audio = await launch(tester, lookup: const AsyncData(lastPlayed));
+    await tester.pump(const Duration(seconds: 2));
+    expect(audio.restored, hasLength(1));
+
+    void go(List<AppLifecycleState> states) =>
+        states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    const away = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    final back = [...away.reversed.skip(1), AppLifecycleState.resumed];
+
+    // Away and back with it still open: nothing to do.
+    go(away);
+    go(back);
+    await tester.pump(const Duration(seconds: 2));
+    expect(audio.restored, hasLength(1));
+
+    go(away);
+    await audio.closeFromPhone();
+    audio.current = null;
+    go(back);
+    await tester.pump(const Duration(seconds: 2));
+    expect(audio.restored.map((s) => s.id), ['vid9', 'vid9']);
   });
 }

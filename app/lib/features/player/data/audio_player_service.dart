@@ -160,9 +160,17 @@ class AudioPlayerService {
   bool _hasWindow = false;
   int _windowStart = 0;
 
-  /// Queue index an app-initiated skip is moving to, so the index listener
-  /// does not re-apply a resume point the skip already sought to.
-  int? _expectedIndex;
+  /// Skips on their way to the native player ([_moveTo]). The queue is
+  /// already on the new message, so index events meanwhile describe the one
+  /// being left and [_onNativeIndex] ignores them.
+  int _movesInFlight = 0;
+
+  /// Incremented per skip, so of several quick ones only the last seeks.
+  int _moveToken = 0;
+
+  /// The last edit of the native window; see [_inTurn].
+  Future<void> _windowEdits = Future.value();
+  int _editsPending = 0;
 
   /// Incremented per load request. A load whose token is stale has been
   /// superseded (the member picked another message) and must not touch state.
@@ -177,6 +185,9 @@ class AudioPlayerService {
   /// whenever a dropped stream reloaded or a message reopened mid-way.
   /// [position] and [positionStream] report this instead meanwhile.
   Duration? _loadingTo;
+
+  /// Where the member asked to go while a load was in flight; see [seek].
+  Duration? _seekOnceLoaded;
 
   /// Where the silent recovery after a mid-stream failure started, while it
   /// is on probation: a second failure before playback has run
@@ -264,9 +275,13 @@ class AudioPlayerService {
           // Only the message the engine actually played to its end. A load
           // replacing the sources is not an ending.
           final ended = _onAir;
-          if (ended != null) _history.markFinished(ended);
+          if (ended != null && !_endingSeen) {
+            _endingSeen = true;
+            _onEnded(ended);
+          }
           return;
         }
+        _endingSeen = false;
         // The engine is the ground truth: once this message is ready and
         // playing, any failure recorded for it (a load that beat its
         // timeout late, a stream that dropped and recovered) is stale. Left
@@ -467,6 +482,44 @@ class AudioPlayerService {
     _lastPositionSave = DateTime.now();
   }
 
+  /// Whether the ending the engine reports has been dealt with. It is told
+  /// again when a call or a tap pauses the ended player, and [_onEnded] would
+  /// take that for the message ending at the same place twice.
+  bool _endingSeen = false;
+
+  /// Where a message ended well short of its length, until it gets past there.
+  (String, Duration)? _endedEarly;
+
+  /// [sermon] stopped at what the engine calls its end. A stream cut short
+  /// ends the same way, so far from the end its place is kept. Ending at
+  /// that same place again means it is the end: the length was a wrong
+  /// estimate.
+  void _onEnded(Sermon sermon) {
+    final at = _player.position;
+    final length = _player.duration ?? sermon.duration;
+    final before = _endedEarly;
+    final again =
+        before != null &&
+        before.$1 == sermon.id &&
+        (at - before.$2).abs() < _recoveryProof;
+    if (length == null ||
+        at <= PlaybackHistory.resumeFloor ||
+        _inClosingStretch(at, length) ||
+        again) {
+      _endedEarly = null;
+      _history.markFinished(sermon);
+      return;
+    }
+    _endedEarly = (sermon.id, at);
+    _history.savePosition(sermon, at);
+    _lastPositionSave = DateTime.now();
+  }
+
+  /// Whether the message on air stopped short of its end ([_onEnded]), so
+  /// Play reloads it from there instead of starting it over.
+  bool get _stoppedShort =>
+      _endedEarly != null && _endedEarly!.$1 == _currentSermon?.id;
+
   /// The member is moving from the message on air to another one: it is
   /// finished when they leave it in its closing [finishWindow], otherwise
   /// its place is kept for "Continue listening".
@@ -601,6 +654,24 @@ class AudioPlayerService {
       'picked': queue.picked && to == queue.items.length,
       'title': ?queue.title,
     });
+  }
+
+  /// The message the saved queue is on: what to bring back at launch, with
+  /// its queue. Null when none was saved.
+  Sermon? get savedMessage {
+    final raw = _cache.getPreference<Object?>(queuePreferenceKey, null);
+    if (raw is! Map) return null;
+    final items = raw['items'];
+    if (items is! List) return null;
+    for (final json in items) {
+      if (json is! Map || json['id'] != raw['current']) continue;
+      try {
+        return Sermon.fromJson(Map<String, dynamic>.from(json));
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
   }
 
   /// The queue saved around [sermon], or [sermon] alone when there is none.
@@ -743,6 +814,7 @@ class AudioPlayerService {
     if (queue == null ||
         !_hasWindow ||
         _loadsInFlight > 0 ||
+        _movesInFlight > 0 ||
         _shiftingEdits > 0) {
       return;
     }
@@ -752,11 +824,9 @@ class AudioPlayerService {
     _windowStart = index - nativeIndex!;
     if (index == queue.index) return;
 
-    final appInitiated = _expectedIndex == index;
-    _expectedIndex = null;
     final left = _currentSermon;
     final live = _livePosition;
-    if (!appInitiated && left != null && live != null && live.$1 == left.id) {
+    if (left != null && live != null && live.$1 == left.id) {
       final length = live.$3 ?? left.duration;
       if (length != null && !_inClosingStretch(live.$2, length)) {
         // Not an ending: on iOS, AVQueuePlayer drops a message whose stream
@@ -779,13 +849,11 @@ class AudioPlayerService {
     _setFailure(null);
     _emitQueue();
     _history.recordPlay(sermon);
-    if (!appInitiated) {
-      // Auto-advance lands at 0:00; pick the message up where the member
-      // left it, like a tap in the app would.
-      final resume = _history.pickUpPoint(sermon);
-      if (resume != null) unawaited(_safely(_player.seek(resume)));
-    }
-    unawaited(_safely(_extendWindow()));
+    // Auto-advance lands at 0:00; pick the message up where the member left
+    // it, like a tap in the app would.
+    final resume = _history.pickUpPoint(sermon);
+    if (resume != null) unawaited(_safely(_player.seek(resume)));
+    unawaited(_safely(_syncWindow()));
   }
 
   void _watchForStall(PlayerState state) {
@@ -828,6 +896,7 @@ class AudioPlayerService {
       _windowStart -= 1;
       await _whileShifting(
         () => _player.insertAudioSource(0, _child(queue.items[_windowStart])),
+        landsAt: (_player.currentIndex ?? 0) + 1,
       );
     }
   }
@@ -849,35 +918,63 @@ class AudioPlayerService {
     return true;
   }
 
+  /// Runs [edit] once every earlier edit of the native window has finished.
+  ///
+  /// Each edit takes several platform calls and works out its indexes first.
+  /// Two at once (quick taps on Next, a removal while a skip lands) cut the
+  /// window at the other's old indexes, and the phone then played a message
+  /// other than the one the app, the queue and the notification named.
+  Future<void> _inTurn(Future<void> Function() edit) {
+    _editsPending++;
+    final run = _windowEdits
+        .then((_) => edit())
+        .whenComplete(() => _editsPending--);
+    _windowEdits = _safely(run);
+    return run;
+  }
+
   /// Brings the native window in line with [_queue] after an edit: grows it
   /// when it is still a slice of the queue, else rebuilds the neighbours.
-  /// The message on air is never reloaded.
-  Future<void> _syncWindow() async {
+  /// The message on air is never reloaded. A load syncs its own window
+  /// ([loading]), so an edit whose turn comes during one leaves it alone.
+  Future<void> _syncWindow({bool loading = false}) => _inTurn(() async {
     if (!_hasWindow || _player.currentIndex == null) return;
+    if (!loading && _loadsInFlight > 0) return;
+    // A skip on its way brings the window round itself once it lands.
+    if (_movesInFlight > 0) return;
     if (_windowMatchesQueue()) {
       await _extendWindow();
     } else {
       await _rebuildWindow();
     }
-  }
+  });
 
   /// Replaces the neighbours around the message on air with those of a new
   /// queue, without reloading it. Used when the member re-taps the playing
   /// message from a different list.
   Future<void> _rebuildWindow() async {
     final queue = _queue;
-    final nativeIndex = _player.currentIndex;
-    if (!_hasWindow || queue == null || nativeIndex == null) return;
+    if (!_hasWindow || queue == null) return;
+    final nativeIndex = _player.sequence.indexWhere(
+      (source) => source.tag == queue.current.id,
+    );
+    if (nativeIndex < 0) return;
     final length = _player.audioSources.length;
+    final token = _loadToken;
     if (nativeIndex + 1 < length) {
       await _player.removeAudioSourceRange(nativeIndex + 1, length);
     }
+    if (token != _loadToken) return;
     if (nativeIndex > 0) {
       await _whileShifting(
         () => _player.removeAudioSourceRange(0, nativeIndex),
+        landsAt: 0,
       );
     }
-    _windowStart = queue.index;
+    if (token != _loadToken) return;
+    // The queue may have changed again since: what is left is the message on
+    // air alone, wherever it sits now.
+    if (!_windowMatchesQueue()) return;
     await _extendWindow();
   }
 
@@ -887,14 +984,26 @@ class AudioPlayerService {
   /// event meanwhile names the wrong message; [_onNativeIndex] ignores them.
   int _shiftingEdits = 0;
 
-  Future<void> _whileShifting(Future<void> Function() edit) async {
+  /// [landsAt] is where the message on air ends up: the next edit must not
+  /// start from the old index, so this waits (briefly) to be told of it.
+  Future<void> _whileShifting(
+    Future<void> Function() edit, {
+    required int landsAt,
+  }) async {
     _shiftingEdits++;
     try {
       await edit();
+      if (_player.currentIndex != landsAt) {
+        await _player.currentIndexStream
+            .firstWhere((i) => i == landsAt)
+            .timeout(_shiftTimeout, onTimeout: () => null);
+      }
     } finally {
       _shiftingEdits--;
     }
   }
+
+  static const Duration _shiftTimeout = Duration(milliseconds: 500);
 
   static Future<void> _safely(Future<void> work) => work.catchError((Object _) {
     /* reported via the event stream */
@@ -933,6 +1042,7 @@ class AudioPlayerService {
         return false;
       }
     }
+    _closedFromPhone = false;
     _hasWindow = true;
     _windowStart = start;
 
@@ -941,6 +1051,17 @@ class AudioPlayerService {
         : null;
     _loadsInFlight++;
     _loadingTo = initialPosition;
+    _seekOnceLoaded = null;
+    // An edit the platform is part-way through would land on the new
+    // sources instead. With this load counted, those waiting do nothing.
+    if (_editsPending > 0) {
+      await _windowEdits.timeout(_moveTimeout, onTimeout: () {});
+      if (token != _loadToken) {
+        if (identical(_engineStart, starting)) _engineStart = null;
+        _loadFinished();
+        return false;
+      }
+    }
     final load = _player.setAudioSources(
       [for (var i = start; i < end; i++) _child(queue.items[i])],
       initialIndex: queue.index - start,
@@ -954,8 +1075,18 @@ class AudioPlayerService {
       if (token != _loadToken) return false;
       // The member edited the queue while this loaded: the window was cut
       // from the queue as it was.
-      if (!identical(_queue, queue)) await _safely(_syncWindow());
-      return true;
+      var synced = queue;
+      while (token == _loadToken && !identical(_queue, synced)) {
+        final latest = _queue;
+        if (latest == null) break;
+        synced = latest;
+        await _safely(_syncWindow(loading: true));
+      }
+      if (token != _loadToken) return false;
+      final asked = _seekOnceLoaded;
+      _seekOnceLoaded = null;
+      if (asked != null) await _safely(_player.seek(asked));
+      return token == _loadToken;
     } catch (error) {
       if (token != _loadToken || error is PlayerInterruptedException) {
         return false;
@@ -974,9 +1105,17 @@ class AudioPlayerService {
       return false;
     } finally {
       if (identical(_engineStart, starting)) _engineStart = null;
-      _loadsInFlight--;
-      if (_loadsInFlight == 0) _loadingTo = null;
+      _loadFinished();
     }
+  }
+
+  void _loadFinished() {
+    _loadsInFlight--;
+    if (_loadsInFlight > 0) return;
+    if (_movesInFlight == 0) _loadingTo = null;
+    // Edits made while a load that has since been replaced was still
+    // winding down were left for a load to pick up; none is coming.
+    unawaited(_safely(_syncWindow()));
   }
 
   /// Marks the load bringing the native player up, as the first one after
@@ -1080,13 +1219,18 @@ class AudioPlayerService {
           ? launched.marking(yours)
           : launched.carrying(_queue?.yours ?? const []),
     );
-    if (!_isLive(sermon)) return _playFrom(next, startAt: startAt);
+    if (!_isLive(sermon) ||
+        (startAt == null &&
+            _player.processingState == ProcessingState.completed &&
+            _stoppedShort)) {
+      return _playFrom(next, startAt: startAt);
+    }
 
     _setInterrupted(false);
     if (queue != null && next != _queue) {
       _queue = next;
       _emitQueue();
-      await _safely(_rebuildWindow());
+      await _safely(_syncWindow());
     }
     if (startAt != null) {
       await _player.seek(startAt);
@@ -1114,7 +1258,6 @@ class AudioPlayerService {
     }
     _queue = playbackQueue;
     _currentSermon = sermon;
-    _expectedIndex = null;
     _recoveredFrom = null;
     _setRecovering(false);
     _setFailure(null);
@@ -1305,14 +1448,9 @@ class AudioPlayerService {
   Future<void> skipToPrevious() async {
     final queue = _queue;
     if (queue == null) return;
-    switch (queue.previousAction(_player.position)) {
+    switch (queue.previousAction(position)) {
       case PreviousAction.restart:
-        if (_isLive(queue.current)) {
-          await _player.seek(Duration.zero, index: _player.currentIndex);
-          await _startEngine();
-        } else {
-          await _playFrom(queue, startAt: Duration.zero);
-        }
+        await _moveTo(queue.index, startAt: Duration.zero);
       case PreviousAction.previousItem:
         await _moveTo(queue.index - 1);
       case PreviousAction.none:
@@ -1328,34 +1466,76 @@ class AudioPlayerService {
     final queue = _queue;
     if (queue == null || index == queue.index) return;
     final (ready, at) = queue.jumpingTo(index);
-    await _editQueue((_) => ready);
+    // Not waited for: the queue changes at once, and another tap landing
+    // before the window caught up would leave [at] pointing elsewhere.
+    unawaited(_editQueue((_) => ready));
     await _moveTo(at);
   }
 
-  Future<void> _moveTo(int index) async {
+  /// Goes to the queue entry at [index] and plays it from [startAt], else
+  /// from where the member left it.
+  ///
+  /// The queue moves at once, so the app and the notification answer the tap
+  /// and a second quick one counts from the new message; the native player
+  /// follows, straight to the last of them.
+  Future<void> _moveTo(int index, {Duration? startAt}) async {
     final queue = _queue!;
-    final target = queue.items[index];
-    final nativeIndex = index - _windowStart;
-    final inWindow =
-        _hasWindow &&
-        nativeIndex >= 0 &&
-        nativeIndex < _player.audioSources.length;
-    if (!inWindow || !_isLive(queue.current)) {
+    if (!_isLive(queue.current)) {
       // Nothing live to move within (failed or released): load the target
       // fresh, keeping the queue.
-      await _playFrom(_withPick(queue.moveTo(index)));
+      await _playFrom(_withPick(queue.moveTo(index)), startAt: startAt);
       return;
     }
-    _leaveOnAir();
-    _expectedIndex = index;
-    await _safely(
-      _player.seek(
-        _history.pickUpPoint(target) ?? Duration.zero,
-        index: nativeIndex,
-      ),
-    );
-    await _startEngine();
+    final target = queue.items[index];
+    _setInterrupted(false);
+    if (index != queue.index) {
+      _leaveOnAir();
+      _queue = _withPick(queue.moveTo(index));
+      _currentSermon = target;
+      _lastPositionSave = null;
+      _recoveredFrom = null;
+      _setFailure(null);
+    }
+    final at = startAt ?? _history.pickUpPoint(target) ?? Duration.zero;
+    final token = _loadToken;
+    final move = ++_moveToken;
+    bool superseded() => token != _loadToken || move != _moveToken;
+    _movesInFlight++;
+    _loadingTo = at;
+    _emitQueue();
+    var landed = false;
+    try {
+      await _safely(
+        _inTurn(() async {
+          if (superseded()) return;
+          final native = _player.sequence.indexWhere((s) => s.tag == target.id);
+          if (native < 0) return;
+          await _player.seek(at, index: native);
+          // The platform reports the new index after it has answered.
+          await _player.currentIndexStream
+              .firstWhere((i) => i == native)
+              .timeout(_moveTimeout);
+          landed = true;
+        }),
+      );
+    } finally {
+      _movesInFlight--;
+      if (_movesInFlight == 0 && _loadsInFlight == 0) _loadingTo = null;
+    }
+    if (superseded()) return;
+    if (!landed) {
+      // Not lined up (a second quick skip), or the seek failed.
+      await _playFrom(_queue!, startAt: startAt);
+      return;
+    }
+    _history.recordPlay(target);
+    await _startEngine(token);
+    await _safely(_syncWindow());
   }
+
+  /// How long a skip waits for the native player to say it moved before the
+  /// message is loaded afresh instead.
+  static const Duration _moveTimeout = Duration(seconds: 3);
 
   /// Pauses playback; position is saved via the [playerStateStream] listener.
   ///
@@ -1380,7 +1560,9 @@ class AudioPlayerService {
     if (queue == null) return;
     if (_failure != null ||
         !_hasWindow ||
-        _player.processingState == ProcessingState.idle) {
+        _player.processingState == ProcessingState.idle ||
+        (_player.processingState == ProcessingState.completed &&
+            _stoppedShort)) {
       await _playFrom(queue);
       return;
     }
@@ -1401,11 +1583,27 @@ class AudioPlayerService {
     if (back > Duration.zero) await _safely(seekBy(-back));
   }
 
+  /// The phone closed the message (its notification swiped away), not the
+  /// member in the app: coming back to the app brings it back, paused, as
+  /// opening the app afresh does.
+  bool get closedFromPhone => _closedFromPhone;
+  bool _closedFromPhone = false;
+
+  /// [stop], from the notification or the phone's Recents. One swipe of
+  /// Samsung's media card asks twice (stop, then notification removed); the
+  /// second finds nothing left and must not forget the first.
+  Future<void> closeFromPhone() async {
+    if (_currentSermon == null) return;
+    await stop();
+    _closedFromPhone = _currentSermon == null;
+  }
+
   /// Stops playback and releases the current audio source and queue.
   ///
   /// Position is captured synchronously before the async stop so it is not
   /// lost if [_currentSermon] is cleared mid-teardown.
   Future<void> stop() async {
+    _closedFromPhone = false;
     _loadToken++;
     _saveCurrentPosition();
     _recoveredFrom = null;
@@ -1427,7 +1625,19 @@ class AudioPlayerService {
     }
   }
 
-  Future<void> seek(Duration position) {
+  Future<void> seek(Duration position) async {
+    if (_loadsInFlight > 0) {
+      // A seek now would make just_audio forget which message it is loading
+      // and where: it opened the wrong one. Applied once the load is ready.
+      _loadingTo = position;
+      _seekOnceLoaded = position;
+      return;
+    }
+    if (_movesInFlight > 0) {
+      // Behind the skip, or it would move the message being left.
+      _loadingTo = position;
+      return _safely(_inTurn(() => _player.seek(position)));
+    }
     // Moved while paused: that is where the member wants to pick up, so Play
     // does not go back from it ([_rewindAfterBreak]).
     final sermon = _onAir;
@@ -1444,7 +1654,7 @@ class AudioPlayerService {
   /// fast-forward all land here.
   Future<void> seekBy(Duration offset) => seek(
     TimeSkip.target(
-      _player.position,
+      position,
       offset,
       duration ?? _currentSermon?.duration,
     ),
@@ -1485,17 +1695,21 @@ class AudioPlayerService {
   /// Lines the next message up, or takes it out of the native window, after
   /// [_linesUpNext] changed. The message on air is never touched.
   Future<void> _lineUpChanged() async {
-    if (_loadsInFlight > 0 || !_hasWindow) return;
-    final nativeIndex = _player.currentIndex;
-    if (nativeIndex == null) return;
     if (_linesUpNext) {
       await _safely(_syncWindow());
       return;
     }
-    final length = _player.audioSources.length;
-    if (nativeIndex + 1 < length) {
-      await _safely(_player.removeAudioSourceRange(nativeIndex + 1, length));
-    }
+    await _safely(
+      _inTurn(() async {
+        if (_loadsInFlight > 0 || !_hasWindow) return;
+        final nativeIndex = _player.currentIndex;
+        if (nativeIndex == null) return;
+        final length = _player.audioSources.length;
+        if (nativeIndex + 1 < length) {
+          await _player.removeAudioSourceRange(nativeIndex + 1, length);
+        }
+      }),
+    );
   }
 
   /// The playback volume, 0 to 1. Only the sleep timer's fade changes it.

@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:kharis_app/core/utils/media_url.dart';
 import 'package:kharis_app/features/player/data/audio_player_service.dart';
+import 'package:kharis_app/features/player/data/media_button_link.dart';
 import 'package:kharis_app/features/player/data/time_skip.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 
@@ -26,7 +27,16 @@ import 'package:kharis_app/shared/models/sermon.dart';
 class KharisAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
   /// [brandArtwork] is the artwork shown for messages without any.
-  KharisAudioHandler({this.brandArtwork});
+  ///
+  /// [restoreButtons] reconnects the phone's buttons to this handler; called
+  /// whenever a message loads or starts playing.
+  KharisAudioHandler({
+    this.brandArtwork,
+    this.restoreButtons = MediaButtonLink.restore,
+  });
+
+  /// See [MediaButtonLink].
+  final Future<void> Function() restoreButtons;
 
   /// The app's square brand artwork (the launcher dove on brand violet).
   static const String brandArtworkAsset = 'assets/icon/icon.png';
@@ -198,6 +208,11 @@ class KharisAudioHandler extends BaseAudioHandler
     }
     final item = itemFor(sermon, duration: service.duration);
     final shown = mediaItem.value;
+    final next = _stateOf(service);
+    if (shown?.id != item.id ||
+        (next.playing && !playbackState.value.playing)) {
+      unawaited(restoreButtons());
+    }
     // MediaItem equality is by id only; a length learned later must still
     // reach the seek bar.
     if (shown == null ||
@@ -205,7 +220,7 @@ class KharisAudioHandler extends BaseAudioHandler
         shown.duration != item.duration) {
       mediaItem.add(item);
     }
-    playbackState.add(_stateOf(service));
+    playbackState.add(next);
   }
 
   /// [sermon] as the OS shows it: title, speaker as artist, series as album,
@@ -400,7 +415,7 @@ class KharisAudioHandler extends BaseAudioHandler
   }
 
   Future<void> _close() async {
-    await _service?.stop();
+    await _service?.closeFromPhone();
     await super.stop();
   }
 

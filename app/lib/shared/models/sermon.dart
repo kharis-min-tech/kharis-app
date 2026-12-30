@@ -49,6 +49,7 @@ class Sermon {
         : null,
     source: j['source'] as String?,
     isFeatured: j['isFeatured'] as bool? ?? false,
+    transcriptUrl: j['transcriptUrl'] as String?,
     // Absent from caches written before these fields existed.
     relatedIds: _stringList(j['relatedIds']),
     tags: _stringList(j['tags']),
@@ -73,6 +74,7 @@ class Sermon {
     if (videoStart != null) 'videoStartSeconds': videoStart!.inSeconds,
     if (source != null) 'source': source,
     'isFeatured': isFeatured,
+    if (transcriptUrl != null) 'transcriptUrl': transcriptUrl,
     if (relatedIds.isNotEmpty) 'relatedIds': relatedIds,
     if (tags.isNotEmpty) 'tags': tags,
     if (passages.isNotEmpty) 'passages': passages,

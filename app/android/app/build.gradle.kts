@@ -72,5 +72,7 @@ flutter {
 }
 
 dependencies {
+    // MediaButtonLink.java compiles against it; audio_service ships it.
+    compileOnly("androidx.media:media:1.7.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

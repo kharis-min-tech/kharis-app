@@ -19,6 +19,7 @@ import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playli
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/notes_provider.dart';
+import 'package:kharis_app/shared/providers/transcript_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The row of labelled player actions under the transport controls, each an
@@ -65,8 +66,9 @@ class PlayerActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final target = sermon ?? ref.watch(currentSermonProvider);
-    if (target == null) return const SizedBox.shrink();
+    final playing = sermon ?? ref.watch(currentSermonProvider);
+    if (playing == null) return const SizedBox.shrink();
+    final target = ref.watch(withTranscriptProvider(playing));
     final marked = [
       for (final note in ref.watch(
         sermonNotesProvider(NoteTimelineKey.of(target)),

@@ -543,6 +543,24 @@ void main() {
       }
     });
 
+    testWidgets('Transcript shows on a message that came without its link', (
+      tester,
+    ) async {
+      final stale = _s('1');
+      final library = [stale.copyWith(transcriptUrl: 'https://t/1')];
+      await audio.play(stale, queue: [stale]);
+      await open(tester, stale, library: library);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('player-action-transcript')), findsOneWidget);
+    });
+
+    test('a saved message keeps its transcript link', () {
+      final kept = Sermon.fromJson(
+        _s('1').copyWith(transcriptUrl: 'https://t/1').toJson(),
+      );
+      expect(kept.transcriptUrl, 'https://t/1');
+    });
+
     group('compact bar', () {
       // Enough under the player for the transport to scroll away.
       final current = _s('1', related: ['6', '7', '8', '9']);

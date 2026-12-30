@@ -1,7 +1,31 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:kharis_app/features/notes/data/note_timeline_key.dart';
 import 'package:kharis_app/features/player/domain/transcript.dart';
+import 'package:kharis_app/shared/models/sermon.dart';
+import 'package:kharis_app/shared/providers/sermon_provider.dart';
+
+/// [Sermon] with its transcript link, from the library when it came without
+/// one. The player holds the message as it was when it started: restored at
+/// launch, or tapped before the library had finished loading, it can predate
+/// the link, and Transcript then stayed hidden until the message was opened
+/// again.
+final withTranscriptProvider = Provider.autoDispose.family<Sermon, Sermon>((
+  ref,
+  sermon,
+) {
+  if (sermon.hasTranscript) return sermon;
+  final library = ref.watch(sermonsProvider).valueOrNull ?? const <Sermon>[];
+  final key = NoteTimelineKey.of(sermon).canonical;
+  for (final s in library) {
+    if (!s.hasTranscript) continue;
+    if (s.id == sermon.id || NoteTimelineKey.of(s).canonical == key) {
+      return sermon.copyWith(transcriptUrl: s.transcriptUrl);
+    }
+  }
+  return sermon;
+});
 
 /// HTTP client for transcript files; overridden in tests.
 final transcriptDioProvider = Provider<Dio>(

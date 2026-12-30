@@ -715,6 +715,64 @@ void main() {
       expect(history.savedPosition(library[0]), Duration.zero);
     });
 
+    test('a stream that ends far short keeps the place, stays in History '
+        'and plays on from there', () async {
+      await service.play(library[0]);
+      await settle();
+      const cut = Duration(minutes: 22);
+      native().complete(at: cut);
+      await settle();
+
+      final history = PlaybackHistory(cache);
+      expectNear(history.savedPosition(library[0]), cut);
+      expect(history.progressOf(library[0]), isA<InProgress>());
+      expect(history.lastUnfinished()?.sermon.id, 's1');
+
+      await service.resume();
+      await settle();
+      expectNear(native().loads.last.initialPosition!, cut);
+      expect(native().playing, isTrue);
+
+      // It ends there again: that is the end, whatever length was given.
+      native().complete(at: cut);
+      await settle();
+      expect(history.progressOf(library[0]), isA<Finished>());
+    });
+
+    test('closed twice by one swipe of the media card, it still comes back '
+        'on return', () async {
+      await service.play(library[0]);
+      await settle();
+      await service.pause();
+      await settle();
+
+      // Samsung stops the session, then reports the notification removed.
+      await service.closeFromPhone();
+      await service.closeFromPhone();
+      expect(service.currentSermon, isNull);
+      expect(service.closedFromPhone, isTrue);
+    });
+
+    test('pausing after a stream ended far short keeps the place', () async {
+      await service.play(library[0]);
+      await settle();
+      const cut = Duration(minutes: 22);
+      native().complete(at: cut);
+      await settle();
+
+      // A tap, a call or headphones unplugged: the same ending, told again.
+      await service.pause();
+      await settle();
+
+      final history = PlaybackHistory(cache);
+      expectNear(history.savedPosition(library[0]), cut);
+      expect(history.progressOf(library[0]), isA<InProgress>());
+
+      await service.resume();
+      await settle();
+      expectNear(native().loads.last.initialPosition!, cut);
+    });
+
     test('advancing on its own off the end marks it finished and opens the '
         'next message', () async {
       await playFirstAt(end - const Duration(seconds: 1));
