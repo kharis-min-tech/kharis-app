@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:kharis_app/features/home/presentation/widgets/home_hero.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -6,12 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kharis_app/features/home/data/daily_content_repository.dart';
-import 'package:kharis_app/features/home/presentation/widgets/daily_message_card.dart';
+import 'package:kharis_app/features/home/presentation/widgets/latest_message_card.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 import 'support/fake_cache_service.dart';
+import 'support/fake_audio_player_service.dart';
+import 'package:kharis_app/shared/providers/audio_provider.dart';
+import 'package:kharis_app/shared/providers/cache_provider.dart';
+import 'package:kharis_app/features/player/data/playback_history.dart';
+
 import 'support/supabase_stub.dart';
 
 /// Today's reading, prayer and message from the Content Studio (Supabase),
@@ -82,7 +88,6 @@ Future<DailyMessage?> _message(List<Map<String, dynamic>> rows) =>
     _repo(SupabaseStub({'daily_messages': rows})).watchTodaysMessage().last;
 
 void main() {
-
   group('reading and prayer', () {
     test('today\u2019s reading and prayer, app workspace first', () async {
       final content = await _content([
@@ -242,12 +247,23 @@ void main() {
     Future<void> pump(
       WidgetTester tester,
       Widget card,
-      List<Override> overrides,
-    ) async {
+      List<Override> overrides, {
+      FakeAudioPlayerService? engine,
+      PlaybackHistory? history,
+    }) async {
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
-          overrides: overrides,
+          overrides: [
+            cacheServiceProvider.overrideWithValue(FakeCacheService()),
+            audioPlayerServiceProvider.overrideWithValue(
+              engine ?? FakeAudioPlayerService(),
+            ),
+            playbackHistoryProvider.overrideWithValue(
+              history ?? PlaybackHistory(FakeCacheService()),
+            ),
+            ...overrides,
+          ],
           child: MaterialApp(
             theme: KharisTheme.light(),
             home: Scaffold(body: Column(children: [card])),
@@ -258,40 +274,37 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('the message card shows its sermon and note, and hides '
-        'while the sermon is unknown', (tester) async {
-      const message = DailyMessage(sermonId: 's1', note: 'Listen today.');
-
-      await pump(tester, const DailyMessageCard(padding: EdgeInsets.all(20)), [
-        dailyMessageProvider.overrideWith((ref) => Stream.value(message)),
-        sermonByIdProvider.overrideWith(
-          (ref, id) => const AsyncData<Sermon?>(null),
-        ),
-      ]);
-      expect(tester.getSize(find.byType(DailyMessageCard)).height, 0);
-
-      await pump(tester, const DailyMessageCard(), [
-        dailyMessageProvider.overrideWith((ref) => Stream.value(message)),
-        sermonByIdProvider.overrideWith(
-          (ref, id) => AsyncData<Sermon?>(id == 's1' ? sermon : null),
-        ),
-      ]);
-      expect(find.text('Light for the path'), findsOneWidget);
-      expect(find.text('Listen today.'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home-daily-message')),
-          matching: find.byType(InkWell),
-        ),
-        findsOneWidget,
-      );
-    });
+    testWidgets(
+      'Latest uses a single Continue listening row even after completion',
+      (tester) async {
+        final history = PlaybackHistory(FakeCacheService());
+        await pump(tester, const LatestMessageCard(), [
+          homeLatestCardProvider.overrideWith((ref) => sermon),
+        ], history: history);
+        final row = find.byType(KContinueListening);
+        expect(find.text('Light for the path'), findsOneWidget);
+        expect(tester.widget<KContinueListening>(row).items.single.progress, 0);
+        history.markFinished(sermon);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<KContinueListening>(row).items.single.progress, 1);
+        for (final label in [
+          'Played',
+          'Listen again',
+          'Share',
+          'Add a note',
+          'Message completed',
+        ]) {
+          expect(find.text(label), findsNothing);
+        }
+      },
+    );
 
     testWidgets('no message today hides the message card', (tester) async {
-      await pump(tester, const DailyMessageCard(padding: EdgeInsets.all(20)), [
+      await pump(tester, const LatestMessageCard(padding: EdgeInsets.all(20)), [
         dailyMessageProvider.overrideWith((ref) => Stream.value(null)),
       ]);
-      expect(tester.getSize(find.byType(DailyMessageCard)).height, 0);
+      expect(tester.getSize(find.byType(LatestMessageCard)).height, 0);
     });
   });
 }

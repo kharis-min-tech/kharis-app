@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:just_audio/just_audio.dart' show ProcessingState;
+import 'package:kharis_app/shared/providers/audio_provider.dart';
+import 'package:kharis_app/features/player/data/playback_history.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -21,10 +25,25 @@ import 'package:kharis_app/ui/components/components.dart';
 /// How long the newest message counts as "New from Sunday".
 const Duration kNewFromSundayWindow = Duration(days: 7);
 
-/// The message Home's hero leads with: the newest in the library.
-final homeHeroMessageProvider = Provider<Sermon?>(
-  (ref) => ref.watch(latestSermonsProvider).firstOrNull,
+final homeDailySermonProvider = Provider.autoDispose<Sermon?>((ref) {
+  final pick = ref.watch(dailyMessageProvider).valueOrNull;
+  if (pick == null) return null;
+  final sermon = ref.watch(sermonByIdProvider(pick.sermonId)).valueOrNull;
+  return sermon != null && (sermon.hasAudio || sermon.hasVideo) ? sermon : null;
+});
+
+final homeHeroMessageProvider = Provider.autoDispose<Sermon?>(
+  (ref) =>
+      ref.watch(homeDailySermonProvider) ??
+      ref.watch(latestSermonsProvider).firstOrNull,
 );
+
+final homeLatestCardProvider = Provider.autoDispose<Sermon?>((ref) {
+  final daily = ref.watch(homeDailySermonProvider);
+  if (daily == null) return null;
+  final latest = ref.watch(latestSermonsProvider).firstOrNull;
+  return latest?.id == daily.id ? null : latest;
+});
 
 /// "58 min", "1 hr 5 min"; null when the length is unknown.
 String? heroDurationLabel(Duration? duration) {
@@ -173,6 +192,26 @@ class _Message extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final daily = ref.watch(homeDailySermonProvider)?.id == sermon.id;
+    final progress = daily
+        ? ref.watch(listeningProgressProvider(sermon))
+        : null;
+    final active = daily && ref.watch(currentSermonProvider)?.id == sermon.id;
+    final state = active ? ref.watch(playerStateProvider).valueOrNull : null;
+    final done =
+        daily &&
+        (state?.processingState == ProcessingState.completed ||
+            (progress is Finished && state?.playing != true));
+    void listen() => unawaited(
+      startPlayback(
+        context,
+        ref,
+        sermon,
+        mode: MediaMode.audio,
+        audioStartAt: done ? Duration.zero : null,
+      ),
+    );
+
     final published = sermon.publishedAt;
     final isNew =
         published != null &&
@@ -183,9 +222,23 @@ class _Message extends ConsumerWidget {
     final status = ref.watch(downloadStatusProvider(sermon.id));
 
     return KHeroMessage(
-      badge: isNew ? 'New from Sunday' : 'Latest message',
+      key: daily ? const Key('home-daily-message') : null,
+      listenLabel: done ? 'Listen again' : 'Listen',
+      badge: daily
+          ? 'Daily Message'
+          : isNew
+          ? 'New from Sunday'
+          : 'Latest message',
       title: sermon.title,
       lines: [if (speaker.isNotEmpty) speaker, ?length],
+      onOpen: daily
+          ? () => startPlayback(
+              context,
+              ref,
+              sermon,
+              audioStartAt: done ? Duration.zero : null,
+            )
+          : null,
       artwork: artwork,
       artworkSemanticLabel: speaker.isEmpty
           ? sermon.title
@@ -193,17 +246,13 @@ class _Message extends ConsumerWidget {
       listenKey: const Key('home-hero-listen'),
       watchKey: const Key('home-hero-watch'),
       downloadKey: const Key('home-hero-download'),
-      onListen: sermon.hasAudio
-          ? () => unawaited(
-              startPlayback(context, ref, sermon, mode: MediaMode.audio),
-            )
-          : null,
+      onListen: sermon.hasAudio ? listen : null,
       onWatch: sermon.hasVideo
           ? () => unawaited(
               startPlayback(context, ref, sermon, mode: MediaMode.video),
             )
           : null,
-      onDownload: sermon.hasAudio
+      onDownload: !kIsWeb && sermon.hasAudio
           ? () => _download(context, ref, status)
           : null,
       downloadState: switch (status) {

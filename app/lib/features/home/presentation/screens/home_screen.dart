@@ -10,7 +10,7 @@ import 'package:kharis_app/shared/providers/notification_feed_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
-import '../widgets/daily_message_card.dart';
+import '../widgets/latest_message_card.dart';
 import '../widgets/home_branch_news.dart';
 import '../widgets/home_continue_listening.dart';
 import '../widgets/home_hero.dart';
@@ -27,8 +27,8 @@ const EdgeInsets _gutter = EdgeInsets.symmetric(horizontal: KSpace.gutter);
 
 /// Home tab, top to bottom: the "New from Sunday" hero on ink (greeting,
 /// branch switcher, bell, avatar, the newest message), the stats strip over
-/// its bottom edge (today's reading and the two streaks), the live stream
-/// when there is one, Continue listening, the Daily Message, the branch's
+/// its bottom edge (today's reading and the two streaks), the latest message,
+/// the live stream when there is one, Continue listening, the branch's
 /// news and this week's events, Moments, and Bible plans & challenges. Giving is the Give tab's, so Home has no Give card.
 ///
 /// The order is fixed. A block the branch's Studio layout switches off
@@ -77,6 +77,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _refresh() {
     ref
       ..invalidate(dailyContentProvider)
+      ..invalidate(studioDailyProvider)
       ..invalidate(dailyMessageProvider);
     return Future.wait<void>([
       settleRefresh(ref.refresh(dailyContentProvider.future)),
@@ -153,6 +154,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       showReading: shows(HomeSectionId.reading),
                                     ),
                                   ),
+                                  const LatestMessageCard(
+                                    padding: EdgeInsets.fromLTRB(
+                                      KSpace.gutter,
+                                      KSpace.x3,
+                                      KSpace.gutter,
+                                      0,
+                                    ),
+                                  ),
                                   if (shows(HomeSectionId.live))
                                     const LiveNowCard(
                                       padding: EdgeInsets.fromLTRB(
@@ -167,15 +176,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       padding: EdgeInsets.fromLTRB(
                                         KSpace.gutter,
                                         KSpace.sectionTop,
-                                        KSpace.gutter,
-                                        0,
-                                      ),
-                                    ),
-                                  if (shows(HomeSectionId.reading))
-                                    const DailyMessageCard(
-                                      padding: EdgeInsets.fromLTRB(
-                                        KSpace.gutter,
-                                        KSpace.x3,
                                         KSpace.gutter,
                                         0,
                                       ),

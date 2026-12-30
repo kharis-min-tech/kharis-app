@@ -3,6 +3,7 @@
 // listening, Moments and the Give card; what each opens; and that nothing
 // overflows at 390 wide in light and dark at 100% and 130% text.
 import 'dart:async';
+import 'package:just_audio/just_audio.dart' show PlayerState, ProcessingState;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +48,7 @@ import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/providers/streaks_provider.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
+import 'package:kharis_app/ui/components/k_circle_button.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 import 'support/fake_audio_player_service.dart';
@@ -352,6 +354,7 @@ void main() {
               currentBranchProvider.overrideWith(
                 (ref) => Stream.value('London'),
               ),
+              dailyMessageProvider.overrideWith((ref) => Stream.value(null)),
               latestSermonsProvider.overrideWith((ref) => const <Sermon>[]),
               sermonsProvider.overrideWith((ref) async => const <Sermon>[]),
               hasPendingNotificationsProvider.overrideWithValue(false),
@@ -651,7 +654,96 @@ void main() {
       expect(find.byType(MediaPlayerScreen), findsOneWidget);
     });
 
-    testWidgets('the daily message shows its message and note, and plays', (
+    testWidgets(
+      'a daily pick that is also latest appears only once and supports replay',
+      (tester) async {
+        final daily = _sermon();
+        final home = await _pump(
+          tester,
+          sermons: [daily],
+          dailyMessage: const DailyMessage(sermonId: 's1'),
+        );
+        final hero = find.byKey(const Key('home-daily-message'));
+        expect(hero, findsOneWidget);
+        expect(find.byKey(const Key('home-latest-message')), findsNothing);
+        ProviderScope.containerOf(
+          tester.element(hero),
+          listen: false,
+        ).read(playbackHistoryProvider).markFinished(daily);
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Daily Message completed'), findsNothing);
+        expect(find.text('Listen again'), findsOneWidget);
+        expect(find.byKey(const Key('home-hero-watch')), findsOneWidget);
+        expect(find.byKey(const Key('home-hero-download')), findsOneWidget);
+        expect(find.text('Add a note'), findsNothing);
+        expect(find.text('Share'), findsNothing);
+        await _tap(tester, find.text('Listen again'));
+        expect(find.byType(MediaPlayerScreen), findsOneWidget);
+        expect(home.audio.calls.last.startAt, Duration.zero);
+        expect(home.audio.calls.last.sermon.id, daily.id);
+      },
+    );
+
+    testWidgets(
+      'Daily hero follows its own timeline and ignores other playback',
+      (tester) async {
+        final daily = _sermon(id: 'd1');
+        final other = _sermon(id: 'other', title: 'Another message');
+        final home = await _pump(
+          tester,
+          sermons: [other, daily],
+          dailyMessage: const DailyMessage(sermonId: 'd1'),
+        );
+        final hero = find.byKey(const Key('home-daily-message'));
+        Finder inside(String text) =>
+            find.descendant(of: hero, matching: find.text(text));
+        Future<void> state(
+          Sermon current,
+          bool playing,
+          ProcessingState status,
+        ) async {
+          home.audio.current = current;
+          home.audio.playerStates.add(PlayerState(playing, status));
+          await tester.pump();
+          await tester.pump();
+        }
+
+        await state(other, true, ProcessingState.ready);
+        expect(inside('Listen'), findsOneWidget);
+        await state(daily, true, ProcessingState.ready);
+        expect(inside('Listen'), findsOneWidget);
+        await state(other, false, ProcessingState.completed);
+        expect(inside('Listen again'), findsNothing);
+        await state(daily, false, ProcessingState.completed);
+        expect(inside('Listen again'), findsOneWidget);
+        expect(inside('Daily Message completed'), findsNothing);
+        expect(inside('Watch'), findsOneWidget);
+      },
+    );
+
+    testWidgets('Latest play opens the full player for the latest sermon', (
+      tester,
+    ) async {
+      final latest = _sermon();
+      final home = await _pump(
+        tester,
+        sermons: [
+          latest,
+          _sermon(id: 'd1', title: 'Today'),
+        ],
+        dailyMessage: const DailyMessage(sermonId: 'd1'),
+      );
+      final row = find.byKey(const Key('home-latest-message'));
+      await _tap(
+        tester,
+        find.descendant(of: row, matching: find.byType(KCircleButton)),
+      );
+      expect(home.audio.calls.single.sermon.id, latest.id);
+      expect(find.byType(MediaPlayerScreen), findsOneWidget);
+    });
+
+    testWidgets('the original banner plays the daily pick above stats', (
       tester,
     ) async {
       final daily = _sermon(id: 'd1', title: 'Faith that works');
@@ -669,8 +761,13 @@ void main() {
         find.descendant(of: card, matching: find.text('Faith that works')),
         findsOneWidget,
       );
-      expect(find.text('Start your day here.'), findsOneWidget);
-      await _tap(tester, card);
+      expect(find.text('Start your day here.'), findsNothing);
+      expect(
+        tester.getTopLeft(card).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('home-stats'))).dy),
+      );
+      expect(find.byKey(const Key('home-latest-message')), findsOneWidget);
+      await _tap(tester, find.text('Faith that works'));
       expect(home.audio.playCalls.map((s) => s.id), ['d1']);
     });
   });
@@ -1175,8 +1272,9 @@ void main() {
           // Every block, scrolled through.
           final scroll = find.byType(Scrollable).first;
           for (final key in const [
-            'home-live-now',
             'home-daily-message',
+            'home-latest-message',
+            'home-live-now',
             'home-announcements',
             'home-event-e2',
             'home-continue-listening',

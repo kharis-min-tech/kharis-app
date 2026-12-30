@@ -7,11 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kharis_app/features/giving/presentation/screens/giving_screen.dart';
-import 'package:kharis_app/features/home/data/daily_content_repository.dart';
+import 'package:kharis_app/features/home/presentation/widgets/home_hero.dart';
 import 'package:kharis_app/features/home/data/live_repository.dart';
 import 'package:kharis_app/features/home/data/news_repository.dart';
 import 'package:kharis_app/features/home/presentation/widgets/campus_card.dart';
-import 'package:kharis_app/features/home/presentation/widgets/daily_message_card.dart';
+import 'package:kharis_app/features/home/presentation/widgets/latest_message_card.dart';
 import 'package:kharis_app/features/home/presentation/widgets/live_now_card.dart';
 import 'package:kharis_app/features/home/presentation/widgets/home_branch_news.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart';
@@ -309,28 +309,18 @@ void main() {
         await tester.pump();
       }
 
-      testWidgets('Home: daily message card', (tester) async {
+      testWidgets('Home: latest message card', (tester) async {
         await pumpCard(
           tester,
-          const DailyMessageCard(),
+          const LatestMessageCard(),
           themeData: theme(),
           overrides: [
-            dailyMessageProvider.overrideWith(
-              (ref) => Stream.value(
-                const DailyMessage(
-                  sermonId: 's1',
-                  note: 'God is light, and in Him is no darkness at all.',
-                ),
-              ),
-            ),
-            sermonByIdProvider.overrideWith(
-              (ref, id) => const AsyncData<Sermon?>(
-                Sermon(
-                  id: 's1',
-                  title: 'Walk in the light',
-                  speaker: 'Pastor',
-                  audioUrl: 'https://example.org/a.mp3',
-                ),
+            homeLatestCardProvider.overrideWith(
+              (ref) => const Sermon(
+                id: 's1',
+                title: 'Walk in the light',
+                speaker: 'Pastor',
+                audioUrl: 'https://example.org/a.mp3',
               ),
             ),
           ],

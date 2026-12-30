@@ -286,6 +286,8 @@ class KHeroMessage extends StatelessWidget {
     required this.lines,
     this.artwork,
     this.artworkSemanticLabel,
+    this.listenLabel = 'Listen',
+    this.onOpen,
     this.onListen,
     this.onWatch,
     this.onDownload,
@@ -304,6 +306,8 @@ class KHeroMessage extends StatelessWidget {
   final List<String> lines;
   final ImageProvider? artwork;
   final String? artworkSemanticLabel;
+  final String listenLabel;
+  final VoidCallback? onOpen;
   final VoidCallback? onListen;
   final VoidCallback? onWatch;
   final VoidCallback? onDownload;
@@ -393,21 +397,31 @@ class KHeroMessage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // At large text the title gets the full width, so long words are
-        // not broken across lines beside the artwork.
-        if (kIsLargeText(context)) ...[
-          art,
-          const SizedBox(height: KSpace.x3),
-          text,
-        ] else
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+        GestureDetector(
+          onTap: onOpen,
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              art,
-              const SizedBox(width: KSpace.x3),
-              Expanded(child: text),
+              // At large text the title gets the full width, so long words are
+              // not broken across lines beside the artwork.
+              if (kIsLargeText(context)) ...[
+                art,
+                const SizedBox(height: KSpace.x3),
+                text,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    art,
+                    const SizedBox(width: KSpace.x3),
+                    Expanded(child: text),
+                  ],
+                ),
             ],
           ),
+        ),
         const SizedBox(height: KSpace.x3),
         Wrap(
           spacing: KSpace.lg,
@@ -416,7 +430,7 @@ class KHeroMessage extends StatelessWidget {
             if (onListen != null)
               _HeroButton(
                 key: listenKey,
-                label: 'Listen',
+                label: listenLabel,
                 icon: KIcons.play,
                 background: k.onInk,
                 foreground: k.ink,
