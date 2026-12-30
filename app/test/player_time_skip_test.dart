@@ -6,7 +6,6 @@ import 'package:kharis_app/features/player/data/time_skip.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
 
 void main() {
-
   group('TimeSkip.target', () {
     const len = Duration(minutes: 50);
 
@@ -17,7 +16,7 @@ void main() {
       );
       expect(
         TimeSkip.target(const Duration(minutes: 10), TimeSkip.forward, len),
-        const Duration(minutes: 10, seconds: 30),
+        const Duration(minutes: 10, seconds: 15),
       );
     });
 
@@ -39,12 +38,12 @@ void main() {
     test('an unknown length only bounds the start', () {
       expect(
         TimeSkip.target(const Duration(minutes: 3), TimeSkip.forward, null),
-        const Duration(minutes: 3, seconds: 30),
+        const Duration(minutes: 3, seconds: 15),
       );
     });
   });
 
-  testWidgets('back 15 and forward 30 send signed offsets; '
+  testWidgets('back and forward 15 send signed offsets; '
       'without a seek they are disabled', (tester) async {
     final offsets = <Duration>[];
     Future<void> pump({required bool canSeek}) => tester.pumpWidget(
@@ -75,10 +74,10 @@ void main() {
     await tester.tap(find.byKey(const Key('skip-forward')));
     expect(offsets, [
       const Duration(seconds: -15),
-      const Duration(seconds: 30),
+      const Duration(seconds: 15),
     ]);
     expect(find.bySemanticsLabel('Back 15 seconds'), findsOneWidget);
-    expect(find.bySemanticsLabel('Forward 30 seconds'), findsOneWidget);
+    expect(find.bySemanticsLabel('Forward 15 seconds'), findsOneWidget);
 
     await pump(canSeek: false);
     await tester.tap(find.byKey(const Key('skip-back')));

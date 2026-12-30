@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/kharis_theme.dart';
 import 'k_button.dart';
+import 'k_icon.dart';
 import 'k_layout.dart';
 import 'k_micro_motion.dart';
 
@@ -202,8 +203,167 @@ class KPlayButton extends StatelessWidget {
   }
 }
 
+/// A time skip, 15 seconds back or [forward]: a circular arrow with 15
+/// inside, so it never reads as Previous or Next. At least [size] square
+/// (44 unless set). A press leans it the way it skipped.
+class KSkipButton extends StatefulWidget {
+  const KSkipButton({
+    super.key,
+    this.forward = false,
+    required this.label,
+    required this.onPressed,
+    this.size = KSize.touchMin,
+    this.iconSize = 28,
+  });
+
+  final bool forward;
+
+  /// Its smallest width and height.
+  final double size;
+
+  final double iconSize;
+
+  /// Announced by screen readers, for example "Back 15 seconds".
+  final String label;
+
+  /// Null disables the button.
+  final VoidCallback? onPressed;
+
+  @override
+  State<KSkipButton> createState() => _KSkipButtonState();
+}
+
+class _KSkipButtonState extends State<KSkipButton> {
+  final _lean = KLeanController();
+
+  @override
+  void dispose() {
+    _lean.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final size = widget.size;
+    final press = widget.onPressed;
+    final onPressed = press == null
+        ? null
+        : () {
+            _lean.lean();
+            press();
+          };
+
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: widget.label,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: onPressed == null ? KRatio.disabled : 1,
+        child: Material(
+          type: MaterialType.transparency,
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(KRadius.button)),
+          ),
+          child: InkWell(
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: size, minHeight: size),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: KSpace.xs),
+                  child: KLean(
+                    controller: _lean,
+                    direction: widget.forward ? 1 : -1,
+                    child: KIcon(
+                      widget.forward ? KIcons.forward15 : KIcons.back15,
+                      size: widget.iconSize,
+                      color: k.text,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An inline error: what went wrong on a surface plate outlined in the error
+/// colour, with text actions (Retry) beneath when there are any.
+class KErrorBanner extends StatelessWidget {
+  const KErrorBanner({
+    super.key,
+    required this.message,
+    this.actions = const <KBannerAction>[],
+  });
+
+  final String message;
+  final List<KBannerAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: k.surface,
+          borderRadius: const BorderRadius.all(Radius.circular(KRadius.tile)),
+          border: Border.all(color: k.error, width: KSize.outline),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            KSpace.xxl,
+            KSpace.xl,
+            KSpace.xxl,
+            actions.isEmpty ? KSpace.xl : KSpace.xs,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message, style: KharisText.meta.copyWith(color: k.text)),
+              if (actions.isNotEmpty)
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    for (final action in actions)
+                      KButton(
+                        label: action.label,
+                        onPressed: action.onPressed,
+                        variant: KButtonVariant.text,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text action on a [KErrorBanner].
+@immutable
+class KBannerAction {
+  const KBannerAction({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+}
+
 /// A transport button that shows a short text instead of an icon, such as
-/// "−15" and "+30" for the time skips (the icon set has no glyph for them).
+/// "1.5×" for the speed.
 /// At least [size] square (44 unless set). A press leans the text the way it
 /// skipped ([lean]).
 class KTransportTextButton extends StatefulWidget {
@@ -296,70 +456,4 @@ class _KTransportTextButtonState extends State<KTransportTextButton> {
       ),
     );
   }
-}
-
-/// An inline error: what went wrong on a surface plate outlined in the error
-/// colour, with text actions (Retry) beneath when there are any.
-class KErrorBanner extends StatelessWidget {
-  const KErrorBanner({
-    super.key,
-    required this.message,
-    this.actions = const <KBannerAction>[],
-  });
-
-  final String message;
-  final List<KBannerAction> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final k = context.k;
-
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: k.surface,
-          borderRadius: const BorderRadius.all(Radius.circular(KRadius.tile)),
-          border: Border.all(color: k.error, width: KSize.outline),
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            KSpace.xxl,
-            KSpace.xl,
-            KSpace.xxl,
-            actions.isEmpty ? KSpace.xl : KSpace.xs,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(message, style: KharisText.meta.copyWith(color: k.text)),
-              if (actions.isNotEmpty)
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  children: [
-                    for (final action in actions)
-                      KButton(
-                        label: action.label,
-                        onPressed: action.onPressed,
-                        variant: KButtonVariant.text,
-                      ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A text action on a [KErrorBanner].
-@immutable
-class KBannerAction {
-  const KBannerAction({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
 }

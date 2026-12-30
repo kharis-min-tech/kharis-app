@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kharis_app/features/player/data/sleep_timer.dart';
-import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/cache_provider.dart';
@@ -41,7 +41,9 @@ void main() {
         ],
         child: MaterialApp(
           theme: KharisTheme.light(),
-          home: const Scaffold(body: Center(child: PlayerControls())),
+          home: const Scaffold(
+            body: Center(child: PlayerActions(sermon: message)),
+          ),
         ),
       ),
     );
@@ -49,7 +51,7 @@ void main() {
   }
 
   Future<void> openSheet(WidgetTester tester) async {
-    await tester.tap(find.byKey(const Key('player-sleep')));
+    await tester.tap(find.byKey(const Key('player-action-sleep')));
     await tester.pumpAndSettle();
   }
 
@@ -81,7 +83,7 @@ void main() {
 
     expect(timer.state.value.length, const Duration(minutes: 30));
     expect(find.text('Off'), findsNothing, reason: 'closed');
-    expect(find.byKey(const Key('player-sleep-left')), findsOneWidget);
+    expect(find.text('Sleep'), findsNothing);
     expect(find.text('30 min'), findsOneWidget);
 
     await openSheet(tester);
@@ -94,7 +96,7 @@ void main() {
     await tester.tap(find.text('Off'));
     await tester.pumpAndSettle();
     expect(timer.state.value.isOn, isFalse);
-    expect(find.byKey(const Key('player-sleep-left')), findsNothing);
+    expect(find.text('Sleep'), findsOneWidget);
   });
 
   testWidgets('End of this message holds the engine at the end', (

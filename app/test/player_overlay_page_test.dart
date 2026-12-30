@@ -78,7 +78,7 @@ void main() {
     expect(find.text('Notes'), findsOneWidget);
     expect(find.byType(NotepadEditor), findsOneWidget);
     expect(find.byType(MiniPlayer), findsOneWidget);
-    expect(find.byKey(const Key('mini-player-skip-back')), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-share')), findsOneWidget);
     expect(
       find.text('Done'),
       findsNothing,

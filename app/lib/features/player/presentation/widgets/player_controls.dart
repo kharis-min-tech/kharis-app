@@ -6,7 +6,6 @@ import 'package:just_audio/just_audio.dart';
 
 import 'package:kharis_app/features/player/data/playback_queue.dart';
 import 'package:kharis_app/features/player/data/time_skip.dart';
-import 'package:kharis_app/features/player/presentation/widgets/sleep_timer_sheet.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
@@ -49,31 +48,39 @@ class TransportBinding {
   /// Null disables the control (last message in the queue).
   final VoidCallback? onNext;
 
-  /// Moves playback by a signed offset (back 15 s / forward 30 s), clamped
+  /// Moves playback by a signed offset (15 s either way), clamped
   /// to the message. Null disables both skip buttons.
   final ValueChanged<Duration>? onSeekBy;
 }
 
 /// Transport controls: one row with the round Play (80 across) in the middle
-/// and the time skips (60) either side of it, "−15" and "+30" as text (the
-/// icon set has no skip glyphs).
+/// and the time skips (60) either side of it: circular arrows with 15 in
+/// them, apart from Previous and Next (a triangle against a bar).
 ///
-/// Listening: speed | back 15 s | play/pause | forward 30 s | sleep timer.
+/// Listening: speed | back 15 s | play/pause | forward 15 s | Repeat.
+/// With [simple], during setup, only the middle three.
 /// Previous and Next live in the queue sheet, which also shows what they
 /// lead to. The speed chip cycles 1× → 1.25× → 1.5× → 2× → 0.75× and
-/// persists. The sleep timer's moon opens its sheet. Repeat, which loops the
-/// current message, is in the player's ⋯ menu.
+/// persists. Repeat loops the current message. The sleep timer is in the row
+/// of actions under these ([PlayerActions]).
 ///
 /// Watching (a [transport] is given): previous | back 15 s | play/pause |
-/// forward 30 s | next, with speed and Repeat below, since video has no
+/// forward 15 s | next, with speed and Repeat below, since video has no
 /// queue sheet. Previous and Next walk the list the member launched from,
 /// Spotify-style: Previous restarts the message once it is past three
-/// seconds, otherwise steps back; both disable at the ends. They are the
-/// double chevron, mirrored for Next.
+/// seconds, otherwise steps back; both disable at the ends.
 ///
 /// Play/pause dims when disabled and shows a spinner while buffering.
 class PlayerControls extends ConsumerWidget {
-  const PlayerControls({super.key, this.transport, this.onRestart});
+  const PlayerControls({
+    super.key,
+    this.transport,
+    this.onRestart,
+    this.simple = false,
+  });
+
+  /// Play and the time skips alone.
+  final bool simple;
 
   /// The engine these controls operate. Null drives the audio service.
   final TransportBinding? transport;
@@ -159,23 +166,26 @@ class PlayerControls extends ConsumerWidget {
     );
 
     Widget transportRow(bool compact) => Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      mainAxisAlignment: simple
+          ? MainAxisAlignment.spaceEvenly
+          : MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        if (listening)
+        if (simple)
+          const SizedBox.shrink()
+        else if (listening)
           speedChip
         else
           KIconButton(
             key: const Key('player-previous'),
-            icon: KIcons.rewind,
+            icon: KIcons.previousMessage,
             label: 'Previous message',
             variant: KIconButtonVariant.filled,
             onPressed: binding.onPrevious,
           ),
-        KTransportTextButton(
+        KSkipButton(
           key: const Key('skip-back'),
-          text: '\u221215',
-          lean: -1,
+          iconSize: compact ? 28 : 34,
           label: 'Back ${TimeSkip.back.inSeconds} seconds',
           size: compact ? KSize.touchMin : skipSize,
           onPressed: seekBy == null ? null : () => seekBy(-TimeSkip.back),
@@ -187,27 +197,25 @@ class PlayerControls extends ConsumerWidget {
           size: compact ? KSize.cta : playSize,
           onPressed: binding.isPlaying ? binding.onPause : binding.onPlay,
         ),
-        KTransportTextButton(
+        KSkipButton(
           key: const Key('skip-forward'),
-          text: '+30',
-          lean: 1,
+          forward: true,
+          iconSize: compact ? 28 : 34,
           label: 'Forward ${TimeSkip.forward.inSeconds} seconds',
           size: compact ? KSize.touchMin : skipSize,
           onPressed: seekBy == null ? null : () => seekBy(TimeSkip.forward),
         ),
-        if (listening)
-          const SleepTimerButton()
+        if (simple)
+          const SizedBox.shrink()
+        else if (listening)
+          repeat
         else
-          // The double chevron, mirrored to point forward.
-          Transform.flip(
-            flipX: true,
-            child: KIconButton(
-              key: const Key('player-next'),
-              icon: KIcons.rewind,
-              label: 'Next message',
-              variant: KIconButtonVariant.filled,
-              onPressed: binding.onNext,
-            ),
+          KIconButton(
+            key: const Key('player-next'),
+            icon: KIcons.nextMessage,
+            label: 'Next message',
+            variant: KIconButtonVariant.filled,
+            onPressed: binding.onNext,
           ),
       ],
     );

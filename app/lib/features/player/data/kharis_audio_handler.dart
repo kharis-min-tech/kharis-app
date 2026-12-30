@@ -61,7 +61,7 @@ class KharisAudioHandler extends BaseAudioHandler
   /// Skip forward [TimeSkip.forward] (`fastForwardInterval`).
   static const MediaControl skipForward = MediaControl(
     androidIcon: 'drawable/audio_service_fast_forward',
-    label: 'Forward 30 seconds',
+    label: 'Forward 15 seconds',
     action: MediaAction.fastForward,
   );
 
@@ -70,9 +70,9 @@ class KharisAudioHandler extends BaseAudioHandler
   ///
   /// Since Android 13 the system lays media buttons out itself. Its own
   /// Previous and Next take the places beside Play, and with either one
-  /// missing the next custom button moves in, so -15 and +30 changed places
+  /// missing the next custom button moves in, so -15 and +15 changed places
   /// with the message's position in its list. As custom buttons, placed in
-  /// the order given, -15 and +30 always sit beside Play with these outside
+  /// the order given, -15 and +15 always sit beside Play with these outside
   /// them. Headset and Bluetooth keys do not depend on the buttons: they
   /// arrive through [click].
   static const MediaControl previousMessage = MediaControl(

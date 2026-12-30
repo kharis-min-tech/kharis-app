@@ -224,7 +224,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/player',
         pageBuilder: (context, state) => KRisingPage<void>(
           key: state.pageKey,
-          child: const FullPlayerScreen(),
+          child: FullPlayerScreen(
+            simple: state.uri.queryParameters.containsKey('setup'),
+          ),
         ),
       ),
 

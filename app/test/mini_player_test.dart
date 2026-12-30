@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' as just_audio;
 
+import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/player/presentation/widgets/mini_player.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
@@ -13,7 +14,7 @@ import 'package:kharis_app/ui/components/components.dart';
 import 'support/fake_audio_player_service.dart';
 import 'support/fake_cache_service.dart';
 
-/// The listener's mini player (M2): time left, −15 and Play, closed by a
+/// The listener's mini player (M2): time left, Share and Play, closed by a
 /// swipe down or the screen-reader action.
 void main() {
   const message = Sermon(
@@ -27,17 +28,22 @@ void main() {
 
   setUp(() => audio = FakeAudioPlayerService());
 
-  Future<void> pumpBar(WidgetTester tester) async {
+  Future<void> pumpBar(
+    WidgetTester tester, {
+    bool friends = false,
+    bool simple = false,
+  }) async {
     await audio.play(message);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           cacheServiceProvider.overrideWithValue(FakeCacheService()),
           audioPlayerServiceProvider.overrideWithValue(audio),
+          friendsEnabledProvider.overrideWithValue(friends),
         ],
         child: MaterialApp(
           theme: KharisTheme.light(),
-          home: const Scaffold(bottomNavigationBar: MiniPlayer()),
+          home: Scaffold(bottomNavigationBar: MiniPlayer(simple: simple)),
         ),
       ),
     );
@@ -51,36 +57,50 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('shows the time left, −15 and Pause, and no Close button', (
-    tester,
-  ) async {
-    await pumpBar(tester);
+  testWidgets(
+    'shows the time left, Share and Pause, with no −15 or Close button',
+    (tester) async {
+      await pumpBar(tester);
 
-    expect(find.text('Message 1'), findsOneWidget);
-    expect(find.text('45 min left'), findsOneWidget);
-    expect(find.byKey(const Key('mini-player-skip-back')), findsOneWidget);
-    expect(find.bySemanticsLabel('Pause'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate((w) => w is KIcon && w.asset == KIcons.close),
-      findsNothing,
-    );
-    for (final key in const [
-      Key('mini-player-skip-back'),
-      Key('mini-player-play'),
-    ]) {
-      final size = tester.getSize(find.byKey(key));
-      expect(size.width, greaterThanOrEqualTo(KSize.touchMin), reason: '$key');
-      expect(size.height, greaterThanOrEqualTo(KSize.touchMin));
-    }
+      expect(find.text('Message 1'), findsOneWidget);
+      expect(find.text('45 min left'), findsOneWidget);
+      expect(find.byKey(const Key('mini-player-share')), findsOneWidget);
+      expect(find.bySemanticsLabel('Back 15 seconds'), findsNothing);
+      expect(find.bySemanticsLabel('Pause'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is KIcon && w.asset == KIcons.close),
+        findsNothing,
+      );
+      for (final key in const [
+        Key('mini-player-share'),
+        Key('mini-player-play'),
+      ]) {
+        final size = tester.getSize(find.byKey(key));
+        expect(
+          size.width,
+          greaterThanOrEqualTo(KSize.touchMin),
+          reason: '$key',
+        );
+        expect(size.height, greaterThanOrEqualTo(KSize.touchMin));
+      }
+    },
+  );
+
+  testWidgets('Share opens the share sheet in place', (tester) async {
+    await pumpBar(tester, friends: true);
+
+    await tester.tap(find.byKey(const Key('mini-player-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('player-share-link')), findsOneWidget);
+    expect(audio.currentSermon?.id, message.id);
   });
 
-  testWidgets('−15 goes back 15 seconds in place', (tester) async {
-    await pumpBar(tester);
+  testWidgets('during setup: Play alone', (tester) async {
+    await pumpBar(tester, simple: true);
 
-    await tester.tap(find.byKey(const Key('mini-player-skip-back')));
-    await tester.pump();
-
-    expect(audio.seekCalls, [const Duration(minutes: 9, seconds: 7)]);
+    expect(find.byKey(const Key('mini-player-play')), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-share')), findsNothing);
   });
 
   testWidgets('screen readers can still close it', (tester) async {

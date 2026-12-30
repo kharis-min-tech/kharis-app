@@ -1,10 +1,10 @@
-/// Podcast-app time skips: back a little to re-hear, forward further to skip.
+/// Time skips: the same length both ways.
 ///
 /// One rule for every skip control: the in-app buttons of both engines and
 /// the notification / lock-screen rewind and fast-forward.
 abstract final class TimeSkip {
   static const Duration back = Duration(seconds: 15);
-  static const Duration forward = Duration(seconds: 30);
+  static const Duration forward = Duration(seconds: 15);
 
   /// [position] moved by [offset], kept within the message ([duration] may
   /// be unknown, in which case only the start bounds it).

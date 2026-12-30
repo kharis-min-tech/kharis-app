@@ -279,7 +279,7 @@ class _PlayPausePainter extends CustomPainter {
 }
 
 /// Leans [child] towards [direction] (−1 back, 1 forward) for a moment each
-/// time [KLeanController.lean] is called, for −15 and +30.
+/// time [KLeanController.lean] is called, for the time skips.
 class KLean extends StatefulWidget {
   const KLean({
     super.key,

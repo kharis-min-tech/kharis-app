@@ -493,19 +493,15 @@ class _NowPlaying extends ConsumerWidget {
           ),
           KIconButton(
             key: const Key('queue-previous'),
-            icon: KIcons.rewind,
+            icon: KIcons.previousMessage,
             label: 'Previous message',
             onPressed: skips.previous,
           ),
-          // The double chevron, mirrored to point forward.
-          Transform.flip(
-            flipX: true,
-            child: KIconButton(
-              key: const Key('queue-next'),
-              icon: KIcons.rewind,
-              label: 'Next message',
-              onPressed: skips.next,
-            ),
+          KIconButton(
+            key: const Key('queue-next'),
+            icon: KIcons.nextMessage,
+            label: 'Next message',
+            onPressed: skips.next,
           ),
         ],
       ),

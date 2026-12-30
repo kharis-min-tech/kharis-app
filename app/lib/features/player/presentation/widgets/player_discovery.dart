@@ -49,8 +49,7 @@ final mainSpeakerProvider = Provider<String?>((ref) {
   return null;
 });
 
-/// A card under the player holding one discovery block (about, related
-/// messages, Explore), so suggestions sit apart from playback.
+/// A card under the player holding the suggestions, apart from playback.
 class PlayerDiscoveryPanel extends StatelessWidget {
   const PlayerDiscoveryPanel({super.key, required this.child});
 
@@ -111,98 +110,50 @@ class _RowArtwork extends StatelessWidget {
   }
 }
 
-/// "About this message": when it was preached and how long it is, the
-/// description (three lines, "See more" opens the rest), and the series as
-/// a chip. Renders nothing when there is no description.
-class AboutMessageCard extends StatefulWidget {
-  const AboutMessageCard({super.key, required this.sermon, this.onSeries});
+/// "About this message": when it was preached and how long it is, then the
+/// description. Opened from the player's ⋯ menu.
+class AboutMessage extends StatelessWidget {
+  const AboutMessage({super.key, required this.sermon});
 
   final Sermon sermon;
-
-  /// Opens the series (the chip); null hides the chip.
-  final VoidCallback? onSeries;
-
-  @override
-  State<AboutMessageCard> createState() => _AboutMessageCardState();
-}
-
-class _AboutMessageCardState extends State<AboutMessageCard> {
-  /// Descriptions longer than this get "See more".
-  static const int _longBody = 140;
-  static const int _closedLines = 3;
-
-  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
     final k = context.k;
-    final sermon = widget.sermon;
     final body = sermon.description?.trim() ?? '';
     final date = sermon.publishedAt;
     final length = sermon.duration;
     final meta = [
-      if (date != null) DateFormat('EEEE \u00b7 d MMMM y').format(date),
+      if (sermon.speaker.trim().isNotEmpty) sermon.speaker.trim(),
+      if (date != null) DateFormat('EEEE d MMMM y').format(date),
       if (length != null && length > Duration.zero)
         length.inHours > 0
             ? '${length.inHours}h ${length.inMinutes.remainder(60)}m'
             : '${length.inMinutes} min',
     ].join(' \u00b7 ');
-    final series = sermon.series?.trim() ?? '';
     return Column(
       key: const Key('player-about'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _PanelHeading('About this message'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KSpace.x3),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (meta.isNotEmpty)
-                Text(meta, style: KharisText.meta.copyWith(color: k.muted)),
-              if (body.isNotEmpty) ...[
-                const SizedBox(height: KSpace.md),
-                GestureDetector(
-                  onTap: () => setState(() => _open = !_open),
-                  child: Text(
-                    body,
-                    maxLines: _open ? null : _closedLines,
-                    overflow: _open ? null : TextOverflow.ellipsis,
-                    style: KharisText.body.copyWith(color: k.text),
-                  ),
-                ),
-                if (!_open && body.length > _longBody)
-                  KTextLink(
-                    key: const Key('player-about-more'),
-                    label: 'See more',
-                    onTap: () => setState(() => _open = true),
-                  ),
-              ],
-              if (series.isNotEmpty && widget.onSeries != null) ...[
-                const SizedBox(height: KSpace.md),
-                // A long series name scrolls rather than overflowing.
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: KChip(
-                    key: const Key('player-about-series'),
-                    label: series,
-                    onTap: widget.onSeries,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+        Text(sermon.title, style: KharisText.itemTitle.copyWith(color: k.text)),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: KSpace.xs),
+          Text(meta, style: KharisText.meta.copyWith(color: k.muted)),
+        ],
+        if (body.isNotEmpty) ...[
+          const SizedBox(height: KSpace.xl),
+          Text(body, style: KharisText.body.copyWith(color: k.text)),
+        ],
       ],
     );
   }
 }
 
-/// One "Explore" row: where it leads.
+/// One row to more messages: where it leads.
 typedef ExploreTile = ({String id, String label, VoidCallback onTap});
 
-/// "Explore": rows that each open Messages already filtered (more from this
-/// series, from this speaker, on this topic).
+/// Rows that each open Messages already filtered (more from this series,
+/// from this speaker, on this topic), in the About sheet.
 class ExploreMessagesRow extends StatelessWidget {
   const ExploreMessagesRow({super.key, required this.tiles});
 
@@ -214,7 +165,6 @@ class ExploreMessagesRow extends StatelessWidget {
       key: const Key('player-explore'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _PanelHeading('Explore'),
         for (final tile in tiles)
           KListRow(
             key: Key('player-explore-${tile.id}'),
@@ -228,21 +178,23 @@ class ExploreMessagesRow extends StatelessWidget {
   }
 }
 
-/// Messages to play from under the player, as list rows under [title]: the
-/// next part of the series, or "You might also like". The caller hides it
-/// when [sermons] is empty.
+/// Messages to play from under the player, as list rows under [title].
+/// [nextPart], when it is one of them, says that it follows this one. The
+/// caller hides it when [sermons] is empty.
 class SuggestedMessages extends StatelessWidget {
   const SuggestedMessages({
     super.key,
     required this.title,
     required this.sermons,
     required this.onOpen,
+    this.nextPart,
     this.onSeeAll,
   });
 
   final String title;
   final List<Sermon> sermons;
   final ValueChanged<Sermon> onOpen;
+  final Sermon? nextPart;
 
   /// "See all" at the heading's right; null hides it.
   final VoidCallback? onSeeAll;
@@ -259,16 +211,19 @@ class SuggestedMessages extends StatelessWidget {
   }
 
   Widget _row(Sermon sermon) {
-    final meta = messageMeta(sermon);
+    final meta = [
+      if (sermon.id == nextPart?.id) 'Next in this series',
+      ?messageMeta(sermon),
+    ].join(' \u00b7 ');
     return Semantics(
       button: true,
-      label: [sermon.title, ?meta].join(', '),
+      label: [sermon.title, if (meta.isNotEmpty) meta].join(', '),
       hint: 'Plays this message',
       onTap: () => onOpen(sermon),
       excludeSemantics: true,
       child: KListRow(
         title: sermon.title,
-        meta: meta,
+        meta: meta.isEmpty ? null : meta,
         leading: _RowArtwork(sermon),
         onTap: () => onOpen(sermon),
       ),

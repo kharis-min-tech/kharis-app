@@ -4,17 +4,22 @@ import 'package:kharis_app/shared/models/sermon.dart';
 
 /// Most messages the player's "You might also like" offers. Few and close
 /// beats many: the list is never padded to reach it.
-const int kRelatedMessagesLimit = 5;
+const int kRelatedMessagesLimit = 3;
 
 /// Kharis messages to suggest after [current], drawn only from [library]
 /// (the app's own catalogue; nothing is searched for elsewhere).
 ///
 /// In order, until [limit]:
-/// 1. the messages the Kharis sermon site lists as related
-///    ([Sermon.relatedIds]), in the site's order;
-/// 2. messages preached from the same Bible chapter;
-/// 3. messages on the same theme, those sharing most title words first, then
-///    those preached nearest in time.
+/// 1. messages preached from the same Bible chapter;
+/// 2. messages on the same theme.
+///
+/// Within each, those sharing most title words come first, then those the
+/// Kharis sermon site lists as related ([Sermon.relatedIds]), then those
+/// preached nearest in time. The site's list only breaks ties: most of it
+/// is simply its newest messages, whatever they are about.
+///
+/// One message per series, and on theme alone its first part not finished:
+/// nobody wants to start at Part 5.
 ///
 /// The rest of [current]'s series is not suggested: see [nextInSeries].
 /// Messages [skip] accepts (finished ones, say) are left out.
@@ -38,14 +43,25 @@ List<Sermon> relatedMessages(
   final variants = _variants(current, library);
   final series = _first(variants.map((v) => _norm(v.series)));
 
-  void take(Iterable<Sermon> candidates) {
-    for (final s in candidates) {
+  final seenSeries = <String>{};
+  bool usable(Sermon s) =>
+      !s.isShortClip && (s.hasAudio || s.hasVideo) && !(skip?.call(s) ?? false);
+
+  void take(Iterable<Sermon> candidates, {bool fromStart = false}) {
+    for (final candidate in candidates) {
       if (picked.length >= limit) return;
+      var s = candidate;
+      final itsSeries = _norm(s.series);
+      if (seenSeries.contains(itsSeries)) continue;
+      if (fromStart && itsSeries.isNotEmpty && itsSeries != series) {
+        s = seriesOf(s, library).where(usable).firstOrNull ?? s;
+      }
       if (s.isShortClip || !(s.hasAudio || s.hasVideo)) continue;
       if (series.isNotEmpty && _norm(s.series) == series) continue;
       final key = _messageKey(s);
       if (seen.contains(s.id) || seen.contains(key)) continue;
       if (skip != null && skip(s)) continue;
+      if (itsSeries.isNotEmpty) seenSeries.add(itsSeries);
       seen
         ..add(s.id)
         ..add(key);
@@ -53,15 +69,7 @@ List<Sermon> relatedMessages(
     }
   }
 
-  // 1. The site's own picks.
-  final byId = <String, Sermon>{};
-  for (final s in library) {
-    byId.putIfAbsent(s.id, () => s);
-  }
-  final relatedIds = <String>{for (final v in variants) ...v.relatedIds};
-  take([for (final id in relatedIds) ?byId[id]]);
-  if (picked.length >= limit) return List.unmodifiable(picked);
-
+  final sitePicks = <String>{for (final v in variants) ...v.relatedIds};
   final when = variants.map((v) => v.publishedAt).nonNulls.firstOrNull;
   final words = _titleWords(current);
   List<Sermon> closest(Iterable<Sermon> sermons) {
@@ -77,6 +85,8 @@ List<Sermon> relatedMessages(
     ranked.sort((a, b) {
       final byWords = b.shared.compareTo(a.shared);
       if (byWords != 0) return byWords;
+      final aSite = sitePicks.contains(a.sermon.id);
+      if (aSite != sitePicks.contains(b.sermon.id)) return aSite ? -1 : 1;
       final byDistance = _compareNullsLast(a.distance, b.distance);
       // List.sort is not stable: ties keep the library's order.
       return byDistance != 0 ? byDistance : a.at.compareTo(b.at);
@@ -84,17 +94,17 @@ List<Sermon> relatedMessages(
     return [for (final r in ranked) r.sermon];
   }
 
-  // 2. The same Bible chapter.
+  // 1. The same Bible chapter.
   final chapters = {for (final v in variants) ..._chapters(v)};
   if (chapters.isNotEmpty) {
     take(closest(library.where((s) => _chapters(s).any(chapters.contains))));
     if (picked.length >= limit) return List.unmodifiable(picked);
   }
 
-  // 3. The same theme. The catch-all says nothing about a message.
+  // 2. The same theme. The catch-all says nothing about a message.
   final theme = _theme(current);
   if (theme != kOtherCategory) {
-    take(closest(library.where((s) => _theme(s) == theme)));
+    take(closest(library.where((s) => _theme(s) == theme)), fromStart: true);
   }
   return List.unmodifiable(picked);
 }

@@ -301,6 +301,7 @@ class _Listen extends ConsumerWidget {
           ),
           const SizedBox(height: KSpace.x3),
           PlayerControls(
+            simple: true,
             onRestart: () => unawaited(
               startAudioPlayback(
                 ref,

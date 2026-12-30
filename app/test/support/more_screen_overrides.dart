@@ -39,10 +39,7 @@ List<Override> moreScreenOverrides({
   friendsEnabledProvider.overrideWithValue(false),
   activePlansProvider.overrideWithValue([
     for (final id in activePlans)
-      ActivePlan(
-        readingPlanById(id)!,
-        PlanProgress(started: DateTime(2026)),
-      ),
+      ActivePlan(readingPlanById(id)!, PlanProgress(started: DateTime(2026))),
   ]),
   notebookProvider.overrideWithValue(
     AsyncData(

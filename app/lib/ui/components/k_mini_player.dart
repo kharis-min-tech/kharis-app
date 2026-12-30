@@ -12,9 +12,9 @@ import 'k_thumbnail.dart';
 /// the artwork, the title, play or pause, close, and the progress along its
 /// bottom edge. It only draws what it is given; playback lives elsewhere.
 ///
-/// With [onSkipBack] it is the listener's bar (M2): "−15" then a round
-/// filled Play, and no Close button. Close is then the card's screen-reader
-/// action, and the host closes it on a swipe down.
+/// Without [closeButton] it is the listener's bar (M2): Share (with
+/// [onShare]) then a round filled Play. Close is then the card's
+/// screen-reader action, and the host closes it on a swipe down.
 class KMiniPlayer extends StatelessWidget {
   const KMiniPlayer({
     super.key,
@@ -29,13 +29,17 @@ class KMiniPlayer extends StatelessWidget {
     this.playLabel = 'Play',
     this.pauseLabel = 'Pause',
     this.closeLabel = 'Close player',
-    this.onSkipBack,
-    this.skipBackLabel = 'Back 15 seconds',
+    this.closeButton = true,
+    this.onShare,
+    this.shareLabel = 'Share',
   });
 
-  /// Goes back 15 seconds. Set, the bar takes the M2 layout.
-  final VoidCallback? onSkipBack;
-  final String skipBackLabel;
+  /// Shows Close beside a plain Play; false is the M2 layout.
+  final bool closeButton;
+
+  /// Shares the message, in the M2 layout. Null hides it.
+  final VoidCallback? onShare;
+  final String shareLabel;
 
   final String title;
   final String? subtitle;
@@ -59,7 +63,7 @@ class KMiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = context.k;
     const radius = BorderRadius.all(Radius.circular(KRadius.card));
-    final listener = onSkipBack != null;
+    final listener = !closeButton;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -128,13 +132,15 @@ class KMiniPlayer extends StatelessWidget {
                           ),
                         ),
                         if (listener) ...[
-                          KTransportTextButton(
-                            key: const Key('mini-player-skip-back'),
-                            text: '\u221215',
-                            label: skipBackLabel,
-                            onPressed: onSkipBack,
-                          ),
-                          const SizedBox(width: KSpace.xs),
+                          if (onShare != null) ...[
+                            KIconButton(
+                              key: const Key('mini-player-share'),
+                              icon: KIcons.share,
+                              label: shareLabel,
+                              onPressed: onShare,
+                            ),
+                            const SizedBox(width: KSpace.xs),
+                          ],
                           KPlayButton(
                             key: const Key('mini-player-play'),
                             playing: playing,

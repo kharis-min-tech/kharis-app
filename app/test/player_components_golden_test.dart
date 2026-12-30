@@ -56,17 +56,13 @@ Widget _sample() => Padding(
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          KTransportTextButton(
-            text: '\u221215',
-            label: 'Back 15 seconds',
-            onPressed: () {},
-          ),
+          KSkipButton(label: 'Back 15 seconds', onPressed: () {}),
           KPlayButton(playing: false, onPressed: () {}),
           KPlayButton(playing: true, onPressed: () {}),
           const KPlayButton(playing: false, onPressed: null),
-          const KTransportTextButton(
-            text: '+30',
-            label: 'Forward 30 seconds',
+          const KSkipButton(
+            forward: true,
+            label: 'Forward 15 seconds',
             onPressed: null,
           ),
         ],
@@ -167,13 +163,13 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('play button is 56 across; text transport buttons at least 44', (
+  testWidgets('play button is 56 across; skip buttons at least 44', (
     tester,
   ) async {
     await pumpDesign(tester, _sample(), dark: false);
 
     expect(tester.getSize(find.byType(KPlayButton).first), const Size(56, 56));
-    for (final element in find.byType(KTransportTextButton).evaluate()) {
+    for (final element in find.byType(KSkipButton).evaluate()) {
       final size = element.size!;
       expect(size.width, greaterThanOrEqualTo(44));
       expect(size.height, greaterThanOrEqualTo(44));

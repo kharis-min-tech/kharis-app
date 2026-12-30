@@ -112,13 +112,13 @@ void main() {
     ]);
   });
 
-  test('Android: -15, play/pause and +30 keep their places whatever the '
+  test('Android: -15, play/pause and +15 keep their places whatever the '
       "message's place in its list", () async {
     List<String> labels() => [for (final c in state().controls) c.label];
     const fixed = [
       'Back 15 seconds',
       'Pause',
-      'Forward 30 seconds',
+      'Forward 15 seconds',
       'Previous message',
     ];
 
@@ -174,7 +174,7 @@ void main() {
     expect(service.currentSermon?.id, library[1].id);
   });
 
-  test('iOS controls: back 15, play/pause, forward 30 (the compact three), '
+  test('iOS controls: back 15, play/pause, forward 15 (the compact three), '
       'Previous / Next only with neighbours, and scrubbing', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -226,10 +226,10 @@ void main() {
       expect(native().position, Duration.zero);
     });
 
-    test('fast-forward goes on 30 s, never past the end', () async {
+    test('fast-forward goes on 15 s, never past the end', () async {
       await service.seek(const Duration(minutes: 5));
       await handler.fastForward();
-      expectNear(native().position, const Duration(minutes: 5, seconds: 30));
+      expectNear(native().position, const Duration(minutes: 5, seconds: 15));
 
       await service.seek(end - const Duration(seconds: 10));
       await handler.fastForward();

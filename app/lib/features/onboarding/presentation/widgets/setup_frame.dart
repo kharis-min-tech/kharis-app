@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:kharis_app/features/player/presentation/widgets/mini_player.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
@@ -42,14 +43,19 @@ class SetupFrame extends ConsumerWidget {
                   constraints: const BoxConstraints(
                     maxWidth: KSize.maxContentWidth,
                   ),
-                  child: const Padding(
-                    padding: EdgeInsets.fromLTRB(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
                       KSize.navInsetX,
                       KSpace.md,
                       KSize.navInsetX,
                       0,
                     ),
-                    child: MiniPlayer(),
+                    // The plain player: no queue, suggestions or menu until
+                    // setup is done.
+                    child: MiniPlayer(
+                      simple: true,
+                      onOpen: () => context.push('/player?setup'),
+                    ),
                   ),
                 ),
               ),

@@ -16,7 +16,10 @@ import 'media_player_screen.dart';
 /// player and every list tap land on the same screen, same toggle, same
 /// transport controls.
 class FullPlayerScreen extends ConsumerStatefulWidget {
-  const FullPlayerScreen({super.key});
+  const FullPlayerScreen({super.key, this.simple = false});
+
+  /// See [MediaPlayerScreen.simple].
+  final bool simple;
 
   @override
   ConsumerState<FullPlayerScreen> createState() => _FullPlayerScreenState();
@@ -43,6 +46,7 @@ class _FullPlayerScreenState extends ConsumerState<FullPlayerScreen> {
       key: ValueKey('full-player-${sermon.id}'),
       sermon: sermon,
       mode: MediaMode.audio,
+      simple: widget.simple,
       // No queue: Previous / Next keep walking the audio engine's.
     );
   }
