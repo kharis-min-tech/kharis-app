@@ -283,9 +283,9 @@ class _Tiles extends ConsumerWidget {
 
     return KMoreTileGrid(
       children: [
-        // Friends opens once it is switched on (debug builds until the
-        // friends backend exists); until then the tile holds its place and
-        // says so when tapped.
+        // Friends shows once it is switched on (debug builds until the
+        // friends backend exists). Until then there is no tile at all: App
+        // Review rejects placeholders for features that are not ready.
         if (ref.watch(friendsModeProvider) == FriendsMode.signedOut)
           // A guest: Friends needs an account.
           KMoreTile(
@@ -302,21 +302,6 @@ class _Tiles extends ConsumerWidget {
             title: 'Friends',
             meta: ref.watch(friendsSummaryProvider),
             onTap: () => context.push(kFriendsPath),
-          )
-        else
-          KMoreTile(
-            key: const Key('more-tile-friends'),
-            icon: KIcons.users,
-            title: 'Friends',
-            meta: 'Coming soon',
-            onTap: () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                const SnackBar(
-                  content: Text('Friends is coming soon.'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              ),
           ),
         KMoreTile(
           key: const Key('more-tile-notes'),

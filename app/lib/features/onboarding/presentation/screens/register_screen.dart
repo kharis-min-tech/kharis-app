@@ -53,6 +53,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   String? _errorMessage;
 
+  /// True while this screen's own sign-up runs, so a sign-in elsewhere on
+  /// the shared [onboardingProvider] never drives this screen.
+  bool _creating = false;
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -84,6 +88,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _createAccount() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _errorMessage = null);
+    _creating = true;
     ref
         .read(onboardingProvider.notifier)
         .createUser(
@@ -137,6 +142,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Widget build(BuildContext context) {
     final k = context.k;
     ref.listen(onboardingProvider, (previous, next) {
+      if (!_creating) return;
+      if (!next.isLoading) _creating = false;
       // Loading
       if (next.isLoading) {
         DialogUtil.showLoadingDialog(context);

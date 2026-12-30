@@ -374,12 +374,15 @@ void main() {
           for (final t in tester.widgetList<KMoreTile>(find.byType(KMoreTile)))
             t.title,
         ],
-        ['Friends', 'My notes', 'Bible plans', 'Downloads', 'Give', 'Events'],
+        // Friends is left out until it is switched on.
+        ['My notes', 'Bible plans', 'Downloads', 'Give', 'Events'],
       );
-      final friends = tester.getRect(find.widgetWithText(KMoreTile, 'Friends'));
       final notes = tester.getRect(find.widgetWithText(KMoreTile, 'My notes'));
-      expect(notes.top, friends.top);
-      expect(notes.left, greaterThan(friends.right));
+      final plans = tester.getRect(
+        find.widgetWithText(KMoreTile, 'Bible plans'),
+      );
+      expect(plans.top, notes.top);
+      expect(plans.left, greaterThan(notes.right));
     });
 
     testWidgets('each says what is in it', (tester) async {
@@ -455,13 +458,10 @@ void main() {
       expect(_tileMeta(tester, 'Events'), 'Services and events');
     });
 
-    testWidgets('Friends is a placeholder that says it is coming soon', (
-      tester,
-    ) async {
+    testWidgets('Friends has no tile until it is switched on', (tester) async {
       await _pumpMore(tester, user: _member);
-      expect(_tileMeta(tester, 'Friends'), 'Coming soon');
-      await _tap(tester, find.widgetWithText(KMoreTile, 'Friends'));
-      expect(find.text('Friends is coming soon.'), findsOneWidget);
+      expect(find.widgetWithText(KMoreTile, 'Friends'), findsNothing);
+      expect(find.text('Coming soon'), findsNothing);
     });
 
     testWidgets('what is left out stays out', (tester) async {
