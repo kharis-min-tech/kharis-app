@@ -91,7 +91,7 @@ void main() {
     );
     final sub = container.listen(
       dailyMessageProvider,
-      (_, __) {},
+      (_, _) {},
       fireImmediately: true,
     );
     await t.pump(const Duration(milliseconds: 10));

@@ -25,8 +25,8 @@ const double _stripOverlap = KSpace.section + KSpace.lg;
 
 const EdgeInsets _gutter = EdgeInsets.symmetric(horizontal: KSpace.gutter);
 
-/// Home tab, top to bottom: the "New from Sunday" hero on ink (greeting,
-/// branch switcher, bell, avatar, the newest message), the stats strip over
+/// Home tab, top to bottom: the Daily Message hero (greeting,
+/// branch switcher, bell, avatar, the daily pick or newest message), the stats strip over
 /// its bottom edge (today's reading and the two streaks), the latest message,
 /// the live stream when there is one, Continue listening, the branch's
 /// news and this week's events, Moments, and Bible plans & challenges. Giving is the Give tab's, so Home has no Give card.
