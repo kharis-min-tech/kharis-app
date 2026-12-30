@@ -31,6 +31,9 @@ class R2MessagesRepository extends AbstractSermonRepository {
            dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 10))),
        _api = api ?? KharisApiSermonRepository();
 
+  Map<String, String> _dailyPicks = const {};
+  Map<String, String> get dailyPicks => _dailyPicks;
+
   final Dio _dio;
   final KharisApiSermonRepository _api;
 
@@ -103,6 +106,13 @@ class R2MessagesRepository extends AbstractSermonRepository {
     // An empty or malformed file is treated as a failed request: better the
     // known-good API than an empty library.
     if (sermons.isEmpty) throw StateError('empty messages.json');
+    final picks = res.data?['daily_picks'];
+    _dailyPicks = Map.unmodifiable({
+      if (picks is Map)
+        for (final item in picks.entries)
+          if (item.key is String && item.value is String)
+            item.key as String: item.value as String,
+    });
     return sermons;
   }
 }

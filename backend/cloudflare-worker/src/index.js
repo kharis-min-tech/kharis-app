@@ -1,3 +1,4 @@
+import { dailyCalendar } from './daily.js';
 // How the fetching works:
 //   1. Page through the sermons, series and playlists endpoints (they're
 //      just plain JSON) until each one runs out of pages.
@@ -354,11 +355,12 @@ async function listKeys(bucket, prefix) {
 
 // The array under `field` in an existing catalogue object, or null if the
 // object is missing or unreadable.
-async function readExistingList(env, key, field) {
+async function readExistingList(env, key, field, metadata) {
   const obj = await env.MESSAGES_BUCKET.get(key);
   if (!obj) return null;
   try {
     const json = await obj.json();
+    if (metadata) metadata.picks = json?.daily_picks;
     return Array.isArray(json?.[field]) ? json[field] : null;
   } catch {
     return null;
@@ -434,7 +436,8 @@ async function runImport(env, { scrapeLimit, now = Date.now() } = {}) {
     return null;
   });
 
-  const previousMessages = await readExistingList(env, MESSAGES_KEY, 'messages');
+  const prior = {};
+  const previousMessages = await readExistingList(env, MESSAGES_KEY, 'messages', prior);
   const seriesById = new Map(
     rawSeries.map((s) => [String(s.id), { name: s.name ?? s.title ?? null }])
   );
@@ -524,7 +527,7 @@ async function runImport(env, { scrapeLimit, now = Date.now() } = {}) {
     console.error(`[import] kept the existing ${MESSAGES_KEY}: ${messagesProblem}`);
     log.push(`Kept the existing ${MESSAGES_KEY}: ${messagesProblem}`);
   } else {
-    await putCatalogue(env, MESSAGES_KEY, { messages });
+    await putCatalogue(env, MESSAGES_KEY, { messages, daily_picks: dailyCalendar(messages, prior.picks) });
     written.push(MESSAGES_KEY);
   }
 
