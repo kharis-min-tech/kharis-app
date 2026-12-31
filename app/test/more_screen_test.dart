@@ -750,7 +750,7 @@ void main() {
     testWidgets('shows the installed version', (tester) async {
       await _pumpMore(tester, user: _member);
       final version = _key('app-version');
-      expect(tester.widget<Text>(version).data, 'Kharis Church 1.4.2 (37)');
+      expect(tester.widget<Text>(version).data, 'Kharis Church 1.4.2');
     });
 
     testWidgets('the list clears the floating tab bar', (tester) async {

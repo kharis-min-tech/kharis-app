@@ -152,18 +152,19 @@ final friendsSampleDataProvider = Provider<bool>(
 /// is signed in while Friends is on, the "Finding friends" step; otherwise
 /// Home.
 final setupNextPathProvider = Provider<String>((ref) {
-  // final member = ref.watch(friendsMemberIdProvider);
-  // final mode = ref.watch(friendsModeProvider);
-  // if (member == null ||
-  //     mode == FriendsMode.off ||
-  //     mode == FriendsMode.signedOut) {
-  //   return '/home';
-  // }
-  // final asked = ref
-  //     .watch(cacheServiceProvider)
-  //     .getPreference<Object?>(friendsPrivacyAskedKey(member), null);
-  // return asked == true ? '/home' : '/friends-privacy';
-  return '/home';
+  // Release builds have Friends off (see kFriendsEnabled), so they go
+  // straight to Home; the Friends privacy step only shows where Friends is on.
+  final member = ref.watch(friendsMemberIdProvider);
+  final mode = ref.watch(friendsModeProvider);
+  if (member == null ||
+      mode == FriendsMode.off ||
+      mode == FriendsMode.signedOut) {
+    return '/home';
+  }
+  final asked = ref
+      .watch(cacheServiceProvider)
+      .getPreference<Object?>(friendsPrivacyAskedKey(member), null);
+  return asked == true ? '/home' : '/friends-privacy';
 });
 
 /// Preference set once [member] has seen the "Finding friends" step.

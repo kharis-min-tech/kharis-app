@@ -12,7 +12,6 @@ import 'package:kharis_app/core/utils/service_time.dart' show startMinutes;
 import 'package:kharis_app/features/feedback/data/app_feedback_repository.dart';
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
 import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
-import 'package:kharis_app/features/friends/presentation/widgets/friends_sign_in.dart';
 import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/friends/providers/friends_sync.dart';
 import 'package:kharis_app/features/home/presentation/widgets/campus_card.dart';
@@ -39,9 +38,11 @@ import 'package:kharis_app/ui/components/components.dart';
 /// Church contact page (verified 200). The old `/help` path is a 404.
 const String kHelpUrl = 'https://kharis.org/contact-us/';
 
-/// Church privacy policy (verified 200). kharis.org publishes no terms of
-/// service page, so none is linked.
-const String kPrivacyPolicyUrl = 'https://kharis.org/privacy-policy/';
+/// The app's privacy policy: what it collects, its providers, retention and
+/// account deletion (the repo's privacy-policy.html, on its own Firebase
+/// Hosting site). Also the Privacy Policy URL in App Store Connect. No terms
+/// of service page exists, so none is linked.
+const String kPrivacyPolicyUrl = 'https://kharis-privacy.web.app';
 
 /// The installed build, e.g. `1.0.0 (1)`, read from the platform bundle so
 /// More always reports what is actually running.

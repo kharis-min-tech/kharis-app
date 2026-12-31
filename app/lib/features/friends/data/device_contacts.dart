@@ -1,5 +1,3 @@
-import 'package:flutter_contacts/flutter_contacts.dart';
-
 /// Whether the app may read the phone's contacts.
 enum ContactsAccess {
   /// Allowed (all contacts, or the ones the member picked on iOS).
@@ -16,45 +14,28 @@ enum ContactsAccess {
 typedef ContactDetails = ({List<String> phones, List<String> emails});
 
 /// The phone's contacts. A class so tests can stand in for the platform.
+///
+/// This release has no Friends, so the app does not read contacts at all:
+/// the contacts plugin and the iOS Contacts permission are left out (App
+/// Review asks why an app links contacts access it does not need). Access is
+/// always [ContactsAccess.blocked] and there are no contacts. To bring back
+/// Find friends from contacts, restore the flutter_contacts version of this
+/// class, the dependency and NSContactsUsageDescription.
 class DeviceContacts {
   const DeviceContacts();
 
-  static ContactsAccess _access(PermissionStatus status) => switch (status) {
-    PermissionStatus.granted ||
-    PermissionStatus.limited => ContactsAccess.granted,
-    PermissionStatus.denied ||
-    PermissionStatus.notDetermined => ContactsAccess.notAsked,
-    PermissionStatus.permanentlyDenied ||
-    PermissionStatus.restricted => ContactsAccess.blocked,
-  };
-
   /// Asks nothing; says where things stand.
-  Future<ContactsAccess> access() async =>
-      _access(await FlutterContacts.permissions.check(PermissionType.read));
+  Future<ContactsAccess> access() async => ContactsAccess.blocked;
 
-  /// Shows the system's "Allow access to contacts?" when it can.
-  Future<ContactsAccess> request() async =>
-      _access(await FlutterContacts.permissions.request(PermissionType.read));
+  /// Nothing to ask for in this release.
+  Future<ContactsAccess> request() async => ContactsAccess.blocked;
 
-  /// Opens the app's page in the phone's Settings.
-  Future<void> openSettings() => FlutterContacts.permissions.openSettings();
+  /// Nothing to open in this release.
+  Future<void> openSettings() async {}
 
-  /// Every phone number (as saved) and email address.
-  Future<ContactDetails> read() async {
-    final contacts = await FlutterContacts.getAll(
-      properties: {ContactProperty.phone, ContactProperty.email},
-    );
-    return (
-      phones: [
-        for (final c in contacts)
-          for (final p in c.phones) p.normalizedNumber ?? p.number,
-      ],
-      emails: [
-        for (final c in contacts)
-          for (final e in c.emails) e.address,
-      ],
-    );
-  }
+  /// No contacts in this release.
+  Future<ContactDetails> read() async =>
+      (phones: const <String>[], emails: const <String>[]);
 }
 
 /// Country calling codes by country name or ISO code, for numbers saved
