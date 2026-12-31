@@ -453,21 +453,21 @@ class _SettingsRows extends ConsumerWidget {
           trailing: notifications == null ? null : _RowValue(notifications),
           onTap: () => context.push('/settings/notifications'),
         ),
-        if (signedIn && ref.watch(friendsEnabledProvider))
-          KListRow(
-            key: const Key('more-row-friends-privacy'),
-            leading: const KIcon(KIcons.lock),
-            title: 'Friends privacy',
-            trailing: _RowValue(
-              ref
-                      .watch(friendsSettingsProvider)
-                      .valueOrNull
-                      ?.findability
-                      .label ??
-                  '',
-            ),
-            onTap: () => context.push(kFriendsPrivacyPath),
-          ),
+        // if (signedIn && ref.watch(friendsEnabledProvider))
+        //   KListRow(
+        //     key: const Key('more-row-friends-privacy'),
+        //     leading: const KIcon(KIcons.lock),
+        //     title: 'Friends privacy',
+        //     trailing: _RowValue(
+        //       ref
+        //               .watch(friendsSettingsProvider)
+        //               .valueOrNull
+        //               ?.findability
+        //               .label ??
+        //           '',
+        //     ),
+        //     onTap: () => context.push(kFriendsPrivacyPath),
+        //   ),
         KListRow(
           key: const Key('more-row-appearance'),
           leading: const KIcon(KIcons.moon),
