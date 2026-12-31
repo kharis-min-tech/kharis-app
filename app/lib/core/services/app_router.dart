@@ -9,6 +9,7 @@ import '../../features/calendar/presentation/screens/event_detail_screen.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../../features/friends/presentation/friend_routes.dart';
+import '../../features/friends/providers/friends_providers.dart';
 import '../../features/friends/presentation/screens/find_friends_screen.dart';
 import '../../features/friends/presentation/screens/friend_screen.dart';
 import '../../features/friends/presentation/screens/friends_privacy_screen.dart';
@@ -71,7 +72,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/',
     refreshListenable: notifier,
-    redirect: notifier.redirect,
+    redirect: (context, state) {
+      final location = state.matchedLocation;
+      // Friends links (More, invites at /f/:code) lead nowhere while
+      // Friends is off: Home instead.
+      if ((location == kFriendsPath ||
+              location.startsWith('$kFriendsPath/') ||
+              location.startsWith('/$kInviteSegment/')) &&
+          !ref.read(friendsEnabledProvider)) {
+        return '/home';
+      }
+      return notifier.redirect(context, state);
+    },
     observers: [
       SheetObserver(openSheets),
       // Screen-view analytics; no-op when Firebase isn't initialized.

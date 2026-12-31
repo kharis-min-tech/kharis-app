@@ -47,7 +47,7 @@ const String kPrivacyPolicyUrl = 'https://kharis.org/privacy-policy/';
 /// More always reports what is actually running.
 final appVersionProvider = FutureProvider<String>((ref) async {
   final info = await PackageInfo.fromPlatform();
-  return '${info.version} (${info.buildNumber})';
+  return info.version;
 });
 
 const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -117,7 +117,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final version = ref.watch(appVersionProvider).valueOrNull;
     final signedIn =
         user != null && user.role != 'guest' && user.email.isNotEmpty;
-
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -286,23 +285,23 @@ class _Tiles extends ConsumerWidget {
         // Friends shows once it is switched on (debug builds until the
         // friends backend exists). Until then there is no tile at all: App
         // Review rejects placeholders for features that are not ready.
-        if (ref.watch(friendsModeProvider) == FriendsMode.signedOut)
-          // A guest: Friends needs an account.
-          KMoreTile(
-            key: const Key('more-tile-friends'),
-            icon: KIcons.users,
-            title: 'Friends',
-            meta: 'Sign in to add friends',
-            onTap: () => showFriendsSignIn(context),
-          )
-        else if (ref.watch(friendsEnabledProvider))
-          KMoreTile(
-            key: const Key('more-tile-friends'),
-            icon: KIcons.users,
-            title: 'Friends',
-            meta: ref.watch(friendsSummaryProvider),
-            onTap: () => context.push(kFriendsPath),
-          ),
+        // if (ref.watch(friendsModeProvider) == FriendsMode.signedOut)
+        //   // A guest: Friends needs an account.
+        //   KMoreTile(
+        //     key: const Key('more-tile-friends'),
+        //     icon: KIcons.users,
+        //     title: 'Friends',
+        //     meta: 'Sign in to add friends',
+        //     onTap: () => showFriendsSignIn(context),
+        //   )
+        // else if (ref.watch(friendsEnabledProvider))
+        //   KMoreTile(
+        //     key: const Key('more-tile-friends'),
+        //     icon: KIcons.users,
+        //     title: 'Friends',
+        //     meta: ref.watch(friendsSummaryProvider),
+        //     onTap: () => context.push(kFriendsPath),
+        //   ),
         KMoreTile(
           key: const Key('more-tile-notes'),
           icon: KIcons.note,

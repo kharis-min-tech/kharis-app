@@ -40,10 +40,21 @@ enum FriendsMode {
   /// or log in. No suggestions, and no one else's notes.
   signedOut,
 
-  /// A release build while the backend is not live: More keeps its "Coming
-  /// soon" tile.
+  /// Friends is not offered: a release build without [kFriendsEnabled], or
+  /// one whose backend is not live. No tile, no entry points, and Friends
+  /// links go to Home.
   off,
 }
+
+/// Whether release builds offer Friends: off until it is passed with
+/// `--dart-define=FRIENDS_ENABLED=true`, however the backend answers. Friends
+/// has no report or block yet, which App Review requires of social features
+/// (Guideline 1.2). Debug builds keep Friends for development.
+const bool kFriendsEnabled = bool.fromEnvironment('FRIENDS_ENABLED');
+
+/// Lets a test take the release path of [friendsModeProvider].
+@visibleForTesting
+bool debugFriendsAsRelease = false;
 
 /// Set by tests (see test/flutter_test_config.dart) so no test reaches the
 /// network to find out whether the friends backend is live.
@@ -101,13 +112,15 @@ Future<bool> probeFriendsBackend(
 /// See [FriendsMode].
 final friendsModeProvider = Provider<FriendsMode>((ref) {
   if (debugFriendsModeOverride case final mode?) return mode;
+  final release = !kDebugMode || debugFriendsAsRelease;
+  if (release && !kFriendsEnabled) return FriendsMode.off;
   final live =
       ref.watch(friendsBackendLiveProvider).valueOrNull ??
       ref
               .watch(cacheServiceProvider)
               .getPreference<Object?>('friends_backend_live', null) ==
           true;
-  if (!live && !kDebugMode) return FriendsMode.off;
+  if (!live && release) return FriendsMode.off;
   if (ref.watch(friendsMemberIdProvider) == null) return FriendsMode.signedOut;
   return live ? FriendsMode.live : FriendsMode.sample;
 });
@@ -139,17 +152,18 @@ final friendsSampleDataProvider = Provider<bool>(
 /// is signed in while Friends is on, the "Finding friends" step; otherwise
 /// Home.
 final setupNextPathProvider = Provider<String>((ref) {
-  final member = ref.watch(friendsMemberIdProvider);
-  final mode = ref.watch(friendsModeProvider);
-  if (member == null ||
-      mode == FriendsMode.off ||
-      mode == FriendsMode.signedOut) {
-    return '/home';
-  }
-  final asked = ref
-      .watch(cacheServiceProvider)
-      .getPreference<Object?>(friendsPrivacyAskedKey(member), null);
-  return asked == true ? '/home' : '/friends-privacy';
+  // final member = ref.watch(friendsMemberIdProvider);
+  // final mode = ref.watch(friendsModeProvider);
+  // if (member == null ||
+  //     mode == FriendsMode.off ||
+  //     mode == FriendsMode.signedOut) {
+  //   return '/home';
+  // }
+  // final asked = ref
+  //     .watch(cacheServiceProvider)
+  //     .getPreference<Object?>(friendsPrivacyAskedKey(member), null);
+  // return asked == true ? '/home' : '/friends-privacy';
+  return '/home';
 });
 
 /// Preference set once [member] has seen the "Finding friends" step.
