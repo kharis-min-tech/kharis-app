@@ -23,6 +23,16 @@ class _ScriptedAdapter implements HttpClientAdapter {
     Stream<List<int>>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    // The version's copyright notice, asked for beside the passage.
+    if (!options.uri.path.contains('/passages/')) {
+      return ResponseBody.fromString(
+        '{"copyright":"A notice"}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
+      );
+    }
     final step = script[calls++];
     if (step == null) {
       throw DioException.connectionError(
@@ -89,7 +99,8 @@ void main() {
       ..interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
-            if (options.uri.host != 'api.youversion.com') {
+            if (options.uri.host != 'api.youversion.com' ||
+                options.queryParameters['language_ranges[]'] != 'en') {
               handler.resolve(
                 Response(requestOptions: options, data: {'data': <Object>[]}),
               );

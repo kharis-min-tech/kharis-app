@@ -56,8 +56,8 @@ class BibleFilm {
   final String? copyright;
 }
 
-/// KJV, ESV, NKJV and NLT text, audio and Gospel films, from Bible Brain through
-/// the Kharis API. The Bible Brain key stays on the server.
+/// Bible text, audio and Gospel films from Bible Brain, through the Kharis API.
+/// The Bible Brain key stays on the server.
 class KharisBibleApi {
   KharisBibleApi({required this._dio, String baseUrl = AppURL.baseUrl})
     : _base = Uri.parse(baseUrl).resolve('bible/');
@@ -65,16 +65,39 @@ class KharisBibleApi {
   final Dio _dio;
   final Uri _base;
 
-  /// The API's version codes by YouVersion id. The app names every version
-  /// by its YouVersion id, so a saved choice survives a change of source.
-  static const codes = <int, String>{
+  /// The Ga New Testament is not on our YouVersion key, so it has an id of
+  /// our own, outside YouVersion's range.
+  static const gaBibleId = 1000001;
+
+  /// The versions whose text comes from here, by YouVersion id. The app names
+  /// every version by its YouVersion id, so a saved choice survives a change
+  /// of source.
+  static const _textCodes = <int, String>{
     1: 'KJV',
     59: 'ESV',
     114: 'NKJV',
     116: 'NLT',
+    gaBibleId: 'GA',
   };
 
-  static bool serves(int bibleId) => codes.containsKey(bibleId);
+  /// The versions read from YouVersion whose audio or films come from here.
+  static const _mediaCodes = <int, String>{
+    111: 'NIV',
+    3034: 'BSB',
+    206: 'WEB',
+    110: 'NIRV',
+    1631: 'AKUAPEM',
+    2094: 'ASANTE',
+    1613: 'EWE',
+    911: 'YORUBA',
+    1624: 'IGBO',
+    1614: 'HAUSA',
+  };
+
+  static const codes = <int, String>{..._textCodes, ..._mediaCodes};
+
+  /// Whether the text of [bibleId] comes from here.
+  static bool serves(int bibleId) => _textCodes.containsKey(bibleId);
 
   Future<Object?> _get(String path) async {
     final response = await _dio.get<Map<String, dynamic>>(
@@ -89,6 +112,8 @@ class KharisBibleApi {
   static List<Map<String, dynamic>> _maps(Object? list) =>
       (list as List? ?? const []).cast<Map<String, dynamic>>();
 
+  /// Every version here. Those the app reads from YouVersion are listed for
+  /// their audio and films only.
   Future<List<BibleVersion>> getVersions() async {
     final ids = {for (final e in codes.entries) e.value: e.key};
     return [
@@ -98,6 +123,9 @@ class KharisBibleApi {
             id: id,
             abbreviation: v['code'] as String,
             title: v['title'] as String? ?? '',
+            group: id == gaBibleId
+                ? BibleVersionGroup.ga
+                : BibleVersionGroup.of('en', id),
             audio: {
               for (final testaments in (v['audio'] as Map? ?? const {}).values)
                 for (final t in testaments as List)

@@ -58,18 +58,31 @@ class _TranslationSheetState extends ConsumerState<TranslationSheet> {
                 'Check your connection and retry.',
             onRetry: () => ref.invalidate(biblesProvider),
           ),
-          // Scrolls only when large text makes the list taller than the
-          // screen.
           data: (bibles) => SingleChildScrollView(
-            child: KListGroup(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final b in bibles)
-                  _Translation(
-                    key: Key('bible-version-${b.id}'),
-                    bible: b,
-                    selected: b.id == selected.id,
-                    onTap: () => _choose(b),
+                for (final (i, group) in {
+                  for (final b in bibles) b.group,
+                }.indexed) ...[
+                  if (i > 0) const SizedBox(height: KSpace.x3),
+                  if (bibles.any((b) => b.group != group)) ...[
+                    Semantics(header: true, child: KOverline(group.label)),
+                    const SizedBox(height: KSpace.md),
+                  ],
+                  KListGroup(
+                    children: [
+                      for (final b in bibles)
+                        if (b.group == group)
+                          _Translation(
+                            key: Key('bible-version-${b.id}'),
+                            bible: b,
+                            selected: b.id == selected.id,
+                            onTap: () => _choose(b),
+                          ),
+                    ],
                   ),
+                ],
               ],
             ),
           ),

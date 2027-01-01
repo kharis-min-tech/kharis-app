@@ -14,6 +14,7 @@ import 'package:kharis_app/features/bible/presentation/widgets/study_sheet.dart'
 import 'package:kharis_app/features/bible/presentation/widgets/translation_sheet.dart';
 import 'package:kharis_app/features/home/data/bible_reference.dart';
 import 'package:kharis_app/features/home/data/bible_repository.dart';
+import 'package:kharis_app/features/home/data/kharis_bible_api.dart';
 import 'package:kharis_app/shared/providers/bible_provider.dart';
 import 'package:kharis_app/shared/providers/sermon_provider.dart';
 import 'package:kharis_app/shared/providers/theme_provider.dart';
@@ -108,29 +109,35 @@ Future<void> _chooseInPicker(
   await _passageLoaded(j);
 }
 
-/// Listens to the open chapter until its second verse is being read.
+/// Listens to the open chapter until its second verse is being read, or, for
+/// a recording without verse timing, until it has played a few seconds.
 Future<void> _listenTo(Journey j, String name) async {
   final t = j.tester;
   await tapVisible(t, _inReader(find.byKey(const Key('bible-listen'))));
   BibleListening? now() => j.c.read(bibleListeningProvider);
   final reads = await pumpUntil(
     t,
-    () => (now()?.verse ?? 0) >= 2,
+    () => now()?.audio?.verseStarts.isEmpty ?? false
+        ? now()!.position >= const Duration(seconds: 3)
+        : (now()?.verse ?? 0) >= 2,
     timeout: const Duration(seconds: 45),
   );
+  final timed = now()?.audio?.verseStarts.isNotEmpty ?? false;
   j.check(
     reads && now()!.status == ListeningStatus.playing,
-    '$name plays and follows the text (verse ${now()?.verse}, '
+    '$name plays${timed ? ' and follows the text' : ''} (verse ${now()?.verse}, '
     '${now()?.status.name}, ${now()?.duration?.inSeconds}s long)',
   );
-  j.check(
-    find
-        .byType(KVerse)
-        .evaluate()
-        .expand((e) => (e.widget as KVerse).parts)
-        .any((p) => p.marked && p.number == now()?.verse),
-    '$name marks verse ${now()?.verse} as it is read',
-  );
+  if (timed) {
+    j.check(
+      find
+          .byType(KVerse)
+          .evaluate()
+          .expand((e) => (e.widget as KVerse).parts)
+          .any((p) => p.marked && p.number == now()?.verse),
+      '$name marks verse ${now()?.verse} as it is read',
+    );
+  }
   await j.shot('listening-${name.toLowerCase()}');
   await tapVisible(t, _inReader(find.byKey(const Key('bible-listen-close'))));
   j.check(await pumpUntil(t, () => now() == null), '$name stops when closed');
@@ -139,7 +146,10 @@ Future<void> _listenTo(Journey j, String name) async {
 /// Plays the open chapter's film for a moment.
 Future<void> _watch(Journey j) async {
   final t = j.tester;
-  await tapVisible(t, _inReader(find.byKey(const Key('bible-watch'))));
+  final watch = _inReader(find.byKey(const Key('bible-watch')));
+  // The films load after the text.
+  await pumpUntilFound(t, watch);
+  await tapVisible(t, watch);
   VideoPlayerValue? now() => find
       .byType(VideoPlayer)
       .evaluate()
@@ -454,11 +464,11 @@ Future<void> bibleJourney(Journey j) async {
     );
     final screen = t.view.physicalSize.height / t.view.devicePixelRatio;
     j.check(
-      listed.every((v) {
+      listed.where((v) => v.group == BibleVersionGroup.english).every((v) {
         final row = find.byKey(Key('bible-version-${v.id}'));
         return row.evaluate().isNotEmpty && t.getRect(row).bottom <= screen;
       }),
-      'every translation is on screen without scrolling',
+      'the church\u2019s own translations are on screen without scrolling',
     );
     if (!shownSheet) {
       shownSheet = true;
@@ -511,7 +521,7 @@ Future<void> bibleJourney(Journey j) async {
     await chooseVersion(111);
   }
 
-  // ── KJV, ESV, NKJV and NLT, from the Kharis API ──────────────────────────
+  // ── Versions with audio or films from the Kharis API ─────────────────────
   final onOffer = await j.c.read(biblesProvider.future);
   final john = books.firstWhere((b) => b.usfm == 'JHN');
   for (final (id, name, words) in const [
@@ -519,6 +529,16 @@ Future<void> bibleJourney(Journey j) async {
     (59, 'ESV', 'his only Son'),
     (114, 'NKJV', 'only begotten Son'),
     (116, 'NLT', 'his one and only Son'),
+    (3034, 'BSB', 'His one and only Son'),
+    (206, 'WEBUS', 'only born Son'),
+    (110, 'NIrV', 'his one and only Son'),
+    (1631, 'AKNA', 'Onyankopɔn'),
+    (2094, 'ASNA', 'Onyankopɔn'),
+    (KharisBibleApi.gaBibleId, 'GA', 'Nyɔŋmɔ'),
+    (1613, 'AL', 'Mawu'),
+    (911, 'BMYO', 'Ọlọ́run'),
+    (1624, 'BIU', 'Chineke'),
+    (1614, 'SRK', 'Allah'),
   ]) {
     if (!onOffer.any((v) => v.id == id)) {
       j.note('DATA: the Kharis API does not serve $name yet');
@@ -530,21 +550,27 @@ Future<void> bibleJourney(Journey j) async {
       within: _inReader(find.byKey(const Key('bible-text'))),
     ).join(' ');
     j.check(
-      _label(t) == 'John 3' && text.contains(words),
+      _label(t).endsWith(' 3') && text.contains(words),
       '$name John 3 reads "$words" (shows "${_label(t)}")',
     );
     j.check(
       toolbarVersion().contains(name),
       'the toolbar reads "$name" ("${toolbarVersion()}")',
     );
+    final notice = (await j.c.read(
+      passageProvider((usfm: 'JHN.3', bibleId: id, abbrev: name)).future,
+    )).copyright;
+    j.check(notice?.isNotEmpty ?? false, '$name shows a copyright notice');
     await _listenTo(j, name);
     if (id == 1) await _watch(j);
+    if (id == 1 || id >= 206) await j.shot('version-$name');
   }
   await chooseVersion(111);
   j.check(
     _inReader(find.byKey(const Key('bible-listen'))).evaluate().isEmpty,
     'NIV has no audio, so no Listen button',
   );
+  if (onOffer.any((v) => v.id == 111 && v.hasFilms)) await _watch(j);
   final restored = j.c.read(selectedBibleProvider);
   j.check(restored.id == 111, 'NIV restored (now ${restored.abbreviation})');
   j.check(
