@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'package:kharis_app/core/constants/api_config.dart';
+
 /// Reuses YouVersion replies on this device for exactly as long as their
-/// `Cache-Control` header allows, as YouVersion asks of apps. Its rate limit
-/// is per app key, which every member's phone shares, so a repeated request
-/// here can cost another member their chapter.
+/// `Cache-Control` header allows, as YouVersion asks of apps, so a chapter
+/// opened today opens again at once.
 ///
 /// Expired replies are deleted, never shown: publishers license Bible text for
 /// display, not for keeping. Any trouble with the store means asking the
@@ -19,7 +20,8 @@ class YouVersionCache extends Interceptor {
   Future<LazyBox<dynamic>?>? _box;
 
   static bool _isYouVersion(RequestOptions options) =>
-      options.method == 'GET' && options.uri.host == 'api.youversion.com';
+      options.method == 'GET' &&
+      '${options.uri}'.startsWith('${AppURL.baseUrl}${AppURL.youVersion}/');
 
   Future<LazyBox<dynamic>?> _store() => _box ??= () async {
     try {

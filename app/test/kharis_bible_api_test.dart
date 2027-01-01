@@ -20,7 +20,7 @@ class _Server {
           requests.add(options);
           // Each language is its own request: `/v1/bibles?ak`, or the bare
           // path for English.
-          final language = options.queryParameters['language_ranges[]'];
+          final language = options.queryParameters['language'];
           final body =
               answers[language == null || language == 'en'
                   ? options.uri.path
@@ -82,11 +82,11 @@ const _versions = {
 
 /// The languages the key has nothing for.
 const _noOthers = {
-  '/v1/bibles?ak': <String, Object?>{},
-  '/v1/bibles?ee': <String, Object?>{},
-  '/v1/bibles?yo': <String, Object?>{},
-  '/v1/bibles?ig': <String, Object?>{},
-  '/v1/bibles?ha': <String, Object?>{},
+  '/api/bible/youversion/bibles?ak': <String, Object?>{},
+  '/api/bible/youversion/bibles?ee': <String, Object?>{},
+  '/api/bible/youversion/bibles?yo': <String, Object?>{},
+  '/api/bible/youversion/bibles?ig': <String, Object?>{},
+  '/api/bible/youversion/bibles?ha': <String, Object?>{},
 };
 
 void main() {
@@ -96,7 +96,7 @@ void main() {
       'API, and leaves out those numbered differently', () async {
     final server = _Server({
       ..._noOthers,
-      '/v1/bibles': {
+      '/api/bible/youversion/bibles': {
         'data': [
           {'id': 42, 'abbreviation': 'CPDV', 'title': 'Catholic Public Domain'},
           {'id': 130, 'abbreviation': 'TOJB2011', 'title': 'Orthodox Jewish'},
@@ -104,7 +104,7 @@ void main() {
           {'id': 111, 'abbreviation': 'NIV11', 'localized_abbreviation': 'NIV'},
         ],
       },
-      '/v1/bibles?yo': {
+      '/api/bible/youversion/bibles?yo': {
         'data': [
           {'id': 911, 'abbreviation': 'YCB', 'localized_abbreviation': 'BMYO'},
         ],
@@ -134,7 +134,7 @@ void main() {
         ],
       },
     });
-    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    final repo = BibleRepository(dio: server.dio);
     final versions = await repo.getBibles();
 
     expect(versions.map((v) => (v.group.label, v.abbreviation)), [
@@ -155,15 +155,15 @@ void main() {
       'for again', () async {
     final server = _Server({
       ..._noOthers,
-      '/v1/bibles': _youVersion,
+      '/api/bible/youversion/bibles': _youVersion,
       '/api/bible/versions': _versions,
-    })..answers.remove('/v1/bibles?ha');
-    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    })..answers.remove('/api/bible/youversion/bibles?ha');
+    final repo = BibleRepository(dio: server.dio);
 
     expect((await repo.getBibles()).map((v) => v.id), [111, 1, 114, 116]);
     expect(repo.versionsIncomplete, isTrue);
 
-    server.answers['/v1/bibles?ha'] = {
+    server.answers['/api/bible/youversion/bibles?ha'] = {
       'data': [
         {'id': 1614, 'abbreviation': 'HCB', 'title': 'Hausa Contemporary'},
       ],
@@ -175,16 +175,18 @@ void main() {
   test('a YouVersion chapter carries its publisher\u2019s notice, asked for '
       'again until it loads', () async {
     final server = _Server({
-      '/v1/bibles/111/passages/JHN.3': {
+      '/api/bible/youversion/bibles/111/passages/JHN.3': {
         'content':
             '<div class="p"><span class="yv-vlbl">16</span>For God so</div>',
         'reference': 'John 3',
       },
     });
-    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    final repo = BibleRepository(dio: server.dio);
     expect((await repo.getPassage('JHN.3')).copyright, isNull);
 
-    server.answers['/v1/bibles/111'] = {'copyright': 'NIV\u00ae notice'};
+    server.answers['/api/bible/youversion/bibles/111'] = {
+      'copyright': 'NIV\u00ae notice',
+    };
     expect((await repo.getPassage('JHN.3')).copyright, 'NIV\u00ae notice');
 
     final asked = server.requests.length;
@@ -196,10 +198,10 @@ void main() {
       'what they offer', () async {
     final server = _Server({
       ..._noOthers,
-      '/v1/bibles': _youVersion,
+      '/api/bible/youversion/bibles': _youVersion,
       '/api/bible/versions': _versions,
     });
-    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    final repo = BibleRepository(dio: server.dio);
     final versions = await repo.getBibles();
 
     expect(versions.map((v) => v.id), [111, 1, 114, 116]);
@@ -214,8 +216,11 @@ void main() {
 
   test('while the Kharis API is down the rest are offered, and it is asked '
       'again', () async {
-    final server = _Server({..._noOthers, '/v1/bibles': _youVersion});
-    final repo = BibleRepository(dio: server.dio, appKey: 'test');
+    final server = _Server({
+      ..._noOthers,
+      '/api/bible/youversion/bibles': _youVersion,
+    });
+    final repo = BibleRepository(dio: server.dio);
 
     expect((await repo.getBibles()).map((v) => v.id), [111]);
     expect(repo.versionsIncomplete, isTrue);
@@ -251,7 +256,7 @@ void main() {
         },
       },
     });
-    final repo = BibleRepository(dio: server.dio, appKey: '');
+    final repo = BibleRepository(dio: server.dio);
     final passage = await repo.getPassage('PSA.23', bibleId: 59);
 
     expect(passage.bibleAbbreviation, 'ESV');
@@ -283,10 +288,7 @@ void main() {
         ],
       },
     });
-    final books = await BibleRepository(
-      dio: server.dio,
-      appKey: '',
-    ).getBooks(1);
+    final books = await BibleRepository(dio: server.dio).getBooks(1);
     expect(books.single.title, 'John');
     expect(books.single.chapters, [1, 2, 3]);
     expect(books.single.verseCounts, {3: 36});
@@ -306,7 +308,7 @@ void main() {
         },
       },
     });
-    final audio = await BibleRepository(dio: server.dio, appKey: '').getAudio(
+    final audio = await BibleRepository(dio: server.dio).getAudio(
       const BibleLocation('JHN', 3),
       bibleId: 1,
       style: BibleAudioStyle.drama,
@@ -336,7 +338,6 @@ void main() {
     });
     final films = await BibleRepository(
       dio: server.dio,
-      appKey: '',
     ).getFilms(const BibleLocation('JHN', 3), bibleId: 1);
     expect(films.single.playlist.host, server.requests.single.uri.host);
     expect(

@@ -107,6 +107,10 @@ class AppURL {
     'KHARIS_API_URL',
     defaultValue: "https://kharis-app-backend.itadmin-a94.workers.dev/api/",
   );
+
+  /// YouVersion's versions, in its own JSON. The server holds the key and one
+  /// saved copy of each reply for every member.
+  static const String youVersion = "bible/youversion";
   static const String registerUser = "auth/register";
   static const String loginUser = "auth/login";
   static const String logoutUser = "auth/logout";

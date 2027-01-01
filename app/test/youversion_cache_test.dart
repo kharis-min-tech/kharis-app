@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/features/home/data/youversion_cache.dart';
 
 class _Server implements HttpClientAdapter {
@@ -57,7 +58,7 @@ void main() {
       YouVersionCache(open: () => Hive.openLazyBox<dynamic>('replies$name')),
     );
 
-  const list = 'https://api.youversion.com/v1/bibles?language_ranges[]=';
+  const list = '${AppURL.baseUrl}${AppURL.youVersion}/bibles?language=';
 
   Future<int> ask(Dio dio, [String url = '${list}en']) async {
     final reply = await dio.get<Map<String, dynamic>>(url);

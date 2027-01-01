@@ -54,7 +54,7 @@ class _ScriptedAdapter implements HttpClientAdapter {
 }
 
 BibleRepository _repo(_ScriptedAdapter adapter) =>
-    BibleRepository(dio: Dio()..httpClientAdapter = adapter, appKey: 'test');
+    BibleRepository(dio: Dio()..httpClientAdapter = adapter);
 
 void main() {
   setUp(() => BibleRepository.retryDelay = Duration.zero);
@@ -99,8 +99,8 @@ void main() {
       ..interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
-            if (options.uri.host != 'api.youversion.com' ||
-                options.queryParameters['language_ranges[]'] != 'en') {
+            if (!options.uri.path.contains('/youversion/') ||
+                options.queryParameters['language'] != 'en') {
               handler.resolve(
                 Response(requestOptions: options, data: {'data': <Object>[]}),
               );
@@ -113,7 +113,7 @@ void main() {
           },
         ),
       );
-    final repo = BibleRepository(dio: dio, appKey: 'test');
+    final repo = BibleRepository(dio: dio);
 
     await expectLater(repo.getBibles(), throwsA(isA<StateError>()));
     body = '{"data":[{"id":111,"abbreviation":"NIV","title":"NIV"}]}';

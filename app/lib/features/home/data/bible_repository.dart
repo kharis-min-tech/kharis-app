@@ -1,20 +1,17 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:kharis_app/core/constants/api_config.dart';
 import 'package:kharis_app/core/constants/bible_books.dart';
 import 'package:kharis_app/features/home/data/kharis_bible_api.dart';
 import 'package:kharis_app/features/home/data/youversion_cache.dart';
 
-/// Fetches Bible passage text and version metadata. The YouVersion Platform
-/// API serves most versions; the Kharis API ([KharisBibleApi]) serves KJV,
-/// ESV, NKJV, NLT and Ga, and the audio and films of the rest.
-///
-/// The YouVersion key is injected at build time via --dart-define (never committed):
-///   flutter build web --dart-define-from-file=env.json
+/// Fetches Bible passage text and version metadata from the Kharis API. Most
+/// versions are YouVersion's, passed through in its own JSON; [KharisBibleApi]
+/// has KJV, ESV, NKJV, NLT and Ga, and the audio and films of the rest. The
+/// keys of both stay on the server.
 class BibleRepository {
-  /// [appKey] defaults to the build-time `YOUVERSION_API_KEY` define.
-  BibleRepository({Dio? dio, String? appKey})
-    : _dio = dio ?? (Dio(_dioOptions)..interceptors.add(YouVersionCache())),
-      _key = appKey ?? _appKey;
+  BibleRepository({Dio? dio})
+    : _dio = dio ?? (Dio(_dioOptions)..interceptors.add(YouVersionCache()));
 
   /// Bounds every request so a stalled connection ends in the reader's
   /// error view with Retry instead of a spinner that never resolves.
@@ -23,10 +20,7 @@ class BibleRepository {
     receiveTimeout: const Duration(seconds: 20),
   );
 
-  static const _base = 'https://api.youversion.com/v1';
-  static const _appKey = String.fromEnvironment('YOUVERSION_API_KEY');
-
-  final String _key;
+  static const _base = '${AppURL.baseUrl}${AppURL.youVersion}';
 
   /// NIV 2011 - the default reading translation.
   static const defaultBibleId = 111;
@@ -95,18 +89,6 @@ class BibleRepository {
   bool get versionsIncomplete => _versionsIncomplete;
   bool _versionsIncomplete = false;
 
-  Options get _options {
-    if (_key.isEmpty) {
-      throw StateError(
-        'YOUVERSION_API_KEY missing. Build with '
-        '--dart-define-from-file=env.json (see env.example.json).',
-      );
-    }
-    return Options(
-      headers: {'x-yvp-app-key': _key, 'Accept': 'application/json'},
-    );
-  }
-
   /// Lists the approved Bible versions our keys license: English first, then
   /// the other languages, each with the audio and films the Kharis API has.
   /// Only the English list must load; while another source does not answer,
@@ -149,8 +131,7 @@ class BibleRepository {
   Future<List<BibleVersion>> _youVersionBibles(String tag) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '$_base/bibles',
-      queryParameters: {'language_ranges[]': tag, 'page_size': 99},
-      options: _options,
+      queryParameters: {'language': tag},
     );
     return [
       for (final b
@@ -176,7 +157,6 @@ class BibleRepository {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
         '$_base/bibles/$bibleId',
-        options: _options,
       );
       return _notices[bibleId] = (response.data?['copyright'] as String? ?? '')
           .trim();
@@ -200,10 +180,7 @@ class BibleRepository {
     }
 
     final response = await _withRetry(
-      () => _dio.get<Map<String, dynamic>>(
-        '$_base/bibles/$bibleId/books',
-        options: _options,
-      ),
+      () => _dio.get<Map<String, dynamic>>('$_base/bibles/$bibleId/books'),
     );
     final data = (response.data?['data'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
@@ -272,12 +249,6 @@ class BibleRepository {
     final response = await _withRetry(
       () => _dio.get<Map<String, dynamic>>(
         '$_base/bibles/$bibleId/passages/$usfmId',
-        queryParameters: {
-          'format': 'html',
-          'include_headings': 'true',
-          'include_notes': 'true',
-        },
-        options: _options,
       ),
     );
 
