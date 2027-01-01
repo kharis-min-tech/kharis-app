@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
+import '../../features/home/data/daily_rotation.dart';
+import 'clock_provider.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1479,9 +1482,42 @@ final dailyContentProvider = StreamProvider<DailyContent?>((ref) {
   return ref.watch(dailyContentRepositoryProvider).watchTodaysContent();
 });
 
-/// Today's Content Studio Daily Message; `null` when there is none.
-final dailyMessageProvider = StreamProvider<DailyMessage?>((ref) {
-  return ref.watch(dailyContentRepositoryProvider).watchTodaysMessage();
+/// Re-evaluate on local midnight and after returning from a suspended app.
+final dailyDayProvider = Provider.autoDispose<DateTime>((ref) {
+  final now = ref.watch(clockProvider)();
+  final next = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(next.difference(now), ref.invalidateSelf);
+  final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  ref.onDispose(listener.dispose);
+  return now;
+});
+
+final studioDailyProvider = FutureProvider.autoDispose<DailyMessage?>((
+  ref,
+) async {
+  ref.watch(dailyDayProvider);
+  final repository = ref.watch(dailyContentRepositoryProvider);
+  // Wait for the fresh result so yesterday's cache never masks a scheduled day.
+  return repository.watchTodaysMessage().last;
+});
+
+final dailyMessageProvider = StreamProvider.autoDispose<DailyMessage?>((ref) {
+  final day = ref.watch(dailyDayProvider);
+  final studio = ref.watch(studioDailyProvider);
+  if (studio.isLoading) return ref.watch(studioDailyProvider.future).asStream();
+  final manual = studio.valueOrNull;
+  if (manual != null) return Stream.value(manual);
+  final library = ref.watch(homeLatestSermonsProvider);
+  final source = ref.watch(sermonRepositoryProvider);
+  return Stream.value(
+    selectDailyMessage(
+      day: day,
+      manual: null,
+      newestFirst: library,
+      calendar: source is R2MessagesRepository ? source.dailyPicks : const {},
+    ),
+  );
 });
 
 // ── News ──────────────────────────────────────────────────────────────────────

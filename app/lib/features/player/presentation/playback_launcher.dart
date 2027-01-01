@@ -41,6 +41,7 @@ Future<void> startPlayback(
   List<Sermon>? queue,
   String? title,
   MediaMode? mode,
+  Duration? audioStartAt,
 }) {
   // Reentry latch: a double-tap fires a second call before the incoming route
   // covers the row. Without this, each tap stacks another MediaPlayerScreen —
@@ -64,6 +65,7 @@ Future<void> startPlayback(
     sermon,
     queue: items,
     title: name,
+    startAt: audioStartAt,
   );
   if (sermon.hasAudio) {
     _pushPlayer(navigator, sermon, MediaMode.audio, items, name);
