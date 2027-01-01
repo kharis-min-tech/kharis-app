@@ -11,9 +11,6 @@ import 'package:kharis_app/core/services/notification_service.dart'
 import 'package:kharis_app/core/utils/service_time.dart' show startMinutes;
 import 'package:kharis_app/features/feedback/data/app_feedback_repository.dart';
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
-import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
-import 'package:kharis_app/features/friends/providers/friends_providers.dart';
-import 'package:kharis_app/features/friends/providers/friends_sync.dart';
 import 'package:kharis_app/features/home/presentation/widgets/campus_card.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart'
     show weekdayIndex;

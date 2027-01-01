@@ -14,8 +14,6 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- "Use my location" in the branch picker: approximate only. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- Friends: "Find friends from contacts", only when the member asks. -->
-    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application
         android:label="Kharis Church"
         android:name="${applicationName}"

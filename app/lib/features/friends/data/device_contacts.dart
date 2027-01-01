@@ -16,11 +16,12 @@ typedef ContactDetails = ({List<String> phones, List<String> emails});
 /// The phone's contacts. A class so tests can stand in for the platform.
 ///
 /// This release has no Friends, so the app does not read contacts at all:
-/// the contacts plugin and the iOS Contacts permission are left out (App
-/// Review asks why an app links contacts access it does not need). Access is
+/// the contacts plugin and both platforms' Contacts permissions are left out
+/// (store reviews ask why an app has contacts access it does not need). Access is
 /// always [ContactsAccess.blocked] and there are no contacts. To bring back
 /// Find friends from contacts, restore the flutter_contacts version of this
-/// class, the dependency and NSContactsUsageDescription.
+/// class, the dependency, NSContactsUsageDescription (iOS) and READ_CONTACTS
+/// (Android).
 class DeviceContacts {
   const DeviceContacts();
 
