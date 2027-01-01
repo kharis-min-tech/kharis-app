@@ -221,6 +221,8 @@ class _FriendScreenState extends ConsumerState<FriendScreen> {
                             FriendNotesFeed(notes: notes, showWho: false),
                           ],
                           const SizedBox(height: KSpace.section),
+                          MuteNudgesRow(friend: friend),
+                          const SizedBox(height: KSpace.md),
                           KButton(
                             key: const Key('friend-remove'),
                             label: 'Remove friend',

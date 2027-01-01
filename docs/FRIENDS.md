@@ -116,7 +116,8 @@ be invited by text, WhatsApp or any app.
 Each member chooses who can find them: **Everyone** (the default), **My
 branch**, or **No one**. It applies to search, suggestions and contacts; a
 friend code always works. It is asked once at the end of setting up a new
-account, and can be changed in Friends and Settings.
+account (the "Finding friends" step, which also shows the first Suggested
+for you), and can be changed in Friends and Settings.
 
 Search matches the start of a first, last or display name from the first
 letter, 10 at a time, friends first, then your branch. Results show first and
@@ -153,8 +154,8 @@ time zone.
   notification and in their inbox; otherwise it waits for 8am.
 - The friend replies in one tap ("Thanks for the nudge! 🙏", "On it! 👍"); the
   reply, friend requests and accepts go to the in-app inbox only.
-- Muting someone's nudges is never shown to them (API ready; the app's
-  screen for it is a follow-up).
+- **Mute nudges from …** on a friend's page stops their nudges reaching
+  you. They are never told: on their side the nudge still looks sent.
 
 ## Sample data
 
@@ -206,9 +207,7 @@ Full shapes are in `/api-docs`.
 
 ## Still to do
 
-- Muting nudges in the app (the API is ready).
 - The App Store id for invite links (`AppLinks.appStoreUrl`).
-- Deciding whether suggestions also show right after onboarding.
 - The privacy policy: church membership is special-category data under UK
   GDPR, and search, suggestions and contacts show who is a member.
 - iOS `Podfile.lock` picks up `flutter_contacts` and `flutter_timezone` on the

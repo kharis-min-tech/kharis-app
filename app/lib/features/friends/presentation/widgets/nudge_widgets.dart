@@ -159,3 +159,47 @@ class _FriendTodayCardState extends ConsumerState<FriendTodayCard> {
     );
   }
 }
+
+/// "Mute nudges from Ade": their nudges stop reaching the member. They are
+/// never told; on their side the nudge still looks sent.
+class MuteNudgesRow extends ConsumerWidget {
+  const MuteNudgesRow({super.key, required this.friend});
+
+  final Friend friend;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted =
+        ref.watch(nudgeMutesProvider).valueOrNull?.contains(friend.id) ?? false;
+    return KListGroup(
+      children: [
+        KListRow(
+          key: const Key('friend-mute-nudges'),
+          title: 'Mute nudges from ${friend.firstName}',
+          meta: muted
+              ? "You won't get their nudges. They aren't told."
+              : "Stop their nudges. They won't be told.",
+          trailing: KSwitch(
+            value: muted,
+            semanticLabel: 'Mute nudges from ${friend.firstName}',
+            onChanged: (value) async {
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                await ref
+                    .read(nudgeMutesProvider.notifier)
+                    .setMuted(friend.id, muted: value);
+              } catch (error) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(ApiError.describe(error)),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
