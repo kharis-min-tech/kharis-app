@@ -233,13 +233,12 @@ Future<String?> fetchTextOrNull(String url) async {
   }
 }
 
-/// English Bible versions YouVersion offers this app key.
+/// English Bible versions YouVersion offers the church's key, as the Kharis
+/// API passes them on.
 Future<List<({int id, String abbreviation})>> youVersionBibles() async {
-  const key = String.fromEnvironment('YOUVERSION_API_KEY');
   final res = await _dio.get<Map<String, dynamic>>(
-    'https://api.youversion.com/v1/bibles',
-    queryParameters: {'language_ranges[]': 'en', 'page_size': 50},
-    options: Options(headers: {'x-yvp-app-key': key}),
+    '${AppURL.baseUrl}${AppURL.youVersion}/bibles',
+    queryParameters: {'language': 'en'},
   );
   return [
     for (final b in (res.data?['data'] as List? ?? const []))
@@ -251,10 +250,8 @@ Future<List<({int id, String abbreviation})>> youVersionBibles() async {
 Future<List<({String usfm, String title, int chapters})>> youVersionBooks(
   int bibleId,
 ) async {
-  const key = String.fromEnvironment('YOUVERSION_API_KEY');
   final res = await _dio.get<Map<String, dynamic>>(
-    'https://api.youversion.com/v1/bibles/$bibleId/books',
-    options: Options(headers: {'x-yvp-app-key': key}),
+    '${AppURL.baseUrl}${AppURL.youVersion}/bibles/$bibleId/books',
   );
   return [
     for (final b in (res.data?['data'] as List? ?? const []))

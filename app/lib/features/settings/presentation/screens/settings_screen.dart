@@ -11,10 +11,6 @@ import 'package:kharis_app/core/services/notification_service.dart'
 import 'package:kharis_app/core/utils/service_time.dart' show startMinutes;
 import 'package:kharis_app/features/feedback/data/app_feedback_repository.dart';
 import 'package:kharis_app/features/feedback/presentation/feedback_sheet.dart';
-import 'package:kharis_app/features/friends/presentation/friend_routes.dart';
-import 'package:kharis_app/features/friends/presentation/widgets/friends_sign_in.dart';
-import 'package:kharis_app/features/friends/providers/friends_providers.dart';
-import 'package:kharis_app/features/friends/providers/friends_sync.dart';
 import 'package:kharis_app/features/home/presentation/widgets/campus_card.dart';
 import 'package:kharis_app/features/onboarding/data/branch_repository.dart'
     show weekdayIndex;
@@ -39,15 +35,17 @@ import 'package:kharis_app/ui/components/components.dart';
 /// Church contact page (verified 200). The old `/help` path is a 404.
 const String kHelpUrl = 'https://kharis.org/contact-us/';
 
-/// Church privacy policy (verified 200). kharis.org publishes no terms of
-/// service page, so none is linked.
-const String kPrivacyPolicyUrl = 'https://kharis.org/privacy-policy/';
+/// The app's privacy policy: what it collects, its providers, retention and
+/// account deletion (the repo's privacy-policy.html, on its own Firebase
+/// Hosting site). Also the Privacy Policy URL in App Store Connect. No terms
+/// of service page exists, so none is linked.
+const String kPrivacyPolicyUrl = 'https://kharis-privacy.web.app';
 
 /// The installed build, e.g. `1.0.0 (1)`, read from the platform bundle so
 /// More always reports what is actually running.
 final appVersionProvider = FutureProvider<String>((ref) async {
   final info = await PackageInfo.fromPlatform();
-  return '${info.version} (${info.buildNumber})';
+  return info.version;
 });
 
 const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -117,7 +115,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final version = ref.watch(appVersionProvider).valueOrNull;
     final signedIn =
         user != null && user.role != 'guest' && user.email.isNotEmpty;
-
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -283,41 +280,26 @@ class _Tiles extends ConsumerWidget {
 
     return KMoreTileGrid(
       children: [
-        // Friends opens once it is switched on (debug builds until the
-        // friends backend exists); until then the tile holds its place and
-        // says so when tapped.
-        if (ref.watch(friendsModeProvider) == FriendsMode.signedOut)
-          // A guest: Friends needs an account.
-          KMoreTile(
-            key: const Key('more-tile-friends'),
-            icon: KIcons.users,
-            title: 'Friends',
-            meta: 'Sign in to add friends',
-            onTap: () => showFriendsSignIn(context),
-          )
-        else if (ref.watch(friendsEnabledProvider))
-          KMoreTile(
-            key: const Key('more-tile-friends'),
-            icon: KIcons.users,
-            title: 'Friends',
-            meta: ref.watch(friendsSummaryProvider),
-            onTap: () => context.push(kFriendsPath),
-          )
-        else
-          KMoreTile(
-            key: const Key('more-tile-friends'),
-            icon: KIcons.users,
-            title: 'Friends',
-            meta: 'Coming soon',
-            onTap: () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                const SnackBar(
-                  content: Text('Friends is coming soon.'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              ),
-          ),
+        // Friends shows once it is switched on (debug builds until the
+        // friends backend exists). Until then there is no tile at all: App
+        // Review rejects placeholders for features that are not ready.
+        // if (ref.watch(friendsModeProvider) == FriendsMode.signedOut)
+        //   // A guest: Friends needs an account.
+        //   KMoreTile(
+        //     key: const Key('more-tile-friends'),
+        //     icon: KIcons.users,
+        //     title: 'Friends',
+        //     meta: 'Sign in to add friends',
+        //     onTap: () => showFriendsSignIn(context),
+        //   )
+        // else if (ref.watch(friendsEnabledProvider))
+        //   KMoreTile(
+        //     key: const Key('more-tile-friends'),
+        //     icon: KIcons.users,
+        //     title: 'Friends',
+        //     meta: ref.watch(friendsSummaryProvider),
+        //     onTap: () => context.push(kFriendsPath),
+        //   ),
         KMoreTile(
           key: const Key('more-tile-notes'),
           icon: KIcons.note,
@@ -468,21 +450,21 @@ class _SettingsRows extends ConsumerWidget {
           trailing: notifications == null ? null : _RowValue(notifications),
           onTap: () => context.push('/settings/notifications'),
         ),
-        if (signedIn && ref.watch(friendsEnabledProvider))
-          KListRow(
-            key: const Key('more-row-friends-privacy'),
-            leading: const KIcon(KIcons.lock),
-            title: 'Friends privacy',
-            trailing: _RowValue(
-              ref
-                      .watch(friendsSettingsProvider)
-                      .valueOrNull
-                      ?.findability
-                      .label ??
-                  '',
-            ),
-            onTap: () => context.push(kFriendsPrivacyPath),
-          ),
+        // if (signedIn && ref.watch(friendsEnabledProvider))
+        //   KListRow(
+        //     key: const Key('more-row-friends-privacy'),
+        //     leading: const KIcon(KIcons.lock),
+        //     title: 'Friends privacy',
+        //     trailing: _RowValue(
+        //       ref
+        //               .watch(friendsSettingsProvider)
+        //               .valueOrNull
+        //               ?.findability
+        //               .label ??
+        //           '',
+        //     ),
+        //     onTap: () => context.push(kFriendsPrivacyPath),
+        //   ),
         KListRow(
           key: const Key('more-row-appearance'),
           leading: const KIcon(KIcons.moon),

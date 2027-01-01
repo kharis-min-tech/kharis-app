@@ -38,7 +38,7 @@
 - **Note:** Read-only source. Can link to Spotify but cannot play inline without Spotify SDK.
 
 ### 4. YouVersion Platform (Bible text)
-- **API:** `https://api.youversion.com/v1`, header `x-yvp-app-key` (`YOUVERSION_API_KEY` dart-define, from `app/env.json`)
+- **API:** the Kharis API, `/api/bible/youversion`, which passes on YouVersion's own JSON. The key is a secret on the server, where members share one saved copy of each reply for as long as YouVersion allows
 - **Used by:** the in-app Bible reader (More > Bible, Home's Today's reading, `/reading`, `/bible`)
 - `/bibles` lists the licensed versions (NIV default; the member's choice is remembered on the device)
 - `/bibles/{id}/books` gives each version's books, chapters and verse counts (versions differ: NT-only, partial OT, deuterocanon). The app keeps only the 66-book Protestant canon, in canonical order (`BibleRepository.getBooks`), so deuterocanon/apocrypha books are never listed, searched or stepped into; the bundled 66-book table in `app/lib/core/constants/bible_books.dart` is the offline fallback
@@ -102,7 +102,7 @@ Events / News ──→ [Admin Dashboard] ──→ Firestore ──→ App
 | Firebase | google-services.json / GoogleService-Info.plist | Firebase Console |
 | SoundCloud | None needed (RSS is public) | — |
 | FCM | Server key | Firebase Console |
-| YouVersion Platform | App key (`YOUVERSION_API_KEY`) | [platform.youversion.com](https://platform.youversion.com) |
+| YouVersion Platform | App key, a secret on the Kharis API (never in the app) | [platform.youversion.com](https://platform.youversion.com) |
 
 ---
 

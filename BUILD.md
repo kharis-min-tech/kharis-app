@@ -46,7 +46,7 @@ Every build passes `--dart-define-from-file=env.json`. The file is gitignored;
 
 ```bash
 cd app
-cp env.example.json env.json   # then fill in YOUVERSION_API_KEY and YOUTUBE_API_KEY
+cp env.example.json env.json   # then fill in YOUTUBE_API_KEY
 ```
 
 CI writes the same file from the `ENV_JSON` repository secret (a verbatim copy

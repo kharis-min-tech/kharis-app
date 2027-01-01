@@ -795,7 +795,7 @@ void main() {
       await tester.ensureVisible(find.text('Privacy policy'));
       await tester.tap(find.text('Privacy policy'));
       await tester.pumpAndSettle();
-      expect(_launched, ['https://kharis.org/privacy-policy/']);
+      expect(_launched, ['https://kharis-privacy.web.app']);
     });
 
     testWidgets('role selection offers each way in once: first-timers and '

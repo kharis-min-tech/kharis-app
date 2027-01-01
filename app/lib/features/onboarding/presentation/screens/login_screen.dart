@@ -33,8 +33,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
+  /// True while this screen's own sign-in runs. Register, pushed above,
+  /// shares [onboardingProvider]: its sign-up must not drive this screen.
+  bool _signingIn = false;
+
   Future<void> _signIn() async {
     if (!_formKey.currentState!.validate()) return;
+    _signingIn = true;
     ref
         .read(onboardingProvider.notifier)
         .login(
@@ -83,6 +88,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final k = context.k;
     ref.listen(onboardingProvider, (previous, next) {
+      if (!_signingIn) return;
+      if (!next.isLoading) _signingIn = false;
       // Loading
       if (next.isLoading) {
         DialogUtil.showLoadingDialog(context);

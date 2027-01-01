@@ -3,13 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kharis_app/core/constants/app_assets.dart';
 import 'package:kharis_app/features/onboarding/presentation/widgets/role_card.dart';
+import 'package:kharis_app/features/settings/presentation/screens/settings_screen.dart'
+    show kPrivacyPolicyUrl;
 import 'package:kharis_app/shared/providers/onboarding_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-/// Church privacy policy (verified 200). kharis.org publishes no terms of
-/// service, so none is linked.
-const String _kPrivacyPolicyUrl = 'https://kharis.org/privacy-policy/';
 
 /// Width over height of the community photo.
 const double _kBannerAspect = 3;
@@ -121,7 +119,7 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                           child: KTextLink(
                             label: 'Privacy policy',
                             onTap: () => launchUrl(
-                              Uri.parse(_kPrivacyPolicyUrl),
+                              Uri.parse(kPrivacyPolicyUrl),
                               mode: LaunchMode.inAppBrowserView,
                             ),
                           ),
