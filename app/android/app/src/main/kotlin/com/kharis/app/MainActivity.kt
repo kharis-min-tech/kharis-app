@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import com.ryanheise.audioservice.AudioServiceActivity
+import com.ryanheise.audioservice.MediaButtonLink
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -34,6 +35,9 @@ import io.flutter.plugin.common.MethodChannel
  * dry. The handler stays registered when the activity goes: audio_service
  * keeps the engine (and playback) running without it, and the lock must
  * still be releasable then.
+ *
+ * And reconnects the media buttons on [MEDIA_BUTTONS_CHANNEL] (see
+ * [MediaButtonLink]); that handler stays registered for the same reason.
  */
 class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +54,7 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        registerMediaButtons(flutterEngine)
         val appContext = applicationContext
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PLAYBACK_LOCKS_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -58,6 +63,16 @@ class MainActivity : AudioServiceActivity() {
                         setWifiLock(appContext, call.argument<Boolean>("held") == true)
                         result.success(null)
                     }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun registerMediaButtons(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_BUTTONS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "restore" -> result.success(MediaButtonLink.restore())
                     else -> result.notImplemented()
                 }
             }
@@ -103,6 +118,7 @@ class MainActivity : AudioServiceActivity() {
 
     private companion object {
         const val SYSTEM_SETTINGS_CHANNEL = "com.kharis.church/system_settings"
+        const val MEDIA_BUTTONS_CHANNEL = "com.kharis.church/media_buttons"
         const val PLAYBACK_LOCKS_CHANNEL = "com.kharis.church/playback_locks"
 
         /** One lock for the process, shared by every activity instance. */

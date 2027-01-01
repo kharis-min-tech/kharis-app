@@ -8,20 +8,24 @@ import 'package:just_audio/just_audio.dart';
 
 import 'package:kharis_app/features/messages/presentation/message_list.dart'
     show timeLeftLabel;
-import 'package:kharis_app/features/player/data/time_skip.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_actions.dart'
+    show sharePlayerMessage;
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The mini player shown above the floating nav while a message is loaded:
-/// the listener's bar (M2). Artwork, title, the time left, progress, "−15"
-/// to catch a missed line without opening the player, and play or pause.
+/// the listener's bar (M2). Artwork, title, the time left, progress, Share,
+/// and play or pause.
 ///
-/// Tapping the card pushes `/player`; −15 and play or pause act in place. A
+/// Tapping the card pushes `/player`; Share and play or pause act in place. A
 /// swipe down (or the card's "Close player" screen-reader action) stops
 /// playback. Draws nothing when
 /// [currentSermonProvider] is null.
 class MiniPlayer extends ConsumerStatefulWidget {
-  const MiniPlayer({super.key, this.onOpen});
+  const MiniPlayer({super.key, this.onOpen, this.simple = false});
+
+  /// Play alone, without Share: while the member is still setting up.
+  final bool simple;
 
   /// What tapping the card does; null pushes the full player. A page over
   /// the player passes its way back instead.
@@ -124,9 +128,10 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
             ? (sermon.hasAudio ? service.retry : null)
             : (isPlaying ? service.pause : service.resume),
         onClose: close,
-        onSkipBack: failed
+        closeButton: failed,
+        onShare: failed || widget.simple
             ? null
-            : () => unawaited(service.seekBy(-TimeSkip.back)),
+            : () => sharePlayerMessage(context, ref, sermon),
         onTap: widget.onOpen ?? () => context.push('/player'),
       ),
     );

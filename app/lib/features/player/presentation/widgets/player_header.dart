@@ -10,7 +10,7 @@ import 'package:kharis_app/shared/widgets/artwork_image.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The message's artwork: square and centred, sized so the controls and the
-/// top of the About card below still fit on the first screen.
+/// top of the suggestions below still fit on the first screen.
 class PlayerArtwork extends StatelessWidget {
   const PlayerArtwork({super.key, required this.sermon});
 
@@ -55,7 +55,11 @@ class PlayerHeader extends StatefulWidget {
     required this.downloadable,
     required this.openCollection,
     this.action,
+    this.simple = false,
   });
+
+  /// The title and speaker alone, during setup.
+  final bool simple;
 
   final Sermon sermon;
 
@@ -116,9 +120,11 @@ class _PlayerHeaderState extends State<PlayerHeader> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: KSpace.md),
-            DownloadButton(sermon: widget.downloadable),
-            LikeButton(sermon: sermon),
+            if (!widget.simple) ...[
+              const SizedBox(width: KSpace.md),
+              DownloadButton(sermon: widget.downloadable),
+              LikeButton(sermon: sermon),
+            ],
           ],
         ),
         if (speaker.isNotEmpty || hasExtra || widget.action != null)

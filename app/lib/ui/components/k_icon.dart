@@ -43,8 +43,6 @@ abstract final class KIcons {
   static const String chevronDown = '$_dir/chevron-down.svg';
   static const String chevronUp = '$_dir/chevron-up.svg';
 
-  /// The previous message; mirrored, the next.
-  static const String rewind = '$_dir/chevrons-left.svg';
   static const String close = '$_dir/x.svg';
 
   /// More options (⋯).
@@ -81,6 +79,15 @@ abstract final class KIcons {
   static const String play = '$_dir/play.svg';
   static const String pause = '$_dir/pause.svg';
   static const String playCircle = '$_dir/circle-play.svg';
+
+  /// Another message: a triangle against a bar. Never for moving within one.
+  static const String previousMessage = '$_dir/skip-back.svg';
+  static const String nextMessage = '$_dir/skip-forward.svg';
+
+  /// Within the message: Lucide's rotate arrows with 15 inside, the usual
+  /// sign for a time skip.
+  static const String back15 = '$_dir/skip-back-15.svg';
+  static const String forward15 = '$_dir/skip-forward-15.svg';
   static const String repeat = '$_dir/repeat.svg';
   static const String soundwave = '$_dir/audio-lines.svg';
   static const String video = '$_dir/video.svg';

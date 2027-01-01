@@ -12,31 +12,35 @@ import 'package:kharis_app/features/friends/presentation/widgets/send_to_friends
 import 'package:kharis_app/features/friends/providers/friends_providers.dart';
 import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_sheet.dart';
 import 'package:kharis_app/features/player/data/first_hints.dart';
+import 'package:kharis_app/features/player/data/sleep_timer.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_discovery.dart';
 import 'package:kharis_app/features/player/presentation/widgets/player_overlay_page.dart';
 import 'package:kharis_app/features/player/presentation/widgets/queue_sheet.dart';
+import 'package:kharis_app/features/player/presentation/widgets/sleep_timer_sheet.dart';
 import 'package:kharis_app/features/player/presentation/widgets/transcript_sheet.dart';
 import 'package:kharis_app/features/playlists/presentation/widgets/add_to_playlist_sheet.dart';
 import 'package:kharis_app/shared/models/sermon.dart';
 import 'package:kharis_app/shared/providers/audio_provider.dart';
 import 'package:kharis_app/shared/providers/notes_provider.dart';
+import 'package:kharis_app/shared/providers/transcript_provider.dart';
 import 'package:kharis_app/ui/components/components.dart';
 
 /// The row of labelled player actions under the transport controls, each an
-/// icon over its name: Notes · Transcript · Queue · Share. The row scrolls
-/// sideways when they do not fit.
+/// icon over its name: Notes · Transcript · Queue · Sleep · Share. The row
+/// scrolls sideways when they do not fit.
 ///
 /// Notes and Transcript open as pages over the player ([PlayerOverlayPage]),
 /// with the mini player docked. Notes is [SermonNotesSheet] (the notepad,
 /// with an Insert action that stamps the live position as a tappable
 /// `[m:ss]`); a badge counts the moments marked in it. Transcript opens
 /// [TranscriptSheet] and only shows up when the message has one. Queue opens
-/// [QueueSheet] while listening (the queue is the audio engine's). Share
+/// [QueueSheet] while listening (the queue is the audio engine's), and Sleep
+/// the [SleepTimerSheet]; set, it is lit and names the time left. Share
 /// opens the OS share sheet with the right link for the medium on screen
 /// (see [sermonShareLink]); with Friends on, one sheet offers people first,
 /// then the link.
 ///
-/// Add to collection and Repeat are in the top bar's ⋯ menu
-/// ([showPlayerMoreSheet]).
+/// Add to collection is in the top bar's ⋯ menu ([showPlayerMoreSheet]).
 class PlayerActions extends ConsumerWidget {
   const PlayerActions({
     super.key,
@@ -65,8 +69,9 @@ class PlayerActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final target = sermon ?? ref.watch(currentSermonProvider);
-    if (target == null) return const SizedBox.shrink();
+    final playing = sermon ?? ref.watch(currentSermonProvider);
+    if (playing == null) return const SizedBox.shrink();
+    final target = ref.watch(withTranscriptProvider(playing));
     final marked = [
       for (final note in ref.watch(
         sermonNotesProvider(NoteTimelineKey.of(target)),
@@ -131,35 +136,19 @@ class PlayerActions extends ConsumerWidget {
             count: queued,
             onTap: () => unawaited(QueueSheet.show(context)),
           ),
+        // The timer stops the audio engine only.
+        if (!asVideo) const _SleepAction(),
         _PlayerAction(
           key: const Key('player-action-share'),
           icon: KIcons.share,
           label: 'Share',
-          onTap: () {
-            void shareLink() => unawaited(
-              shareSermon(
-                target,
-                asVideo: asVideo,
-                position: positionOf?.call(),
-              ),
-            );
-            if (ref.read(friendsActiveProvider)) {
-              unawaited(
-                _showShareSheet(
-                  context,
-                  target,
-                  link: sermonShareLink(
-                    target,
-                    asVideo: asVideo,
-                    position: positionOf?.call(),
-                  ),
-                  shareLink: shareLink,
-                ),
-              );
-            } else {
-              shareLink();
-            }
-          },
+          onTap: () => sharePlayerMessage(
+            context,
+            ref,
+            target,
+            asVideo: asVideo,
+            position: positionOf?.call(),
+          ),
         ),
       ],
     );
@@ -177,8 +166,64 @@ class PlayerActions extends ConsumerWidget {
   }
 }
 
-/// One labelled action: a 24 icon over its name, at least 78 wide, with a
-/// count badge when [count] is above zero.
+/// Shares [sermon] from the player or the mini player: with Friends on, one
+/// sheet with people first, then the link; else the phone's share sheet.
+void sharePlayerMessage(
+  BuildContext context,
+  WidgetRef ref,
+  Sermon sermon, {
+  bool asVideo = false,
+  Duration? position,
+}) {
+  void shareLink() =>
+      unawaited(shareSermon(sermon, asVideo: asVideo, position: position));
+  if (!ref.read(friendsActiveProvider)) return shareLink();
+  unawaited(
+    _showShareSheet(
+      context,
+      sermon,
+      link: sermonShareLink(sermon, asVideo: asVideo, position: position),
+      shareLink: shareLink,
+    ),
+  );
+}
+
+/// Sleep: opens [SleepTimerSheet]. While the timer is set the moon is filled
+/// and lit, and the name gives way to when it stops.
+class _SleepAction extends ConsumerWidget {
+  const _SleepAction();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ValueListenableBuilder<SleepTimerState>(
+        valueListenable: ref.watch(sleepTimerProvider).state,
+        builder: (context, state, _) {
+          final left = state.remaining;
+          final (label, spoken) = switch (state) {
+            SleepTimerState(endOfMessage: true) => (
+              'At end',
+              'Sleep timer, stopping at the end of this message',
+            ),
+            _ when left != null => (
+              '${(left.inSeconds / 60).ceil()} min',
+              'Sleep timer, stopping in ${sleepTimeLabel(left)}',
+            ),
+            _ => ('Sleep', 'Sleep timer'),
+          };
+          return _PlayerAction(
+            key: const Key('player-action-sleep'),
+            icon: state.isOn ? KIcons.moonFilled : KIcons.moon,
+            label: label,
+            spoken: spoken,
+            on: state.isOn,
+            onTap: () => unawaited(SleepTimerSheet.show(context)),
+          );
+        },
+      );
+}
+
+/// One labelled action: a 24 icon over its name, at least 64 wide so five
+/// fit a 360-wide phone, with a count badge when [count] is above zero.
 class _PlayerAction extends StatelessWidget {
   const _PlayerAction({
     super.key,
@@ -186,21 +231,30 @@ class _PlayerAction extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.count = 0,
+    this.spoken,
+    this.on = false,
   });
 
-  static const double _minWidth = 78;
+  static const double _minWidth = 64;
 
   final String icon;
   final String label;
   final VoidCallback onTap;
   final int count;
 
+  /// What screen readers say instead of [label].
+  final String? spoken;
+
+  /// Lit, for something that is running.
+  final bool on;
+
   @override
   Widget build(BuildContext context) {
     final k = context.k;
+    final color = on ? k.primaryText : k.text;
     return Semantics(
       button: true,
-      label: count > 0 ? '$label, $count' : label,
+      label: spoken ?? (count > 0 ? '$label, $count' : label),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
@@ -222,7 +276,7 @@ class _PlayerAction extends StatelessWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      KIcon(icon, color: k.text),
+                      KIcon(icon, color: color),
                       if (count > 0)
                         Positioned(
                           left: KSize.icon - KSpace.xs,
@@ -236,7 +290,7 @@ class _PlayerAction extends StatelessWidget {
                 Text(
                   label,
                   maxLines: 1,
-                  style: KharisText.caption.copyWith(color: k.text),
+                  style: KharisText.caption.copyWith(color: color),
                 ),
               ],
             ),
@@ -443,26 +497,32 @@ class _Person extends StatelessWidget {
   );
 }
 
-/// The player's ⋯ menu: Add to collection, and while listening Repeat this
-/// message as a switch (watching, Repeat stays in the controls).
+/// The player's ⋯ menu: About this message (with [explore], the ways to
+/// more like it) and Add to collection.
 Future<void> showPlayerMoreSheet(
   BuildContext context,
   Sermon sermon, {
-  required bool listening,
+  List<ExploreTile> explore = const [],
 }) => showKBottomSheet<void>(
   context: context,
   title: sermon.title,
-  builder: (sheetContext) => Consumer(
-    builder: (sheetContext, ref, _) {
+  builder: (sheetContext) => Builder(
+    builder: (sheetContext) {
       final k = sheetContext.k;
-      final repeatOn = ref.watch(repeatOneProvider).valueOrNull ?? false;
-      void toggleRepeat() => unawaited(
-        ref.read(audioPlayerServiceProvider).setRepeatOne(!repeatOn),
-      );
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          KListRow(
+            key: const Key('player-more-about'),
+            title: 'About this message',
+            leading: KIcon(KIcons.scroll, color: k.muted),
+            showChevron: true,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(showAboutMessageSheet(context, sermon, explore));
+            },
+          ),
           KListRow(
             key: const Key('player-more-collection'),
             title: 'Add to collection',
@@ -478,20 +538,47 @@ Future<void> showPlayerMoreSheet(
               );
             },
           ),
-          if (listening)
-            KListRow(
-              key: const Key('player-more-repeat'),
-              title: 'Repeat this message',
-              leading: KIcon(KIcons.repeat, color: k.muted),
-              trailing: KSwitch(
-                value: repeatOn,
-                onChanged: (_) => toggleRepeat(),
-                semanticLabel: 'Repeat this message',
-              ),
-              onTap: toggleRepeat,
-            ),
         ],
       );
     },
+  ),
+);
+
+/// About this message, then more from its series, speaker and topic.
+Future<void> showAboutMessageSheet(
+  BuildContext context,
+  Sermon sermon,
+  List<ExploreTile> explore,
+) => showKBottomSheet<void>(
+  context: context,
+  title: 'About this message',
+  builder: (sheetContext) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+    ),
+    child: SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AboutMessage(sermon: sermon),
+          if (explore.isNotEmpty) ...[
+            const SizedBox(height: KSpace.x3),
+            ExploreMessagesRow(
+              tiles: [
+                for (final tile in explore)
+                  (
+                    id: tile.id,
+                    label: tile.label,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      tile.onTap();
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    ),
   ),
 );

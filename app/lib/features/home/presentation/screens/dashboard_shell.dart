@@ -130,10 +130,21 @@ class SheetObserver extends NavigatorObserver {
 class _DashboardShellState extends ConsumerState<DashboardShell> {
   late final ActiveTabShell _active;
 
+  /// Closed from the notification while the app was away, the message comes
+  /// back with it.
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
     _active = ref.read(activeTabShellProvider)..shell = widget.navigationShell;
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (ref.read(audioPlayerServiceProvider).closedFromPhone) {
+          unawaited(_restoreMiniPlayer());
+        }
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restoreMiniPlayer();
       _promptBranchOnce();
@@ -153,6 +164,7 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     // A replacement shell may already have registered itself.
     if (identical(_active.shell, widget.navigationShell)) _active.shell = null;
     super.dispose();
@@ -200,9 +212,13 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
   Future<void> _restoreMiniPlayer() async {
     final svc = ref.read(audioPlayerServiceProvider);
     if (svc.currentSermon != null) return;
+    // The message the saved queue is on: one queued but not yet played is
+    // not in the recent list, and going by that list lost the queue.
+    final saved = svc.savedMessage;
     final recent = ref.read(cacheServiceProvider).getRecentlyPlayed();
-    if (recent.isEmpty) return;
-    final sermon = await _resolveRecent(recent.first);
+    final id = saved?.id ?? recent.firstOrNull;
+    if (id == null) return;
+    final sermon = await _resolveRecent(id) ?? saved;
     if (sermon == null || !mounted || svc.currentSermon != null) return;
     await svc.loadPaused(sermon);
   }

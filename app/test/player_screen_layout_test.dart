@@ -209,7 +209,7 @@ void main() {
         expect(find.byType(DownloadButton), findsOneWidget);
 
         await scrollThrough(tester);
-        expect(find.byKey(const Key('player-next-part')), findsOneWidget);
+        expect(find.textContaining('Next in this series'), findsOneWidget);
         expect(find.byKey(const Key('player-related')), findsOneWidget);
       });
 
@@ -427,7 +427,7 @@ void main() {
       library: library,
     );
 
-    for (final key in const [Key('player-speed'), Key('player-sleep')]) {
+    for (final key in const [Key('player-speed'), Key('player-repeat')]) {
       final size = tester.getSize(find.byKey(key));
       expect(size.height, greaterThanOrEqualTo(KSize.touchMin), reason: '$key');
     }
@@ -443,8 +443,8 @@ void main() {
     for (final label in const [
       'Playback speed 1\u00d7',
       'Back 15 seconds',
-      'Forward 30 seconds',
-      'Sleep timer',
+      'Forward 15 seconds',
+      'Repeat this message',
     ]) {
       expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
     }
@@ -458,7 +458,7 @@ void main() {
         Key('skip-back'),
         ValueKey('player-play-pause'),
         Key('skip-forward'),
-        Key('player-sleep'),
+        Key('player-repeat'),
       ])
         tester.getCenter(find.byKey(key)),
     ];

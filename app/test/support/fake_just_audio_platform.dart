@@ -137,9 +137,10 @@ class FakeAudioPlatformPlayer extends AudioPlayerPlatform {
     );
   }
 
-  /// Plays the current item to its end (no auto-advance).
-  void complete() {
-    _position = itemDuration;
+  /// Plays the current item to its end (no auto-advance), or to [at] when
+  /// its stream was cut short.
+  void complete({Duration at = itemDuration}) {
+    _position = at;
     _state = ProcessingStateMessage.completed;
     _broadcast();
     _playCompleter?.complete();

@@ -78,6 +78,21 @@ class FakeAudioPlayerService implements AudioPlayerService {
   Stream<PlaybackQueue?> get queueStream => _queueController.stream;
 
   @override
+  bool closedFromPhone = false;
+
+  @override
+  Future<void> closeFromPhone() async {
+    await stop();
+    closedFromPhone = true;
+  }
+
+  /// What the saved queue is on; see [AudioPlayerService.savedMessage].
+  Sermon? saved;
+
+  @override
+  Sermon? get savedMessage => saved;
+
+  @override
   PlaybackFailure? get failure => null;
 
   @override

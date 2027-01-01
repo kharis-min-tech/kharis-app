@@ -13,6 +13,8 @@ import 'package:kharis_app/features/notes/presentation/widgets/sermon_notes_shee
 import 'package:kharis_app/features/player/data/audio_player_service.dart';
 import 'package:kharis_app/features/player/data/first_hints.dart';
 import 'package:kharis_app/features/player/data/playback_history.dart';
+import 'package:kharis_app/features/player/data/related_messages.dart'
+    show kRelatedMessagesLimit;
 import 'package:kharis_app/features/player/presentation/media_mode.dart';
 import 'package:kharis_app/features/player/presentation/message_video_engine.dart';
 import 'package:kharis_app/features/player/presentation/player_explore.dart';
@@ -74,7 +76,12 @@ class MediaPlayerScreen extends ConsumerStatefulWidget {
     this.queue,
     this.queueTitle,
     this.startAt,
+    this.simple = false,
   });
+
+  /// The message, its place and Play, nothing else: the player while the
+  /// member is still setting the app up.
+  final bool simple;
 
   final Sermon sermon;
 
@@ -246,7 +253,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       _attachOrStartAudio();
     }
     _video.addListener(_onVideoChanged);
-    if (_sermon.hasTranscript) {
+    if (_sermon.hasTranscript && !widget.simple) {
       final hints = ref.read(firstHintsProvider);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) hints.offer(FirstHint.transcript);
@@ -617,10 +624,15 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     }
     final k = context.k;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final nextPart = ref.watch(nextInSeriesProvider(_sermon));
-    final related = ref.watch(relatedMessagesProvider(_sermon));
+    final simple = widget.simple;
+    final nextPart = simple ? null : ref.watch(nextInSeriesProvider(_sermon));
+    final suggestions = simple
+        ? const <Sermon>[]
+        : [
+            ?nextPart,
+            ...ref.watch(relatedMessagesProvider(_sermon)),
+          ].take(kRelatedMessagesLimit).toList();
     final explore = PlayerExplore(context: context, ref: ref, sermon: _sermon);
-    final exploreTiles = explore.tiles();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -638,15 +650,17 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                 children: [
                   PlayerTopBar(
                     onClose: () => Navigator.of(context).pop(),
-                    sermon: _sermon,
+                    sermon: simple ? null : _sermon,
                     openCollection: explore.collection,
-                    onMore: () => unawaited(
-                      showPlayerMoreSheet(
-                        context,
-                        _sermon,
-                        listening: _mode == MediaMode.audio,
-                      ),
-                    ),
+                    onMore: simple
+                        ? null
+                        : () => unawaited(
+                            showPlayerMoreSheet(
+                              context,
+                              _sermon,
+                              explore: explore.tiles(),
+                            ),
+                          ),
                   ),
                   // The video stays pinned outside the scrollable so a
                   // swipe on the picture never scrolls the page out from
@@ -685,8 +699,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Only as tall as its content, so the About card
-                          // below peeks into view and the page reads as
+                          // Only as tall as its content, so the suggestions
+                          // below peek into view and the page reads as
                           // one that continues.
                           KeyedSubtree(
                             key: const Key('player-main'),
@@ -711,18 +725,24 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                       PlayerHeader(
                                         sermon: _sermon,
                                         downloadable: _audioTwin() ?? _sermon,
-                                        openCollection: explore.collection,
-                                        action: MediaModeToggle(
-                                          sermon: isVideo
-                                              ? _sermon.copyWith(
-                                                  audioUrl:
-                                                      _audioTwin()?.audioUrl,
-                                                )
-                                              : _sermon,
-                                          activeMode: _mode,
-                                          onSelect: (mode) =>
-                                              unawaited(_switchMode(mode)),
-                                        ),
+                                        simple: simple,
+                                        openCollection: simple
+                                            ? (_) => null
+                                            : explore.collection,
+                                        action: simple
+                                            ? null
+                                            : MediaModeToggle(
+                                                sermon: isVideo
+                                                    ? _sermon.copyWith(
+                                                        audioUrl: _audioTwin()
+                                                            ?.audioUrl,
+                                                      )
+                                                    : _sermon,
+                                                activeMode: _mode,
+                                                onSelect: (mode) => unawaited(
+                                                  _switchMode(mode),
+                                                ),
+                                              ),
                                       ),
                                       const SizedBox(height: KSpace.x3),
                                       if (isVideo)
@@ -737,60 +757,31 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                                 ),
                                 // Full width: the chips scroll to the
                                 // screen's edge.
-                                PlayerActions(
-                                  sermon: _sermon,
-                                  timeline: _videoNoteBinding(),
-                                  asVideo: isVideo,
-                                  positionOf: _sharePosition,
-                                ),
+                                if (!simple)
+                                  PlayerActions(
+                                    sermon: _sermon,
+                                    timeline: _videoNoteBinding(),
+                                    asVideo: isVideo,
+                                    positionOf: _sharePosition,
+                                  ),
                                 const SizedBox(height: KSpace.x3),
                               ],
                             ),
                           ),
-                          // Below the player, Spotify-style panels: about the
-                          // message, its series' next part, more like it,
-                          // where to explore.
-                          if ((_sermon.description?.trim() ?? '').isNotEmpty)
+                          // One short list under the player; everything about
+                          // the message itself is in the ⋯ menu.
+                          if (suggestions.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: KSpace.md),
-                              child: PlayerDiscoveryPanel(
-                                child: AboutMessageCard(
-                                  sermon: _sermon,
-                                  onSeries: explore.series(),
-                                ),
-                              ),
-                            ),
-                          if (nextPart != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: KSpace.xl),
-                              child: PlayerDiscoveryPanel(
-                                child: SuggestedMessages(
-                                  key: const Key('player-next-part'),
-                                  title: 'Next in this series',
-                                  sermons: [nextPart],
-                                  onOpen: _openSuggestion,
-                                  onSeeAll: explore.series(),
-                                ),
-                              ),
-                            ),
-                          if (related.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: KSpace.xl),
                               child: PlayerDiscoveryPanel(
                                 child: SuggestedMessages(
                                   key: const Key('player-related'),
                                   title: 'You might also like',
-                                  sermons: related,
+                                  sermons: suggestions,
+                                  nextPart: nextPart,
                                   onOpen: _openSuggestion,
                                   onSeeAll: explore.theme(),
                                 ),
-                              ),
-                            ),
-                          if (exploreTiles.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: KSpace.xl),
-                              child: PlayerDiscoveryPanel(
-                                child: ExploreMessagesRow(tiles: exploreTiles),
                               ),
                             ),
                         ],
@@ -848,7 +839,10 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
           seed: _sermon.id.hashCode,
         ),
         const SizedBox(height: KSpace.x3),
-        PlayerControls(onRestart: () => _startAudio(_sermon)),
+        PlayerControls(
+          simple: widget.simple,
+          onRestart: () => _startAudio(_sermon),
+        ),
       ],
     );
   }

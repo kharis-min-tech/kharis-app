@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart' show PlayerState, ProcessingState;
 
 import 'package:kharis_app/theme/kharis_theme.dart';
 import 'package:kharis_app/features/notes/data/note_repository.dart';
+import 'package:kharis_app/features/player/presentation/widgets/player_controls.dart';
 import 'package:kharis_app/features/player/data/related_messages.dart';
 import 'package:kharis_app/features/player/presentation/screens/media_player_screen.dart';
 import 'package:kharis_app/features/playlists/data/playlist_repository.dart';
@@ -156,11 +157,9 @@ void main() {
       for (final s in sermons) s.id,
     ];
 
-    test('site picks, then the same Bible chapter, then the same theme: '
-        'closest title, then closest in time', () {
+    test('the same Bible chapter, then the same theme: closest title, then '
+        'closest in time; a site pick about something else is left out', () {
       expect(ids(relatedMessages(current, library, limit: 20)), [
-        '300',
-        '400',
         'chapter',
         'theme-title',
         'theme-near',
@@ -176,18 +175,42 @@ void main() {
       expect(all, isNot(contains('part')));
     });
 
-    test('at most five, and what is skipped makes room for the next', () {
-      expect(ids(relatedMessages(current, library)), hasLength(5));
+    test('the site\'s picks only settle a tie on theme', () {
+      final picked = current.copyWith(relatedIds: ['theme-far']);
+      expect(ids(relatedMessages(picked, [...library]..remove(current))), [
+        'chapter',
+        'theme-title',
+        'theme-far',
+      ]);
+    });
+
+    test('one per series, opening on theme at its first unfinished part', () {
+      Sermon part(int n) => themed(
+        'p$n',
+        'Growing Part $n',
+        theme: 'Faith & Growth',
+        series: 'Growing',
+        at: DateTime(2024, 5, 10 + n),
+      );
+      final all = [current, part(3), part(2), part(1)];
+      expect(ids(relatedMessages(current, all)), ['p1']);
+      expect(ids(relatedMessages(current, all, skip: (s) => s.id == 'p1')), [
+        'p2',
+      ]);
+    });
+
+    test('at most three, and what is skipped makes room for the next', () {
+      expect(ids(relatedMessages(current, library)), hasLength(3));
       expect(
         ids(
           relatedMessages(
             current,
             library,
             limit: 2,
-            skip: (s) => s.id == '300',
+            skip: (s) => s.id == 'chapter',
           ),
         ),
-        ['400', 'chapter'],
+        ['theme-title', 'theme-near'],
       );
     });
 
@@ -250,6 +273,7 @@ void main() {
       MediaMode mode = MediaMode.audio,
       Brightness brightness = Brightness.dark,
       bool reduceMotion = false,
+      bool simple = false,
     }) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -273,19 +297,40 @@ void main() {
               ).copyWith(disableAnimations: reduceMotion),
               child: child!,
             ),
-            home: MediaPlayerScreen(sermon: sermon, mode: mode, queue: queue),
+            home: MediaPlayerScreen(
+              sermon: sermon,
+              mode: mode,
+              queue: queue,
+              simple: simple,
+            ),
           ),
         ),
       );
       await tester.pump();
     }
 
+    /// About is in the ⋯ menu, not on the page.
+    Future<void> openAbout(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('player-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('player-more-about')));
+      await tester.pumpAndSettle();
+    }
+
     group('under the player', () {
-      final current = _s('1', series: 'Grace', related: ['9']);
+      final current = _s(
+        '1',
+        series: 'Grace',
+      ).copyWith(category: 'Faith & Growth');
       final library = [
         _s('2', series: 'Grace', at: DateTime(2026, 2)),
         current.copyWith(publishedAt: DateTime(2026)),
-        _s('9', at: DateTime(2021, 5), duration: const Duration(minutes: 41)),
+        _s(
+          '9',
+          at: DateTime(2021, 5),
+          duration: const Duration(minutes: 41),
+        ).copyWith(category: 'Faith & Growth'),
       ];
 
       testWidgets('the next part of the series, then what is related, by date '
@@ -293,13 +338,6 @@ void main() {
         await audio.play(current, queue: [current]);
         await open(tester, library[1], library: library, queue: [current]);
 
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('player-next-part')),
-            matching: find.text('Message 2'),
-          ),
-          findsOneWidget,
-        );
         final rail = find.byKey(const Key('player-related'));
         expect(
           find.descendant(of: rail, matching: find.text('Message 9')),
@@ -311,7 +349,14 @@ void main() {
         );
         expect(
           find.descendant(of: rail, matching: find.text('Message 2')),
-          findsNothing,
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: rail,
+            matching: find.textContaining('Next in this series'),
+          ),
+          findsOneWidget,
         );
         expect(find.text('Up next'), findsNothing, reason: 'the queue has it');
       });
@@ -358,7 +403,6 @@ void main() {
         await audio.play(current, queue: [current]);
         await open(tester, current, library: [current], queue: [current]);
 
-        expect(find.byKey(const Key('player-next-part')), findsNothing);
         expect(find.byKey(const Key('player-related')), findsNothing);
         expect(find.text('You might also like'), findsNothing);
       });
@@ -372,11 +416,15 @@ void main() {
 
       await audio.play(library.first);
       await open(tester, library.first, library: library);
+      expect(find.byKey(const Key('player-about')), findsNothing);
+      await openAbout(tester);
+      expect(find.byKey(const Key('player-about')), findsOneWidget);
       expect(find.byKey(const Key('player-explore-speaker')), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       await audio.play(guest);
       await open(tester, guest, library: library);
+      await openAbout(tester);
       expect(find.byKey(const Key('player-explore-speaker')), findsOneWidget);
     });
 
@@ -437,6 +485,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await openAbout(tester);
         final tile = find.byKey(const Key('player-explore-series'));
         await tester.ensureVisible(tile);
         await tester.pumpAndSettle();
@@ -543,10 +592,60 @@ void main() {
       }
     });
 
+    testWidgets('during setup: the message and its controls, nothing else', (
+      tester,
+    ) async {
+      final current = _s(
+        '1',
+        videoId: 'v1',
+      ).copyWith(category: 'Faith & Growth', transcriptUrl: 'https://t/1');
+      final library = [current, _s('9').copyWith(category: 'Faith & Growth')];
+      await audio.play(current, queue: [current]);
+      await open(tester, current, library: library, simple: true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlayerControls), findsOneWidget);
+      expect(find.byKey(const Key('skip-back')), findsOneWidget);
+      expect(find.byKey(const Key('skip-forward')), findsOneWidget);
+      expect(find.text('You might also like'), findsNothing);
+      for (final key in const [
+        'player-more',
+        'player-action-queue',
+        'player-action-notes',
+        'player-action-transcript',
+        'player-action-share',
+      ]) {
+        expect(find.byKey(Key(key)), findsNothing, reason: key);
+      }
+      expect(find.text('Watch'), findsNothing);
+    });
+
+    testWidgets('Transcript shows on a message that came without its link', (
+      tester,
+    ) async {
+      final stale = _s('1');
+      final library = [stale.copyWith(transcriptUrl: 'https://t/1')];
+      await audio.play(stale, queue: [stale]);
+      await open(tester, stale, library: library);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('player-action-transcript')), findsOneWidget);
+    });
+
+    test('a saved message keeps its transcript link', () {
+      final kept = Sermon.fromJson(
+        _s('1').copyWith(transcriptUrl: 'https://t/1').toJson(),
+      );
+      expect(kept.transcriptUrl, 'https://t/1');
+    });
+
     group('compact bar', () {
       // Enough under the player for the transport to scroll away.
-      final current = _s('1', related: ['6', '7', '8', '9']);
-      final library = [current, for (final id in current.relatedIds) _s(id)];
+      final current = _s('1').copyWith(category: 'Faith & Growth');
+      final library = [
+        current,
+        for (final id in ['6', '7', '8', '9'])
+          _s(id).copyWith(category: 'Faith & Growth'),
+      ];
 
       bool barShown(WidgetTester tester) =>
           tester
@@ -561,6 +660,11 @@ void main() {
 
       testWidgets('appears only once the transport has scrolled away, and '
           'pauses from there', (tester) async {
+        // Split screen: on a whole phone the page hardly scrolls.
+        tester.view
+          ..physicalSize = const Size(360, 400)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         await audio.play(current, queue: [current]);
         await open(tester, current, library: library, queue: [current]);
         await tester.pumpAndSettle();
